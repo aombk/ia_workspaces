@@ -146,6 +146,7 @@ export const IPC = {
   openInExplorer: 'shell:openInExplorer',
   revealItem: 'shell:revealItem',
   readClaudeConfig: 'claude:readConfig',
+  claudePeers: 'claude:peers',
   setClaudeIntegration: 'claude:setIntegration',
   /** Synchronous: the renderer needs it before it first paints. */
   usesNativeOverlay: 'window:usesNativeOverlay',

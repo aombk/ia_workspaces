@@ -1499,49 +1499,6 @@ export const EXERCISES: Exercise[] = [
     ],
   },
   {
-    id: 'lowlunge',
-    name: 'Low lunge',
-    how: 'One foot forward, the back knee down on the mat. Arms up, and ease the hips forward until the front of the back hip opens. Five breaths a side, twice.',
-    posture: 'standing',
-    kind: 'yoga',
-    equipment: 'mat',
-    strain: ['knees', 'hips'],
-    prop: 'mat',
-    beat: 3000,
-    poses: [
-      pose(SIDE, {
-        head: [104, 76],
-        neck: [104, 94],
-        ...both('lSh', 'rSh', [104, 98]),
-        ...both('lEl', 'rEl', [106, 72]),
-        ...both('lHa', 'rHa', [108, 48]),
-        pelvis: [104, 150],
-        ...both('lHip', 'rHip', [104, 150]),
-        rKn: [136, 148],
-        rAn: [138, 182],
-        rToe: [150, 186],
-        lKn: [80, 182],
-        lAn: [44, 184],
-        lToe: [36, 186],
-      }),
-      pose(SIDE, {
-        head: [110, 82],
-        neck: [110, 100],
-        ...both('lSh', 'rSh', [110, 104]),
-        ...both('lEl', 'rEl', [112, 78]),
-        ...both('lHa', 'rHa', [114, 54]),
-        pelvis: [112, 156],
-        ...both('lHip', 'rHip', [112, 156]),
-        rKn: [142, 150],
-        rAn: [138, 182],
-        rToe: [150, 186],
-        lKn: [84, 182],
-        lAn: [48, 184],
-        lToe: [40, 186],
-      }),
-    ],
-  },
-  {
     id: 'supinetwist',
     name: 'Lying twist',
     how: 'On your back, knees bent, arms out wide. Let both knees fall slowly to one side and turn your head the other way. Thirty seconds, back through the middle, the other side.',
@@ -1743,6 +1700,10 @@ export function pickChoices(
  * next round. A new round never starts with `previous`, so the turn of a round
  * cannot repeat the exercise just done.
  *
+ * `passedOver` is what was passed over with "another exercise" in the break
+ * before: still to come this round, but not first in the very next break —
+ * turned down a moment ago, it should not be the next thing offered.
+ *
  * Returns the break's list (the rest of the round first, so "another exercise"
  * walks through what has not been done yet, then the round's done ones) and
  * the round to keep.
@@ -1752,13 +1713,25 @@ export function dealChoices(
   filter: RoutineFilter,
   round: readonly string[],
   random: () => number = Math.random,
-  previous?: string
+  previous?: string,
+  passedOver: readonly string[] = []
 ): { choices: string[]; round: string[] } {
   const suitable = pickChoices(posture, filter, random)
   let rest = round.filter((id) => suitable.includes(id))
   if (!rest.length) rest = pickChoices(posture, filter, random, previous)
-  const done = suitable.filter((id) => !rest.includes(id))
-  return { choices: [...rest, ...done], round: rest }
+  rest = putLast(rest, passedOver)
+  const done = putLast(
+    suitable.filter((id) => !rest.includes(id)),
+    passedOver
+  )
+  // A round of nothing but what was just passed over: offer the rest first.
+  const choices = rest.every((id) => passedOver.includes(id)) ? [...done, ...rest] : [...rest, ...done]
+  return { choices, round: rest }
+}
+
+/** `list` with `ids` moved to the end, everything else in its order. */
+function putLast(list: readonly string[], ids: readonly string[]): string[] {
+  return [...list.filter((id) => !ids.includes(id)), ...list.filter((id) => ids.includes(id))]
 }
 
 /** The round with `played` taken out of it, after a break with it ended. */

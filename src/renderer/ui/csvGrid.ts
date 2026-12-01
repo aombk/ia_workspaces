@@ -6,14 +6,22 @@
  * space losing its quotes — across thousands of rows nobody touched. So each
  * row keeps the exact line it was parsed from, and only a row you actually
  * edited is rebuilt. Everything else is handed back byte for byte.
+ *
+ * A row is a *record*, not a line: a quoted value may hold line breaks — a
+ * chat export's message, an address — and splitting on every newline cut such
+ * a record into pieces, each parsed as a row of its own with every column
+ * after it shifted. Each record also keeps the line ending it had, so a CRLF
+ * file goes back CRLF and its last column does not carry a stray `\r`.
  */
 
 /** Past this, a grid is the wrong tool and the browser agrees. */
 const MAX_ROWS = 5000
 
 interface Row {
-  /** The line exactly as read, used verbatim until this row is edited. */
+  /** The record exactly as read, used verbatim until this row is edited. */
   raw: string
+  /** What ended it: `\r\n`, `\n`, or nothing for a last record without one. */
+  end: string
   cells: string[]
   edited: boolean
 }
@@ -21,7 +29,8 @@ interface Row {
 export class CsvGrid {
   readonly element: HTMLDivElement
   private rows: Row[] = []
-  private trailingNewline = false
+  /** Records past `MAX_ROWS`, kept verbatim so saving does not lose them. */
+  private rest = ''
   private delimiter = ','
   private truncated = 0
 
@@ -35,21 +44,21 @@ export class CsvGrid {
   }
 
   get value(): string {
-    const text = this.rows.map((row) => (row.edited ? serialise(row.cells, this.delimiter) : row.raw)).join('\n')
-    return this.trailingNewline ? `${text}\n` : text
+    return (
+      this.rows.map((row) => (row.edited ? serialise(row.cells, this.delimiter) : row.raw) + row.end).join('') +
+      this.rest
+    )
   }
 
   set value(text: string) {
-    // A trailing newline is the normal shape of a text file and must survive a
-    // round trip, but it is not a final empty row to show.
-    this.trailingNewline = text.endsWith('\n')
-    const lines = (this.trailingNewline ? text.slice(0, -1) : text).split('\n')
-    this.truncated = Math.max(0, lines.length - MAX_ROWS)
-    this.rows = lines.slice(0, MAX_ROWS).map((raw) => ({
-      raw,
-      cells: parse(raw, this.delimiter),
-      edited: false,
-    }))
+    const all = records(text, this.delimiter)
+    this.truncated = Math.max(0, all.length - MAX_ROWS)
+    this.rows = all.slice(0, MAX_ROWS).map((r) => ({ ...r, edited: false }))
+    // Before, the rows past the limit were not shown and then not saved either.
+    this.rest = all
+      .slice(MAX_ROWS)
+      .map((r) => r.raw + r.end)
+      .join('')
     this.render()
   }
 
@@ -116,16 +125,24 @@ export class CsvGrid {
   }
 }
 
-/** One line into fields, following RFC 4180's doubled-quote escaping. */
-export function parse(line: string, delimiter: string): string[] {
-  const cells: string[] = []
+/**
+ * A whole file into records, following RFC 4180: a quoted value may hold the
+ * delimiter, doubled quotes and line breaks. A newline at the very end ends the
+ * last record rather than starting an empty one.
+ */
+export function records(text: string, delimiter: string): { raw: string; end: string; cells: string[] }[] {
+  const out: { raw: string; end: string; cells: string[] }[] = []
+  let start = 0
+  let cells: string[] = []
   let value = ''
   let quoted = false
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i]
+  // Nothing read into this field yet: a quote opens a quoted value only here.
+  let fresh = true
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
     if (quoted) {
       if (char === '"') {
-        if (line[i + 1] === '"') {
+        if (text[i + 1] === '"') {
           value += '"'
           i++
         } else {
@@ -136,19 +153,41 @@ export function parse(line: string, delimiter: string): string[] {
       }
       continue
     }
-    if (char === '"' && value === '') {
+    if (char === '"' && fresh) {
       quoted = true
+      fresh = false
       continue
     }
     if (char === delimiter) {
       cells.push(value)
       value = ''
+      fresh = true
+      continue
+    }
+    if (char === '\n' || (char === '\r' && text[i + 1] === '\n')) {
+      const end = char === '\r' ? '\r\n' : '\n'
+      cells.push(value)
+      out.push({ raw: text.slice(start, i), end, cells })
+      i += end.length - 1
+      start = i + 1
+      cells = []
+      value = ''
+      fresh = true
       continue
     }
     value += char
+    fresh = false
   }
-  cells.push(value)
-  return cells
+  if (start < text.length) {
+    cells.push(value)
+    out.push({ raw: text.slice(start), end: '', cells })
+  }
+  return out
+}
+
+/** One record into fields, following RFC 4180's doubled-quote escaping. */
+export function parse(line: string, delimiter: string): string[] {
+  return records(line, delimiter)[0]?.cells ?? ['']
 }
 
 /** Fields back into a line, quoting only what has to be quoted. */

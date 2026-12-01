@@ -6,17 +6,21 @@ All notable changes to this project.
 
 ### Added
 
+- **Copy Claude session name.** Right-click a pane's title bar, or a workspace,
+  to copy the name a Claude Code session is reachable by, and paste it into
+  another session to have the two talk.
 - **Yoga, more stretches, and a choice of kinds.** 22 new break exercises — chair
   pose, warrior, tree, sun salutation, forward folds, a seated figure-four,
   eagle arms, finger and tendon glides, slow breathing, and on a mat child's
-  pose, downward dog, sphinx, low lunge and a lying twist. Settings → Breaks →
+  pose, downward dog, sphinx and a lying twist. Settings → Breaks →
   *Kinds of exercise* turns off getting moving, strength, stretches or yoga.
 - **Reminders to get up.** After a stretch at the machine (25 minutes by
   default, counted from keyboard and mouse in any program) a short break with
   one exercise, standing or seated, covers the window. It waits for a pause
   before it comes, and walking away for a break's length counts as one.
   Equipment you have and parts to go easy on are settings; exercises are dealt
-  like a shuffled deck, so none repeats until all have come up.
+  like a shuffled deck, so none repeats until all have come up, and one passed
+  over with "another exercise" is not the first offered at the next break.
 - **Phone and watch notifications through ntfy.** One topic for everything: a
   break starting and ending, an agent asking you something, and (optional) an
   agent finishing — the agent ones only while you are away from the computer.
@@ -46,6 +50,13 @@ All notable changes to this project.
   button; only send, bring in and peek wait for one already running.
 - **Terminal and transcript restore** no longer overlap the previous screen when
   a full-screen program exits.
+
+### Fixed
+
+- **CSV with line breaks inside values.** A quoted value holding a line break
+  (a chat export's message, say) is one cell again instead of breaking its row
+  in pieces and shifting every column after it. Long values wrap, CRLF files
+  save as CRLF, and rows past the 5,000 shown are no longer dropped on save.
 
 ## [1.3.0] — 2026-10-29
 

@@ -365,6 +365,19 @@ check('rounds: passed over or put off, an exercise is still to come; another exe
   assert.equal(next.choices.at(-1), first.choices[1])
 })
 
+check('rounds: passed over with "another exercise", it is not first in the next break', () => {
+  for (let trial = 0; trial < 50; trial++) {
+    const first = E.dealChoices('standing', {}, [])
+    const skipped = first.choices[0]
+    const next = E.dealChoices('standing', {}, first.round, Math.random, undefined, [skipped])
+    assert.notEqual(next.choices[0], skipped)
+    assert.ok(next.round.includes(skipped), 'still to come this round')
+    // Even when it is all that is left of the round.
+    const lone = E.dealChoices('standing', {}, [skipped], Math.random, undefined, [skipped])
+    assert.notEqual(lone.choices[0], skipped)
+  }
+})
+
 check('rounds: what no longer suits you drops out of the round', () => {
   const avoid = E.STRAINS.slice(0, 2).map((s) => s.id)
   const round = E.pickChoices('standing')

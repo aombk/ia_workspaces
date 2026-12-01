@@ -225,6 +225,7 @@ export function createElectronBackend(): Backend {
     claude: {
       readConfig: () => api.claude.readConfig(),
       setIntegration: (enabled) => api.claude.setIntegration(enabled),
+      peers: (sessionIds) => api.claude.peers(sessionIds),
     },
 
     window: {

@@ -53,6 +53,7 @@ import {
 } from './shells'
 import type { WslAction } from '../shared/wsl'
 import { readClaudeSettings, setClaudeIntegration } from './claudeConfig'
+import { claudePeers } from './claudePeers'
 import { currentBranch } from './gitBranch'
 import * as git from './git'
 import { registerImageScheme, serveImages } from './imageProtocol'
@@ -1966,6 +1967,7 @@ function bootApp(): void {
     handle(IPC.revealItem, (_e, target: string) => shell.showItemInFolder(target))
 
     handle(IPC.readClaudeConfig, () => readClaudeSettings())
+    handle(IPC.claudePeers, (_e, ids: unknown) => claudePeers(Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : []))
     handle(IPC.setClaudeIntegration, (_e, enabled: boolean) =>
       setClaudeIntegration(
         enabled,

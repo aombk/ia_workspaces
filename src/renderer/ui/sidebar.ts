@@ -5,6 +5,7 @@ import { NESTING_GLYPHS, WORKSPACE_COLORS, type Workspace } from '../../shared/t
 import { showContextMenu, type MenuEntry } from './contextMenu'
 import { promptDialog } from './confirm'
 import { showToast } from './toast'
+import { claudeSessionEntries } from './claudePeer'
 import { wslDistroOf, type WslAction } from '../../shared/wsl'
 import { availableShells, shellLabel, sshHosts, sshMenuLabel } from '../shells'
 import { attachInlineEditor } from './editing'
@@ -1006,6 +1007,8 @@ function openWorkspaceMenu(x: number, y: number, workspaceId: string): void {
       onClick: () => actions.loadWorkspaces(),
     },
     ...windowEntries(workspaceId),
+    // For telling one Claude session to talk to one in this workspace.
+    ...claudeSessionEntries(workspace.tabs.flatMap((t) => t.panes)),
     'separator',
     ...orderEntries(workspace),
     // Nesting is mostly done by dragging; this is the keyboard-reachable way

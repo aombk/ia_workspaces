@@ -36,6 +36,7 @@ import { ImagesPane, type ImagesPaneHooks } from './imagesPane'
 import { BrowserPane, DEFAULT_URL } from './browserPane'
 import { attachInlineEditor } from './ui/editing'
 import { showContextMenu } from './ui/contextMenu'
+import { claudeSessionEntries } from './ui/claudePeer'
 import { showHistory } from './ui/palette'
 import {
   endWalk,
@@ -1404,6 +1405,8 @@ export class TerminalManager {
         shortcut: 'Ctrl+Alt+H',
         onClick: () => void showHistory(),
       },
+      // For telling one Claude session to talk to the one in this pane.
+      ...claudeSessionEntries([pane]),
       'separator',
       { label: 'Split right', shortcut: 'Ctrl+\\', onClick: () => this.paneHooks?.split('row') },
       { label: 'Split down', shortcut: 'Ctrl+Shift+\\', onClick: () => this.paneHooks?.split('column') },

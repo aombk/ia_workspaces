@@ -877,6 +877,11 @@ export interface Backend {
     readConfig(): Promise<{ path: string; exists: boolean; bellEnabled: boolean; hooksInstalled: boolean; raw: string }>
     /** Installs the bell setting and our hooks, or removes exactly those again. */
     setIntegration(enabled: boolean): Promise<{ ok: boolean; error?: string; path: string }>
+    /**
+     * The running Claude Code session for each conversation id, by the name
+     * another session messages it with. Ids not running are left out.
+     */
+    peers(sessionIds: string[]): Promise<Record<string, { name: string; sessionId: string }>>
   }
 
   window: {

@@ -375,6 +375,8 @@ const api = {
       ipcRenderer.invoke(IPC.readClaudeConfig),
     setIntegration: (enabled: boolean): Promise<{ ok: boolean; error?: string; path: string }> =>
       ipcRenderer.invoke(IPC.setClaudeIntegration, enabled),
+    peers: (sessionIds: string[]): Promise<Record<string, { name: string; sessionId: string }>> =>
+      ipcRenderer.invoke(IPC.claudePeers, sessionIds),
   },
 
   /**

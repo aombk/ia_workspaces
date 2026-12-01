@@ -5968,6 +5968,14 @@ circle.lane-7 { fill: #ff9e64; }
   vertical-align: top;
 }
 
+/* A value with paragraphs in it, such as a message, wraps in a column of
+   reading width instead of stretching the table a screen wide. */
+.csv-cell {
+  white-space: pre-wrap;
+  max-width: 60ch;
+  overflow-wrap: anywhere;
+}
+
 .csv-cell:focus {
   border-color: var(--accent);
   background: rgba(255, 255, 255, 0.05);

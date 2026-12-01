@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto'
 import { powerMonitor } from 'electron'
 import {
   BreakClock,
+  currentExercise,
   type BreakOutcome,
   type BreakPosture,
   type BreakRecord,
@@ -39,6 +40,11 @@ export class MoveBreaks {
    */
   private rounds: Record<BreakPosture, string[]> = { standing: [], seated: [] }
   private readonly roundFile: string
+  /**
+   * Passed over with "another exercise" in the break on screen, or the one
+   * before it. Kept back from the front of the next break. See `dealChoices`.
+   */
+  private passedOver: string[] = []
 
   constructor(
     dataDir: string,
@@ -93,7 +99,11 @@ export class MoveBreaks {
   }
 
   another(): void {
-    if (this.clock.another()) this.publish(this.clock.state())
+    const due = this.clock.state().due
+    const skipped = due ? currentExercise(due) : undefined
+    if (!this.clock.another()) return
+    if (skipped && !this.passedOver.includes(skipped)) this.passedOver.push(skipped)
+    this.publish(this.clock.state())
   }
 
   snooze(): boolean {
@@ -131,8 +141,12 @@ export class MoveBreaks {
       { equipment: settings.equipment, avoid: settings.avoid, kindsOff: settings.kindsOff },
       this.rounds[posture],
       Math.random,
-      this.records.at(-1)?.exercise
+      this.records.at(-1)?.exercise,
+      this.passedOver
     )
+    // Held back from this break; after it, they are like any other. Both
+    // postures are dealt for every break, so only this one's are let go.
+    this.passedOver = this.passedOver.filter((id) => exercise(id)?.posture !== posture)
     if (round.join() !== this.rounds[posture].join()) {
       this.rounds[posture] = round
       this.saveRounds()

@@ -31,7 +31,7 @@ await build({
 })
 
 const { markdown, code, json, plain, rail, screenplay } = await import(`file://${out}/highlight.js`)
-const { parse, serialise } = await import(`file://${out}/csvGrid.js`)
+const { parse, records, serialise } = await import(`file://${out}/csvGrid.js`)
 const { modeForFile, grammarFor, extensionOf, delimiterFor } = await import(
   `file://${out}/editorModes.js`
 )
@@ -169,6 +169,16 @@ check('a link keeps its target', () => {
   const link = runs.find((r) => r.cls === 'md-link')
   assert.equal(link.text, 'docs')
   assert.equal(link.href, 'https://example.com/x')
+})
+
+check('csv: a quoted value may hold line breaks, and CRLF is kept', () => {
+  const text = 'a,b\r\n"one\r\ntwo ""x""",3\r\n"",4\r\n'
+  const rs = records(text, ',')
+  assert.equal(rs.length, 3)
+  assert.deepEqual(rs[0].cells, ['a', 'b'])
+  assert.deepEqual(rs[1].cells, ['one\r\ntwo "x"', '3'])
+  assert.equal(rs.map((r) => r.raw + r.end).join(''), text)
+  assert.deepEqual(records('x\ny', ',').map((r) => r.end), ['\n', ''])
 })
 
 check('csv values survive a parse and serialise round trip', () => {
