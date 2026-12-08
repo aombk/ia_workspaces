@@ -592,6 +592,34 @@ console.log('Backpressure')
     assert.equal(pty.paused, 0)
   })
 
+  // The window's own backpressure: a screen that cannot parse as fast as the
+  // shell prints. Kept apart from the socket's, whose drain must not lift it.
+  check("a client's screen holds its shell, and only its own release lets go", () => {
+    let pty
+    const table = new SessionTable(() => (pty = fakePty()), { onData() {}, onExit() {} })
+    table.create(spec('a'))
+    table.attach('a', 'c1')
+    table.hold('a', 'c1')
+    table.hold('a', 'c1')
+    assert.equal(pty.paused, 1)
+    table.unblockClient('c1') // the socket drained
+    assert.equal(pty.resumed, 0, 'a drained socket is not a screen that caught up')
+    table.unhold('a', 'c1')
+    assert.equal(pty.resumed, 1)
+  })
+
+  check('a client that leaves while holding lets its shell go', () => {
+    let pty
+    const table = new SessionTable(() => (pty = fakePty()), { onData() {}, onExit() {} })
+    table.create(spec('a'))
+    table.attach('a', 'c1')
+    table.hold('a', 'c1')
+    table.detachAll('c1')
+    assert.equal(pty.resumed, 1, 'nobody is left to release it')
+    table.hold('a', 'c1')
+    assert.equal(pty.paused, 1, 'and a client not attached cannot hold it')
+  })
+
   await checkAsync('a client that stops reading pauses its shells until it drains', async () => {
     const address =
       process.platform === 'win32'
@@ -632,6 +660,50 @@ console.log('Backpressure')
     socket.resume() // and catches up
     for (let i = 0; i < 100 && pty.resumed === 0; i++) await new Promise((r) => setTimeout(r, 10))
     assert.equal(pty.resumed, 1, 'and resumed once the client drained')
+
+    socket.destroy()
+    server.close()
+  })
+
+  await checkAsync('the broker says it can hold, and holds a session for a screen that is behind', async () => {
+    const address =
+      process.platform === 'win32'
+        ? `\\\\.\\pipe\\iaw-hosttest-hold-${process.pid}`
+        : path.join(out, 'hold.sock')
+    const tokenPath = path.join(out, 'hold.token')
+    let pty
+    let listening
+    const ready = new Promise((r) => (listening = r))
+    const server = startHostServer({
+      address,
+      tokenPath,
+      idleCheckMs: 1_000_000,
+      emptyExitMs: 1_000_000,
+      spawner: () => (pty = fakePty()),
+      onListening: () => listening(),
+    })
+    await ready
+
+    const socket = net.connect(address)
+    const replies = new Map()
+    const reader = new P.FrameReader((kind, payload) => {
+      if (kind !== P.FRAME_JSON) return
+      const message = P.decodeJson(payload)
+      if (message.ref) replies.set(message.ref, message)
+    }, () => {})
+    socket.on('data', (c) => reader.push(c))
+    await new Promise((r) => socket.once('connect', r))
+    const token = fs.readFileSync(tokenPath, 'utf8')
+    socket.write(P.encodeJson({ t: 'hello', ref: 1, token, protocol: P.PROTOCOL_VERSION }))
+    socket.write(P.encodeJson({ t: 'spawn', ref: 2, id: 'h', file: 'sh', args: [], cwd: '/', env: {}, cols: 80, rows: 24 }))
+    socket.write(P.encodeJson({ t: 'attach', ref: 3, id: 'h' }))
+    socket.write(P.encodeJson({ t: 'hold', ref: 4, id: 'h', hold: true }))
+    for (let i = 0; i < 100 && !replies.has(4); i++) await new Promise((r) => setTimeout(r, 10))
+    assert.ok(replies.get(1).features.includes(P.HOST_FEATURE_HOLD))
+    assert.equal(pty.paused, 1)
+    socket.write(P.encodeJson({ t: 'hold', ref: 5, id: 'h', hold: false }))
+    for (let i = 0; i < 100 && !replies.has(5); i++) await new Promise((r) => setTimeout(r, 10))
+    assert.equal(pty.resumed, 1)
 
     socket.destroy()
     server.close()

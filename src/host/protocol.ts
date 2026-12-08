@@ -22,6 +22,14 @@
 /** Bumped when a change would make an old client and a new broker disagree. */
 export const PROTOCOL_VERSION = 1
 
+/**
+ * Additions a broker announces in its hello, so a newer app can use them and
+ * still talk to an older broker that has been running since before an update.
+ * Bumping `PROTOCOL_VERSION` for an addition would make that app refuse the
+ * running broker, and every running shell would be lost to it.
+ */
+export const HOST_FEATURE_HOLD = 'hold'
+
 /** A structured message. Payload is UTF-8 JSON. */
 export const FRAME_JSON = 0
 /** Live terminal bytes, in either direction. Payload is `[u16 idLen][id][data]`. */
@@ -97,10 +105,17 @@ export type ClientMessage =
   | { t: 'ackExit'; ref: number; id: string }
   /** Explicit teardown. Used by the tests; the app relies on the idle timer. */
   | { t: 'shutdown'; ref: number }
+  /**
+   * The client's screen is behind on this session: pause the shell until it
+   * catches up (`hold: false`). Only sent to a broker whose hello listed
+   * `HOST_FEATURE_HOLD` — an older one, still running from before an update,
+   * would never answer it.
+   */
+  | { t: 'hold'; ref: number; id: string; hold: boolean }
 
 /** Everything the broker says back. */
 export type HostMessage =
-  | { t: 'hello'; ref: number; protocol: number; pid: number }
+  | { t: 'hello'; ref: number; protocol: number; pid: number; features?: string[] }
   | { t: 'ok'; ref: number; data?: unknown }
   | { t: 'error'; ref: number; message: string }
   /** Unsolicited: a shell ended. Held until the client acks it. */

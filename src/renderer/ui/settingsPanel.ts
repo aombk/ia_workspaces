@@ -4,7 +4,7 @@ import { store } from '../state'
 import { playSound, SOUND_OPTIONS } from '../sound'
 import { renderThemeSection } from './themeEditor'
 import { showToast } from './toast'
-import { confirmDialog } from './confirm'
+import { choiceDialog, confirmDialog } from './confirm'
 import { DEFAULT_URL } from '../browserPane'
 import { refreshUsageNow } from './usageMonitor'
 import { refreshRelayNow } from './relayMonitor'
@@ -245,6 +245,34 @@ function passphraseRow(): HTMLElement {
   })
 
   return row
+}
+
+/**
+ * Settings' "End all sessions": says how many shells it is about to end, and
+ * offers to reopen straight away. Only processes end; the layout stays.
+ */
+function endAllButton(): HTMLElement {
+  const button = document.createElement('button')
+  button.className = 'btn'
+  button.textContent = 'End all…'
+  button.addEventListener('click', async () => {
+    const count = await backend().sessionCount()
+    const shells = count === 1 ? '1 shell is' : `${count} shells are`
+    const choice = await choiceDialog({
+      title: 'End all sessions?',
+      body:
+        `${shells} running, with everything started in them. All of it ends, and the app quits. ` +
+        'Workspaces, tabs and panes are kept; unsaved work in a running program is lost.',
+      choices: [
+        { value: 'reopen', label: 'End all and reopen', primary: true },
+        { value: 'quit', label: 'End all and quit' },
+        { value: 'cancel', label: 'Cancel', escape: true },
+      ],
+    })
+    if (choice === 'cancel') return
+    await backend().endAllSessions(choice === 'reopen')
+  })
+  return button
 }
 
 function toggle(checked: boolean, onToggle: (next: boolean) => void): HTMLElement {
@@ -1001,6 +1029,15 @@ async function render(): Promise<void> {
           'the machine. Turn this off and shells end with the window, as they ' +
           'used to. Takes effect the next time the app starts.',
         toggle(s.keepSessionsAlive, (v) => patch({ keepSessionsAlive: v }))
+      ),
+      field(
+        'End all sessions',
+        'Ends every shell and everything started in one — builds, servers, ' +
+          'agents, and what they left running in the background — then quits. ' +
+          'Your workspaces, tabs and panes are kept: the next start opens every ' +
+          'pane in its folder with a fresh shell, and agent panes resume their ' +
+          'conversations, as after a restart of the machine.',
+        endAllButton()
       ),
       field(
         'Restore what each pane was showing',

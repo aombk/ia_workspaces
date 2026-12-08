@@ -117,6 +117,14 @@ export function hookEvents(iawPath: string): Record<string, string> {
     // stopped asking is the failure this feature exists to prevent. A submitted
     // prompt is different in kind — the agent has been given something to do,
     // so whatever it was parked on is over. See `agentState.ts`.
+    // A turn that died on an API error — usage limit, overload, a dropped
+    // connection. Claude fires this *instead of* `Stop`, so without it such a
+    // turn never came back down: the pane went on reading "working" over an
+    // agent sitting at its prompt. It is the same ending as `Stop`, marked
+    // failed, and the notification carries the API's own message (Claude puts
+    // it in `last_assistant_message` here). `--run-depth 0` rather than
+    // `--run-end`: whatever was nested in the turn died with it.
+    StopFailure: `${iaw} notify --quiet --from-hook --title "Claude Code" --body "stopped on an API error"${hush}; ${iaw} report-agent --run-depth 0 --unblocked --failed${hush}`,
     // Claude's permission dialog, answerable from the app as well: the blocked
     // bar, the inbox and the phone get Allow and Deny. The dialog in the
     // terminal still works, and still wins if it is answered first. See

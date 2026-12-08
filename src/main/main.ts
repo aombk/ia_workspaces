@@ -56,6 +56,7 @@ import { readClaudeSettings, setClaudeIntegration } from './claudeConfig'
 import { refreshTaskbarBadge, setTaskbarBadge } from './taskbarBadge'
 import { setTaskbarProgress, taskbarProgressFor } from './taskbarProgress'
 import { PaneNotifications } from './paneNotifications'
+import { watchWindowHealth } from './windowRecovery'
 import { claudePeers } from './claudePeers'
 import { currentBranch } from './gitBranch'
 import * as git from './git'
@@ -1037,6 +1038,9 @@ function bootApp(): void {
     // What a page in the browser pane may ask for, and how a webview may be
     // attached at all. See `browserGuard.ts`.
     guardBrowserPane(win, path.join(__dirname, '../preload/webviewPreload.js'))
+    // A page that crashes reloads, and one that hangs offers to; the shells are
+    // not in the page, so either way every pane comes back. See `windowRecovery.ts`.
+    watchWindowHealth(win, (line) => console.log(line))
 
     // The main window is the app: closing it quits, with every other window,
     // through the same path as Cmd+Q so each of them gets to save first. Any
@@ -1728,6 +1732,15 @@ function bootApp(): void {
       app.quit()
     })
 
+    // Settings, "End all sessions": every shell and everything started in one,
+    // then the app. Layout is untouched; see `endAllSessions`.
+    handle(IPC.sessionCount, () => ptys.liveSessionCount())
+    handle(IPC.endAllSessions, async (_e, reopen: unknown) => {
+      await ptys.endAllSessions()
+      if (reopen === true) app.relaunch()
+      app.quit()
+    })
+
     /**
      * The window's own background colour, for when the page stops painting one.
      *
@@ -1841,6 +1854,11 @@ function bootApp(): void {
     handle(IPC.ptyKill, (_e, id: string) => ptys.kill(id))
     handle(IPC.ptySleep, (_e, id: string) => ptys.sleep(id))
     handle(IPC.ptyIsBusy, (_e, id: string) => ptys.isBusy(id))
+    // Fire-and-forget: it is sent from the renderer's write callbacks, and
+    // nothing waits on it.
+    listen(IPC.ptyHold, (_e, id: unknown, hold: unknown) => {
+      if (typeof id === 'string') ptys.hold(id, hold === true)
+    })
 
     handle(IPC.agentAnswer, (_e, paneId: string, choiceId?: string) =>
       ptys.answerAgent(paneId, choiceId)

@@ -827,6 +827,8 @@ export interface Backend {
      */
     sleep(paneId: string): Promise<void>
     isBusy(paneId: string): Promise<boolean>
+    /** This pane's screen is behind: pause its shell until it catches up. See `writeFlow.ts`. */
+    hold(paneId: string, hold: boolean): void
   }
 
   agent: {
@@ -863,6 +865,13 @@ export interface Backend {
    * the only honest offer is to do it properly.
    */
   relaunch(): Promise<void>
+  /** Shells running now, in this app and in the session host. */
+  sessionCount(): Promise<number>
+  /**
+   * Ends every shell and everything started in one, then quits — and with
+   * `reopen`, starts again. Workspaces, tabs and panes are kept.
+   */
+  endAllSessions(reopen: boolean): Promise<void>
 
   openExternal(url: string): Promise<void>
   openInExplorer(target: string): Promise<void>

@@ -113,4 +113,16 @@ check("Claude's own notification does not wipe the buttons off the question", ()
   )
 })
 
+// What the StopFailure hook reports: a working pane, its turn killed by an API
+// error, must read failed — not working, and not a turn that went fine.
+check('a turn ended by an API error reads failed, and the next turn clears it', () => {
+  const reg = new AgentStateRegistry(() => {})
+  reg.report('p', { runStart: true, runDepth: 1, unblocked: true })
+  assert.equal(reg.snapshot('p').state, 'working')
+  reg.report('p', { runDepth: 0, unblocked: true, failed: true })
+  assert.equal(reg.snapshot('p').state, 'failed')
+  reg.report('p', { runStart: true, runDepth: 1, unblocked: true })
+  assert.equal(reg.snapshot('p').state, 'working')
+})
+
 console.log(`\n${passed} checks passed`)

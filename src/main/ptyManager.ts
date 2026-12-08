@@ -16,6 +16,7 @@ import { connectPtyHost, createLocalBackend, type PtyBackend, type PtyBackendHoo
 import { selectOrphans } from './orphans'
 import { renderReplay } from './replayRender'
 import { REPLAY_RESET, stripInteractive } from './replaySafe'
+import { TermModes } from '../host/termModes'
 import type { AskResult } from './controlServer'
 import { acceptSession, resumeCommand } from './agentSessions'
 import { hasQuirk, isWindows, platformKind, withBinDir } from '../shared/platform'
@@ -128,6 +129,8 @@ interface Session {
    * ours to clear when it goes — it has no hook to say so itself.
    */
   programStatus: boolean
+  /** The input modes the program in it has switched on, for a window that takes it over. */
+  modes: TermModes
   /** The renderer has been told a command is running here. See `COMMAND_SHOWN_MS`. */
   commandShown: boolean
   /** Holds back this pane's OSC 9;4 reports to a few a second. See `oscProgress.ts`. */
@@ -584,6 +587,7 @@ export class PtyManager {
       commandStartedAt: 0,
       commandIsAgent: false,
       programStatus: false,
+      modes: new TermModes(),
       commandShown: false,
       commandShownTimer: null,
       oscProgress: null as unknown as OscProgressGate,
@@ -734,6 +738,7 @@ export class PtyManager {
 
     // Synchronous, because `scanner.push` is: the flag is only raised for the
     // duration of this one replayed chunk's worth of callbacks.
+    session.modes.feed(data)
     session.replaying = backlog
     session.scanner.push(data)
     session.replaying = false
@@ -947,6 +952,20 @@ export class PtyManager {
     return true
   }
 
+  /**
+   * The window drawing this pane is behind: pause its shell, or let it go.
+   *
+   * Asked for by the renderer, which is the only side that can see how far
+   * behind its terminal is. Main reads the session host far faster than a
+   * terminal parses, so without this a flood of output piled up in the window
+   * and froze it. See `writeFlow.ts`.
+   */
+  hold(paneId: string, hold: boolean): void {
+    const s = this.sessions.get(paneId)
+    if (!s || s.exited) return
+    this.backend?.hold(paneId, hold)
+  }
+
   resize(paneId: string, cols: number, rows: number): void {
     const s = this.sessions.get(paneId)
     if (!s || s.exited) return
@@ -1101,6 +1120,34 @@ export class PtyManager {
       this.sessions.delete(id)
     }
     this.backend?.release()
+  }
+
+  /**
+   * How many shells are running, all told — this app's panes and any the
+   * session host holds for panes not open here. What "End all sessions" is
+   * about to end.
+   */
+  async liveSessionCount(): Promise<number> {
+    const backend = this.backend
+    if (!backend) return [...this.sessions.values()].filter((s) => !s.exited).length
+    const listed = await backend.list().catch(() => [])
+    return listed.filter((s) => s.alive).length
+  }
+
+  /**
+   * Ends every shell and everything started in one, then the session host.
+   *
+   * Only the processes: the workspaces, tabs and panes are the app's own state
+   * and are not touched, so the next start puts every pane back in its folder
+   * with a fresh shell, and agent panes resume their conversations — the same
+   * as after a reboot. Callers quit right after; the panes on screen have
+   * nothing left to talk to.
+   */
+  async endAllSessions(): Promise<void> {
+    const backend = this.backend
+    if (!backend) return
+    for (const s of this.sessions.values()) this.cancelPendingCommand(s)
+    await backend.shutdown()
   }
 
   /** Pane id -> the shell's pid, for the process panel. Live sessions only. */
@@ -1374,12 +1421,17 @@ export class PtyManager {
    * The ring is read before the first `await`, so the caller can start holding
    * the pane's new output at the same moment and nothing is shown twice or lost
    * between the two. Null when there is nothing to show.
+   *
+   * The reset on the end switches every input mode off, which a fresh shell
+   * wants and a running OpenCode does not: its mouse, paste and focus modes
+   * are put back after it, as they stand now, not as they stood in the ring.
    */
   async liveScreen(paneId: string): Promise<string | null> {
     const live = this.deps.scrollback.live(paneId)
     if (!live || !live.data) return null
+    const modes = this.sessions.get(paneId)?.modes.restore() ?? ''
     const rendered = await renderReplay(live.data, live.cols, live.rows)
-    return `\x1b[0m${rendered ?? stripInteractive(live.data)}${REPLAY_RESET}`
+    return `\x1b[0m${rendered ?? stripInteractive(live.data)}${REPLAY_RESET}${modes}`
   }
 
   /**

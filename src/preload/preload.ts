@@ -340,6 +340,7 @@ const api = {
     kill: (id: string): Promise<void> => ipcRenderer.invoke(IPC.ptyKill, id),
     sleep: (id: string): Promise<void> => ipcRenderer.invoke(IPC.ptySleep, id),
     isBusy: (id: string): Promise<boolean> => ipcRenderer.invoke(IPC.ptyIsBusy, id),
+    hold: (id: string, hold: boolean): void => ipcRenderer.send(IPC.ptyHold, id, hold),
   },
 
   agent: {
@@ -366,6 +367,8 @@ const api = {
   setBadge: (count: number): Promise<void> => ipcRenderer.invoke(IPC.setBadge, count),
   dismissNotification: (paneId: string): Promise<void> => ipcRenderer.invoke(IPC.dismissNotification, paneId),
   relaunch: (): Promise<void> => ipcRenderer.invoke(IPC.relaunch),
+  sessionCount: (): Promise<number> => ipcRenderer.invoke(IPC.sessionCount),
+  endAllSessions: (reopen: boolean): Promise<void> => ipcRenderer.invoke(IPC.endAllSessions, reopen),
 
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke(IPC.openExternal, url),
   openInExplorer: (target: string): Promise<void> => ipcRenderer.invoke(IPC.openInExplorer, target),

@@ -273,6 +273,46 @@ await checkAsync('osc 7501 from a pane sets its agent state, and its prompt comi
   mgr.kill('p8')
 })
 
+await checkAsync('a window taking over a running TUI gets its mouse, paste and focus modes back', async () => {
+  // A reload ends the rebuilt screen with a reset that turns every input mode
+  // off. OpenCode is still running and set them once, at its start.
+  const { mgr } = manager()
+  await mgr.spawn(request('p10'))
+  const out = (s) => mgr.handleData('p10', Buffer.from(s), false)
+  out('\x1b[?1049h\x1b[?1000;1006h\x1b[?100')
+  out('3h\x1b[?2004h\x1b[?1004h\x1b[?25l\x1b=frame')
+  out('\x1b[?1000l') // dropped back to motion-only tracking
+  mgr.deps.scrollback.live = () => ({ data: 'frame', cols: 80, rows: 24 })
+  const screen = await mgr.liveScreen('p10')
+  const tail = screen.slice(screen.lastIndexOf('\x1b[0m') + 4)
+  assert.equal(tail, '\x1b[?1003h\x1b[?1004h\x1b[?1006h\x1b[?2004h\x1b=\x1b[?25l', 'after the reset, in force now')
+  assert.ok(!tail.includes('1049'), 'the rebuilt screen stays in the normal buffer')
+
+  const { mgr: plain } = manager()
+  await plain.spawn(request('p11'))
+  plain.handleData('p11', Buffer.from('$ ls\r\n'), false)
+  plain.deps.scrollback.live = () => ({ data: '$ ls\r\n', cols: 80, rows: 24 })
+  const shell = await plain.liveScreen('p11')
+  assert.ok(shell.endsWith('\x1b[0m'), 'a plain shell gets only the reset')
+  mgr.kill('p10')
+  plain.kill('p11')
+})
+
+await checkAsync('end all sessions counts what the host holds, then shuts it down', async () => {
+  const { mgr, backend } = manager()
+  await mgr.spawn(request('p9'))
+  backend.list = async () => [
+    { id: 'p9', alive: true },
+    { id: 'elsewhere', alive: true },
+    { id: 'gone', alive: false },
+  ]
+  backend.shutdown = async () => backend.log.push('shutdown')
+  assert.equal(await mgr.liveSessionCount(), 2, 'panes not open here count too')
+  await mgr.endAllSessions()
+  assert.ok(backend.log.includes('shutdown'))
+  assert.ok(!backend.log.some((e) => e.startsWith('kill:')), 'the host ends them; no pane is closed one by one')
+})
+
 await checkAsync('losing the host releases agent state for every detached pane', async () => {
   const { mgr } = manager()
   await mgr.spawn(request('p7'))

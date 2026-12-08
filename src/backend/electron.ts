@@ -198,6 +198,7 @@ export function createElectronBackend(): Backend {
       kill: (paneId) => api.pty.kill(paneId),
       sleep: (paneId) => api.pty.sleep(paneId),
       isBusy: (paneId) => api.pty.isBusy(paneId),
+      hold: (paneId, hold) => api.pty.hold(paneId, hold),
     },
 
     agent: {
@@ -218,6 +219,8 @@ export function createElectronBackend(): Backend {
     setBadge: (count) => api.setBadge(count),
     dismissNotification: (paneId) => api.dismissNotification(paneId),
     relaunch: () => api.relaunch(),
+    sessionCount: () => api.sessionCount(),
+    endAllSessions: (reopen) => api.endAllSessions(reopen),
 
     openExternal: (url) => api.openExternal(url),
     openInExplorer: (target) => api.openInExplorer(target),

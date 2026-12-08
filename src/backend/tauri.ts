@@ -117,6 +117,8 @@ export function createTauriBackend(): Backend {
       kill: (paneId) => call('pty:kill', paneId),
       sleep: (paneId) => call('pty:sleep', paneId),
       isBusy: (paneId) => call('pty:isBusy', paneId),
+      // Not ported: the Tauri backend has no session host to pause.
+      hold: () => {},
     },
 
     on: {

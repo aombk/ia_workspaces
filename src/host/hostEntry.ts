@@ -14,6 +14,8 @@ import { spawn } from '@lydell/node-pty'
 import { startHostServer } from './server'
 import { hostPaths } from './paths'
 import { useBundledConpty } from './ptyOptions'
+import { containInJob } from './jobContain'
+import path from 'node:path'
 import type { PtyLike, SpawnSpec } from './sessions'
 
 function nodePtySpawner(spec: SpawnSpec): PtyLike {
@@ -45,7 +47,7 @@ function nodePtySpawner(spec: SpawnSpec): PtyLike {
   }
 }
 
-export function main(): void {
+export async function main(): Promise<void> {
   const { address, tokenPath } = hostPaths()
 
   process.on('uncaughtException', (err) => {
@@ -54,6 +56,19 @@ export function main(): void {
     // an afternoon's work to a stray EPIPE.
     console.error('[ptyhost] uncaught', err)
   })
+
+  // Before listening, so no shell can start outside the job: membership is
+  // inherited at creation, and a process started before the host joined would
+  // stay out for good. A host that loses the race to listen exits a moment
+  // later, taking only its own empty job with it. See `jobContain.ts`.
+  const contained = await containInJob(process.pid, path.join(path.dirname(tokenPath), 'host-helper'))
+  if (process.platform === 'win32') {
+    console.log(
+      contained.ok
+        ? `[ptyhost] contained in a job object (${contained.ms} ms)`
+        : `[ptyhost] not contained; what starts here can outlive the host: ${contained.error}`
+    )
+  }
 
   const server = startHostServer({
     address,
@@ -81,4 +96,4 @@ export function main(): void {
 
 // `require.main` rather than a bare call, so the module can be imported by the
 // tests without starting a real broker.
-if (require.main === module) main()
+if (require.main === module) void main()

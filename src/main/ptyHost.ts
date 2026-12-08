@@ -27,6 +27,7 @@ import {
   encodeData,
   encodeJson,
   PROTOCOL_VERSION,
+  HOST_FEATURE_HOLD,
   type AttachResult,
   type ClientMessage,
   type HostMessage,
@@ -74,6 +75,13 @@ export interface PtyBackend {
   setMeta(id: string, meta: unknown): void
   /** Quitting: stop listening, leave everything running. */
   release(): void
+  /** Ends every shell this backend holds, and for the broker the broker itself. */
+  shutdown(): Promise<void>
+  /**
+   * Pauses one shell while the window drawing it catches up, or lets it go.
+   * A no-op against a broker too old to know how.
+   */
+  hold(id: string, hold: boolean): void
 }
 
 // ------------------------------------------------------------------- broker
@@ -89,6 +97,8 @@ class BrokerBackend implements PtyBackend {
    * host to lose, and reporting it as lost tore down a connect still under way.
    */
   private greeted = false
+  /** Whether this broker understands `hold`. See `HOST_FEATURE_HOLD`. */
+  private canHold = false
 
   constructor(
     private readonly socket: net.Socket,
@@ -152,6 +162,7 @@ class BrokerBackend implements PtyBackend {
       throw new GreetingRefused(res.t === 'error' ? res.message : 'unexpected greeting')
     }
     backend.greeted = true
+    backend.canHold = Array.isArray(res.features) && res.features.includes(HOST_FEATURE_HOLD)
     return backend
   }
 
@@ -198,6 +209,19 @@ class BrokerBackend implements PtyBackend {
 
   setMeta(id: string, meta: unknown): void {
     void this.send({ t: 'setMeta', id, meta } as ClientMessage)
+  }
+
+  hold(id: string, hold: boolean): void {
+    if (this.closed || !this.canHold) return
+    void this.send({ t: 'hold', id, hold } as ClientMessage)
+  }
+
+  async shutdown(): Promise<void> {
+    // The broker ends every session, stops listening and exits — and with it
+    // goes its job object and everything in it. See `jobContain.ts`.
+    if (this.closed) return
+    await this.send({ t: 'shutdown' } as ClientMessage)
+    this.closed = true
   }
 
   release(): void {
@@ -273,6 +297,15 @@ class LocalBackend implements PtyBackend {
   setMeta(id: string, meta: unknown): void {
     this.table.setMeta(id, meta)
   }
+  async shutdown(): Promise<void> {
+    this.table.killAll()
+  }
+
+  hold(id: string, hold: boolean): void {
+    if (hold) this.table.hold(id, LocalBackend.CLIENT)
+    else this.table.unhold(id, LocalBackend.CLIENT)
+  }
+
   release(): void {
     // Nothing here outlives us, so letting go means ending them — the same
     // thing `killAll` always did.

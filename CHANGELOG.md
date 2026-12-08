@@ -28,6 +28,26 @@ All notable changes to this project.
   Claude's own dialog stays on screen and still works; whichever is answered
   first wins, and a key pressed in the terminal takes the buttons away. Set up
   Claude Code again in Settings to install the new hook.
+- **Nothing outlives the session host (Windows).** Everything started in a
+  pane, including what a build or an agent starts in the background and
+  leaves behind, now runs inside one Windows job object owned by the session
+  host. Quitting the app still leaves it all running; ending the host now ends
+  all of it, instead of leaving orphans with no owner. Takes effect the next
+  time the host starts; nothing about your workspaces changes.
+- **A flood of output no longer freezes the window.** `cat` of a large log, or
+  a build printing at full speed, used to queue more than the terminal could
+  draw until the whole window stopped responding. A pane that falls behind now
+  pauses its own shell until it catches up, the way a slow terminal always
+  has; nothing is dropped, and other panes are unaffected. Needs the session
+  host started by this version; one already running carries on as before.
+- **A crashed or frozen window comes back.** A window whose page crashes
+  reloads by itself, with every pane and its running shell as it was (the
+  shells never lived in the page). If it keeps crashing, it asks instead of
+  looping. A window that stops responding offers Reload or Wait, and the
+  question goes away if it recovers.
+- **End all sessions.** Settings, Behaviour: ends every shell and everything
+  started in one, then quits or reopens. Workspaces, tabs and panes are kept,
+  and agent panes resume their conversations, as after a restart.
 - **Taskbar count and bar.** The taskbar button shows how many panes are waiting
   on you (a red 1-9, then 9+), and its progress bar goes red while any pane is
   blocked and moves while agents work. Both follow Settings, Notifications,
@@ -82,6 +102,18 @@ All notable changes to this project.
 
 ### Fixed
 
+- **A reloaded window kept OpenCode's screen but not its mouse.** When a
+  window reloaded (or recovered from a crash, or took a pane from another
+  window), a pane still running OpenCode, vim or htop lost its mouse
+  reporting, bracketed paste, focus events and application keys: clicks did
+  nothing and a multi-line paste arrived as separate lines. The app now
+  follows those modes as the program sets them and puts them back after the
+  rebuilt screen.
+- **Claude turns that die on an API error.** A usage limit, an overload or a
+  dropped connection ends a Claude turn without the usual "finished" hook, so
+  the pane stayed "working". It now turns failed (red), and the notification
+  carries the API's message. Set up Claude Code again in Settings to install
+  the new hook.
 - **WSL folders in the file tree.** Clicking a breadcrumb or Parent folder in a
   WSL folder (`\\wsl.localhost\Ubuntu\...`) dropped the leading `\\`, and the
   folder could not be read. Network paths now keep their root.

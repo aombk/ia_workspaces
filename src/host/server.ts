@@ -24,6 +24,7 @@ import {
   encodeData,
   encodeJson,
   PROTOCOL_VERSION,
+  HOST_FEATURE_HOLD,
   type ClientMessage,
   type HostMessage,
 } from './protocol'
@@ -210,7 +211,13 @@ export function startHostServer(opts: HostServerOptions): HostServer {
         return
       }
       client.authed = true
-      reply(client, { t: 'hello', ref: message.ref, protocol: PROTOCOL_VERSION, pid: process.pid })
+      reply(client, {
+        t: 'hello',
+        ref: message.ref,
+        protocol: PROTOCOL_VERSION,
+        pid: process.pid,
+        features: [HOST_FEATURE_HOLD],
+      })
       return
     }
 
@@ -245,6 +252,15 @@ export function startHostServer(opts: HostServerOptions): HostServer {
 
       case 'detach':
         reply(client, { t: 'ok', ref: message.ref, data: sessions.detach(message.id, client.id) })
+        return
+
+      case 'hold':
+        // The app's screen for this session is behind. Paused under a key of
+        // its own, so the socket's drain — which lifts the other kind of
+        // pause — does not lift this one. See `SessionTable.hold`.
+        if (message.hold) sessions.hold(message.id, client.id)
+        else sessions.unhold(message.id, client.id)
+        reply(client, { t: 'ok', ref: message.ref })
         return
 
       case 'resize':

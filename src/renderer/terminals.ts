@@ -59,6 +59,7 @@ import { dropOutside, endedOutside, isForeignDrag, markCrossDrag, readForeignDra
 import { isMac, isPrimary } from './ui/keys'
 import { DomZoom, UnavailablePane, type AuxPane, type PaneZoom } from './auxPane'
 import { bufferWhileHidden, clearPending, drainPending } from './paneBuffer'
+import { WriteFlow } from './writeFlow'
 import { layoutSignature } from './paneLayout'
 import { programWheelDriver } from './programWheel'
 import { fallbackCwd } from '../shared/platform'
@@ -93,6 +94,8 @@ interface Instance {
   paneId: string
   workspaceId: string
   term: Terminal
+  /** How far behind `term` is; pauses the shell when too far. See `writeFlow.ts`. */
+  flow: WriteFlow
   fit: FitAddon
   search: SearchAddon
   /** Wrapper reparented between the layout tree and the offscreen pool. */
@@ -272,7 +275,7 @@ export class TerminalManager {
       const inst = this.instances.get(paneId)
       if (!inst || inst.disposed) return
       if (inst.deferred) bufferWhileHidden(inst, data)
-      else inst.term.write(data)
+      else inst.term.write(data, inst.flow.wrote(data.length))
     })
 
     backend().on.ptyExit(({ paneId, exitCode }) => {
@@ -561,6 +564,7 @@ export class TerminalManager {
       paneId,
       workspaceId,
       term,
+      flow: new WriteFlow((held) => backend().pty.hold(paneId, held)),
       fit,
       search,
       element,
@@ -2176,6 +2180,7 @@ export class TerminalManager {
     const inst = this.instances.get(paneId)
     if (!inst) return
     inst.disposed = true
+    inst.flow.reset()
     void backend().pty.kill(paneId)
     // Ahead of the terminal's own dispose, which would dispose the addon too
     // but leave its context for the collector — see `releaseWebgl`.
@@ -2219,6 +2224,7 @@ export class TerminalManager {
       const inst = this.instances.get(paneId)
       if (!inst) continue
       inst.disposed = true
+      inst.flow.reset()
       if (inst.webgl) {
         const webgl = inst.webgl
         inst.webgl = null

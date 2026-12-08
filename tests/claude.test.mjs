@@ -180,6 +180,15 @@ check('an install matching every notification is upgraded in place', () => {
   assert.equal(readClaudeSettings().hooksInstalled, true)
 })
 
+// Claude fires StopFailure instead of Stop when a turn dies on an API error,
+// so without it the pane stayed "working" over an agent back at its prompt.
+check('a turn that died on an API error ends the run, marked failed', () => {
+  const config = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
+  const [command] = config.hooks.StopFailure.flatMap((g) => g.hooks.map((h) => h.command))
+  assert.ok(command.includes('notify --quiet --from-hook'))
+  assert.ok(command.includes('report-agent --run-depth 0 --unblocked --failed'))
+})
+
 // The permission hook waits on a human. At Claude's default timeout it would
 // be cut off long before anyone answered, so the timeout is part of what we
 // install, and an install without it is out of date.

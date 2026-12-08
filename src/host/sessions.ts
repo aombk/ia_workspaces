@@ -197,6 +197,7 @@ export class SessionTable {
     const session = this.sessions.get(id)
     if (!session) return false
     this.unblock(session, clientId)
+    this.unblock(session, viewKey(clientId))
     return session.attached.delete(clientId)
   }
 
@@ -204,8 +205,30 @@ export class SessionTable {
   detachAll(clientId: string): void {
     for (const session of this.sessions.values()) {
       this.unblock(session, clientId)
+      this.unblock(session, viewKey(clientId))
       session.attached.delete(clientId)
     }
+  }
+
+  /**
+   * The client's *screen* cannot keep up with this session: pause it until
+   * `unhold`.
+   *
+   * Separate from `block`, which is about the socket. A client reads its
+   * socket far faster than a terminal can draw, so the socket never fills and
+   * the app used to pass a flood of output on to a window that could not parse
+   * it — a `cat` of a large log froze the whole window. The window says
+   * when it is behind; this pauses the one shell that is flooding it.
+   */
+  hold(id: string, clientId: string): void {
+    const session = this.sessions.get(id)
+    if (!session?.attached.has(clientId)) return
+    this.pauseFor(session, viewKey(clientId))
+  }
+
+  unhold(id: string, clientId: string): void {
+    const session = this.sessions.get(id)
+    if (session) this.unblock(session, viewKey(clientId))
   }
 
   /**
@@ -220,8 +243,14 @@ export class SessionTable {
   block(id: string, clientId: string): void {
     const session = this.sessions.get(id)
     if (!session?.pty || !session.attached.has(clientId)) return
+    this.pauseFor(session, clientId)
+  }
+
+  /** Pauses the shell on behalf of `key`; it runs again once nobody holds it. */
+  private pauseFor(session: Session, key: string): void {
+    if (!session.pty) return
     const was = session.blockedBy.size
-    session.blockedBy.add(clientId)
+    session.blockedBy.add(key)
     if (was === 0) {
       try {
         session.pty.pause?.()
@@ -371,4 +400,9 @@ export class SessionTable {
   killAll(): void {
     for (const id of [...this.sessions.keys()]) this.kill(id)
   }
+}
+
+/** The key a client's screen holds a session paused under, beside its socket's own. */
+function viewKey(clientId: string): string {
+  return `${clientId}#view`
 }
