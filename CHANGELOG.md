@@ -21,9 +21,11 @@ All notable changes to this project.
 - **Agents can drive a browser pane.** `iaw browser` from a terminal pane
   works the browser pane in the same workspace (or the one `--pane` names):
   `open --url`, `snapshot` (every visible link, button and field, numbered),
-  `click --ref N` or `--selector`, `fill --ref N --text`, `press --key`,
-  `text`, `console [--errors]`, `screenshot [--out file.png]`, `back`,
-  `reload`. So an agent can open the app it is building, sign up, click
+  `click --ref N` or `--selector`, `fill --ref N --text` (inputs, textareas
+  and rich-text editors), `type --text [--ref N]` (real typing, for editors
+  that ignore a set value), `press --key` (also chords like `Ctrl+a`,
+  `Shift+Tab`), `text`, `console [--errors]`, `screenshot [--out file.png]`,
+  `back`, `reload`. So an agent can open the app it is building, sign up, click
   through, and read the console errors itself. Reaching into a browser pane
   asks you first, like `iaw send`; the pane must have been opened in this
   run of the app. Agents are told about it, and about `iaw message`, when

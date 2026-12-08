@@ -1,0 +1,83 @@
+// `iaw browser`: key chords for press, the editing command a shortcut stands
+// for, and the page script fill runs. (Driving a real page needs Electron; see
+// the control test for the CLI side.)
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { build } from 'esbuild'
+
+const out = path.join(os.tmpdir(), 'iaw-browserdriver-test')
+fs.rmSync(out, { recursive: true, force: true })
+fs.mkdirSync(out, { recursive: true })
+await build({
+  entryPoints: { driver: 'src/main/browserDriver.ts' },
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  outdir: out,
+  // Not loadable outside Electron, and nothing tested here touches it.
+  plugins: [
+    {
+      name: 'no-electron',
+      setup(b) {
+        b.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'stub' }))
+        b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const webContents = {}', loader: 'js' }))
+      },
+    },
+  ],
+})
+const { parseChord, editCommand, fillScript } = createRequire(import.meta.url)(path.join(out, 'driver.js'))
+
+let passed = 0
+const check = (name, fn) => {
+  fn()
+  passed++
+  console.log('  ok', name)
+}
+
+check('single keys stay as they were', () => {
+  assert.deepEqual(parseChord('Enter'), { key: 'Enter', modifiers: [] })
+  assert.deepEqual(parseChord('a'), { key: 'a', modifiers: [] })
+  assert.deepEqual(parseChord('ArrowDown'), { key: 'ArrowDown', modifiers: [] })
+})
+
+check('modifier chords, in any spelling', () => {
+  for (const k of ['Control+a', 'Ctrl+a', 'ctrl+a', 'CTRL+a']) assert.deepEqual(parseChord(k), { key: 'a', modifiers: ['control'] }, k)
+  assert.deepEqual(parseChord('Ctrl+Shift+Tab'), { key: 'Tab', modifiers: ['control', 'shift'] })
+  assert.deepEqual(parseChord('Cmd+v'), { key: 'v', modifiers: ['meta'] })
+  assert.deepEqual(parseChord('Alt+F4'), { key: 'F4', modifiers: ['alt'] })
+  assert.deepEqual(parseChord('Ctrl++'), { key: '+', modifiers: ['control'] })
+})
+
+check('not a key', () => {
+  for (const k of ['', 'Hyper+a', 'Ctrl+', 'a b', 'Ctrl+thisiswaytoolongforakey']) assert.equal(parseChord(k), null, k)
+})
+
+check('shortcuts that are editing commands', () => {
+  const cmd = (k) => editCommand(parseChord(k))
+  assert.equal(cmd('Ctrl+a'), 'selectAll')
+  assert.equal(cmd('Cmd+c'), 'copy')
+  assert.equal(cmd('Ctrl+x'), 'cut')
+  assert.equal(cmd('Ctrl+v'), 'paste')
+  assert.equal(cmd('Ctrl+z'), 'undo')
+  assert.equal(cmd('Ctrl+Shift+z'), 'redo')
+  assert.equal(cmd('Ctrl+y'), 'redo')
+  assert.equal(cmd('Ctrl+Alt+a'), null)
+  assert.equal(cmd('Ctrl+Shift+a'), null)
+  assert.equal(cmd('a'), null)
+  assert.equal(cmd('Alt+v'), null)
+})
+
+check('fill uses the element’s own value setter, never the input one by type', () => {
+  const script = fillScript('document.querySelector("#x")', 'it\'s "quoted"\n')
+  assert.doesNotMatch(script, /instanceof/)
+  assert.doesNotMatch(script, /HTMLInputElement\.prototype/)
+  assert.match(script, /Object\.getPrototypeOf\(el\)/)
+  assert.match(script, /execCommand\('insertText'/)
+  assert.ok(script.includes(JSON.stringify('it\'s "quoted"\n')), 'text goes in JSON-quoted')
+  new Function(script) // it parses
+})
+
+console.log(`browserDriver: ${passed} passed`)

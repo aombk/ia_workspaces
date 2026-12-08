@@ -22,7 +22,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 export interface BrowserCommand {
-  action: 'open' | 'text' | 'snapshot' | 'click' | 'fill' | 'press' | 'console' | 'screenshot' | 'back' | 'reload'
+  action: 'open' | 'text' | 'snapshot' | 'click' | 'fill' | 'type' | 'press' | 'console' | 'screenshot' | 'back' | 'reload'
   url?: string
   ref?: string
   selector?: string
@@ -60,6 +60,84 @@ function finder(cmd: BrowserCommand): string | null {
   if (cmd.selector) return `document.querySelector(${JSON.stringify(cmd.selector)})`
   return null
 }
+
+/**
+ * The page-side script that sets a field's text. Answers `ok`, `missing`, or
+ * what went wrong.
+ *
+ * A field gets the native `value` setter (setting `.value` alone is invisible
+ * to React and friends) and the events a framework listens for. The setter is
+ * the one the element's own prototype chain has, not one picked by
+ * `instanceof`: that test fails for an element from another frame, and the
+ * input setter called on a textarea throws "Illegal invocation". An editable
+ * region (a rich editor) gets the text through the browser's own editing,
+ * which is what such editors listen to.
+ */
+export function fillScript(find: string, text: string): string {
+  return `(() => { try {
+    const el = ${find}; if (!el) return 'missing';
+    el.scrollIntoView({ block: 'center' }); el.focus();
+    const text = ${JSON.stringify(text)};
+    if (el.isContentEditable) {
+      const doc = el.ownerDocument, range = doc.createRange(), sel = doc.getSelection();
+      range.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(range);
+      if (!doc.execCommand('insertText', false, text)) { el.textContent = text; el.dispatchEvent(new Event('input', { bubbles: true })) }
+      return 'ok';
+    }
+    let proto = Object.getPrototypeOf(el), desc;
+    while (proto && !(desc = Object.getOwnPropertyDescriptor(proto, 'value'))) proto = Object.getPrototypeOf(proto);
+    if (!desc || !desc.set) return 'that element takes no text (fill works on inputs, textareas, selects and editable regions; try type)';
+    desc.set.call(el, text);
+    el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+    return 'ok';
+  } catch (e) { return 'fill failed in the page: ' + (e && e.message || e) } })()`
+}
+
+type Modifier = 'shift' | 'control' | 'alt' | 'meta'
+const MODIFIERS: Record<string, Modifier> = {
+  shift: 'shift',
+  ctrl: 'control',
+  control: 'control',
+  alt: 'alt',
+  option: 'alt',
+  meta: 'meta',
+  cmd: 'meta',
+  command: 'meta',
+  win: 'meta',
+}
+
+/** `Ctrl+Shift+Tab` → the key and its modifiers; null when it is not a key. */
+export function parseChord(text: string): { key: string; modifiers: Modifier[] } | null {
+  const parts = text.trim().split('+')
+  // `Ctrl++` is Ctrl and the plus key.
+  if (parts.length > 1 && parts[parts.length - 1] === '' && parts[parts.length - 2] === '') parts.splice(-2, 2, '+')
+  const key = parts.pop() ?? ''
+  if (!/^(?:[A-Za-z0-9]{1,16}|[^\sA-Za-z0-9])$/.test(key)) return null
+  const modifiers: Modifier[] = []
+  for (const p of parts) {
+    const m = MODIFIERS[p.trim().toLowerCase()]
+    if (!m) return null
+    if (!modifiers.includes(m)) modifiers.push(m)
+  }
+  return { key, modifiers }
+}
+
+type EditCommand = 'selectAll' | 'copy' | 'cut' | 'paste' | 'undo' | 'redo'
+
+/** The editing command a shortcut stands for, Ctrl or Cmd alike. */
+export function editCommand(chord: { key: string; modifiers: Modifier[] }): EditCommand | null {
+  const mods = chord.modifiers.filter((m) => m !== 'shift')
+  if (mods.length !== 1 || (mods[0] !== 'control' && mods[0] !== 'meta')) return null
+  const shift = chord.modifiers.includes('shift')
+  const k = chord.key.toLowerCase()
+  if (k === 'z') return shift ? 'redo' : 'undo'
+  if (shift) return null
+  return ({ a: 'selectAll', c: 'copy', x: 'cut', v: 'paste', y: 'redo' } as Record<string, EditCommand>)[k] ?? null
+}
+
+const WATCH_KEY = `(() => { window.__iawKey = null;
+  addEventListener('keydown', (e) => { window.__iawKey = { prevented: e.defaultPrevented, focused: document.hasFocus() } }, { once: true }) })()`
+const READ_KEY = `new Promise((r) => setTimeout(() => r(window.__iawKey), 30))`
 
 /**
  * Every visible thing a person could click or type into, numbered. What the
@@ -182,25 +260,60 @@ export class BrowserDriver {
           const find = finder(cmd)
           if (!find) return { ok: false, error: 'fill needs --ref N or --selector CSS' }
           if (cmd.text === undefined) return { ok: false, error: 'fill needs --text' }
-          // The native setter and the events a framework listens for: setting
-          // `.value` alone is invisible to React and friends.
-          const done = await wc.executeJavaScript(
-            `(() => { const el = ${find}; if (!el) return false; el.scrollIntoView({ block: 'center' }); el.focus();
-              const text = ${JSON.stringify(cmd.text)};
-              if (el.isContentEditable) { el.textContent = text } else {
-                const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
-                Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, text) }
-              el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return true })()`,
-            true
-          )
-          return done ? { ok: true, data: {} } : { ok: false, error: 'no such element (take a new snapshot)' }
+          const done = String(await wc.executeJavaScript(fillScript(find, cmd.text), true))
+          if (done === 'ok') return { ok: true, data: {} }
+          if (done === 'missing') return { ok: false, error: 'no such element (take a new snapshot)' }
+          return { ok: false, error: done }
+        }
+        case 'type': {
+          // Text as if typed: it goes through the page's own editing, so rich
+          // editors that ignore a set value (Summernote, CodeMirror, ...) take it.
+          // It lands at the caret, or replaces the selection (press Ctrl+a
+          // first to replace everything); an element named here that did not
+          // have the keyboard gets the caret at its end.
+          if (!cmd.text) return { ok: false, error: 'type needs --text' }
+          const find = finder(cmd)
+          if (find) {
+            const found = await wc.executeJavaScript(
+              `(() => { const el = ${find}; if (!el) return false; el.scrollIntoView({ block: 'center' });
+                const had = el.ownerDocument.activeElement === el; el.focus();
+                if (!had) {
+                  if (el.isContentEditable) { const sel = el.ownerDocument.getSelection(); sel.selectAllChildren(el); sel.collapseToEnd() }
+                  else if (typeof el.setSelectionRange === 'function') { try { const n = el.value.length; el.setSelectionRange(n, n) } catch {} }
+                }
+                return true })()`,
+              true
+            )
+            if (!found) return { ok: false, error: 'no such element (take a new snapshot)' }
+          }
+          await wc.insertText(cmd.text)
+          return { ok: true, data: {} }
         }
         case 'press': {
-          const key = cmd.key ?? ''
-          if (!/^[\w ]{1,16}$/.test(key)) return { ok: false, error: 'press needs --key, e.g. Enter, Tab, Escape, ArrowDown, a' }
-          wc.sendInputEvent({ type: 'keyDown', keyCode: key })
-          if (key.length === 1) wc.sendInputEvent({ type: 'char', keyCode: key })
-          wc.sendInputEvent({ type: 'keyUp', keyCode: key })
+          const chord = parseChord(cmd.key ?? '')
+          if (!chord) return { ok: false, error: 'press needs --key, e.g. Enter, Tab, Escape, ArrowDown, a, Ctrl+a, Shift+Tab' }
+          const { modifiers } = chord
+          // A letter with a modifier is named in capitals (`Ctrl+A`). Measured:
+          // a lower-case one with Ctrl held never reaches the page at all.
+          const key = modifiers.length && /^[a-z]$/.test(chord.key) ? chord.key.toUpperCase() : chord.key
+          const command = editCommand(chord)
+          // Whether the page took the key itself, read after every listener
+          // on the way has had it (the window is the last stop).
+          if (command) await wc.executeJavaScript(WATCH_KEY, true)
+          wc.sendInputEvent({ type: 'keyDown', keyCode: key, modifiers })
+          // A printable key types its character, unless a modifier other than
+          // Shift turns it into a shortcut.
+          if (key.length === 1 && modifiers.every((m) => m === 'shift')) wc.sendInputEvent({ type: 'char', keyCode: key, modifiers })
+          wc.sendInputEvent({ type: 'keyUp', keyCode: key, modifiers })
+          if (command) {
+            // The browser runs Ctrl+A, Ctrl+V and friends only in a page that
+            // has the keyboard, and the browser pane usually does not: you are
+            // typing somewhere else. Measured: the page sees Ctrl+A, nothing
+            // gets selected. So unless the page handled the key itself, do
+            // what the key means. Never both: a paste twice is two pastes.
+            const seen = (await wc.executeJavaScript(READ_KEY, true)) as { prevented: boolean; focused: boolean } | null
+            if (seen && !seen.prevented && !seen.focused) wc[command]()
+          }
           return { ok: true, data: {} }
         }
         case 'console': {

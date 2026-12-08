@@ -50,7 +50,8 @@ const USAGE = `iaw — talk to the ia_workspaces pane you are running in
   iaw browser <action> [--pane ID]      drive the browser pane in this workspace:
                                         open --url U, snapshot, text,
                                         click --ref N|--selector S,
-                                        fill --ref N --text T, press --key K,
+                                        fill --ref N --text T, type --text T
+                                        [--ref N], press --key K (Ctrl+a too),
                                         console [--errors], screenshot [--out F],
                                         back, reload
   iaw message --pane ID --text T        a message for the agent in another pane,
@@ -222,7 +223,7 @@ For anything that takes more than about 30 seconds (renders, encodes, downloads,
   iaw job done   --id ID --quiet      (or: iaw job fail --id ID --reason "why" --quiet)
 Use a unique id per job, pass --total when the count is known, and always end with done or fail (a silent job goes stale after 30 s). Background shells inherit the pane. For a command that prints its own progress, parse it in a loop and call iaw job update. Programs that emit OSC 9;4 progress are drawn automatically. Show progress in the bars, not as chat messages.
 Other panes: iaw list-panes shows them; iaw message --pane ID --text "..." leaves a note for the agent in another pane (the user approves it).
-A browser pane in this workspace can be driven (the user approves it): iaw browser open --url U | snapshot | click --ref N | fill --ref N --text T | press --key K | text | console --errors | screenshot.
+A browser pane in this workspace can be driven (the user approves it): iaw browser open --url U | snapshot | click --ref N | fill --ref N --text T | type --text T | press --key K | text | console --errors | screenshot.
 `
 
 /** How long `ask` waits by default, and the most it will ever wait. */
@@ -1043,6 +1044,7 @@ const BROWSER_ACTIONS: ReadonlySet<string> = new Set([
   'text',
   'click',
   'fill',
+  'type',
   'press',
   'console',
   'screenshot',
