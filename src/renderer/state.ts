@@ -36,6 +36,7 @@ import {
 } from '../shared/types'
 import { jsonEqual, merge3 } from '../shared/merge3'
 import type { PullRequestStatus } from '../shared/pullRequest'
+import { mergePills, type StatusPill } from '../shared/statusPills'
 import { homeOfWorkspace, MAIN_WINDOW, ownerOfTab } from '../shared/windowLayout'
 import { makePreset, presetTabs, readPresets, type WorkspacePreset } from '../shared/workspacePreset'
 import { fadedMinutes, sortSiblings, usagePlaces, WORKSPACE_ORDERS, type WorkspaceUsage } from '../shared/workspaceUsage'
@@ -236,6 +237,8 @@ class WorkspaceState {
   private readonly runEndedListeners = new Set<(paneId: string) => void>()
   /** Jobs each pane has declared over `iaw job`. See `shared/jobs.ts`. */
   private readonly jobs = new Map<string, PaneJob[]>()
+  /** Named statuses per pane, from `iaw status`. Not saved: they die with the shell. */
+  private readonly pills = new Map<string, StatusPill[]>()
   private readonly jobListeners = new Set<(paneId: string) => void>()
 
   async load(): Promise<void> {
@@ -2192,6 +2195,21 @@ class WorkspaceState {
     if (jobs.length) this.jobs.set(paneId, jobs)
     else if (!this.jobs.delete(paneId)) return
     for (const cb of this.jobListeners) cb(paneId)
+  }
+
+  setPanePills(paneId: string, pills: StatusPill[]): void {
+    if (pills.length) this.pills.set(paneId, pills)
+    else if (!this.pills.delete(paneId)) return
+    this.emit()
+  }
+
+  /** One workspace's pills, one per name across its panes. See `statusPills.ts`. */
+  workspacePills(workspaceId: string): StatusPill[] {
+    if (!this.pills.size) return []
+    const w = this.data.workspaces.find((x) => x.id === workspaceId)
+    const lists: StatusPill[][] = []
+    for (const t of w?.tabs ?? []) for (const p of t.panes) lists.push(this.pills.get(p.id) ?? [])
+    return mergePills(lists)
   }
 
   paneJobs(paneId: string): readonly PaneJob[] {

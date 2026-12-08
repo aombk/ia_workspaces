@@ -451,6 +451,15 @@ ${workspace.cwd}`
     // badge that stops being looked at before the day it matters. Hovering is
     // the deliberate "tell me about this one", and the tooltip has room for the
     // machine, the commits and the files where a glyph does not.
+    // Named statuses scripts set with `iaw status`, beside the name.
+    for (const pill of store.workspacePills(workspace.id)) {
+      const el2 = document.createElement('span')
+      el2.className = `workspace-pill pill-${pill.tone}`
+      el2.textContent = pill.text
+      el2.title = `${pill.key}: ${pill.text}`
+      el.appendChild(el2)
+    }
+
     const warning = store.settings.showRelayWarning ? relayWarning(workspace.cwd) : null
     if (warning) {
       const mark = document.createElement('span')

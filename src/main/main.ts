@@ -2150,6 +2150,15 @@ function bootApp(): void {
           const error = ptys.reportJob(req.paneId!, req.job)
           return error ? { ok: false, error } : { ok: true }
         }
+        case 'status': {
+          const pill = req.pill
+          if (!pill || typeof pill !== 'object') return { ok: false, error: 'no status' }
+          if (pill.action === 'set' && (typeof pill.key !== 'string' || typeof pill.text !== 'string'))
+            return { ok: false, error: 'status set needs a name and text' }
+          if (pill.action !== 'set' && pill.action !== 'clear') return { ok: false, error: 'status is set or clear' }
+          const error = ptys.reportPill(req.paneId!, pill)
+          return error ? { ok: false, error } : { ok: true }
+        }
 
         case 'tree':
           return { ok: true, data: buildTree(hub.doc, (id) => ptys.has(id)) }

@@ -6,6 +6,7 @@ import { resolveShell } from './shells'
 import { ActivityMonitor } from './activityMonitor'
 import { AgentStateRegistry, encodeKey, type AgentReport } from './agentState'
 import { JobRegistry } from './jobs'
+import { PillRegistry, type PillReport } from '../shared/statusPills'
 import { OSC_JOB_ID, OscProgressGate, endReport, oscProgressReports, type OscProgress } from './oscProgress'
 import type { JobReport } from '../shared/jobs'
 import { isPhantomExit, isPidAlive, reapPhantom } from './phantomExit'
@@ -263,6 +264,8 @@ export class PtyManager {
   readonly agents: AgentStateRegistry
   /** Long-running jobs started from each pane. See `jobs.ts`. */
   readonly jobs: JobRegistry
+  /** Named statuses each pane has put on its workspace row. See `statusPills.ts`. */
+  readonly pills: PillRegistry
   private backend: PtyBackend | null = null
   private starting: Promise<PtyBackend> | null = null
 
@@ -280,6 +283,7 @@ export class PtyManager {
     )
     this.agents = new AgentStateRegistry((agent) => this.handleAgentState(agent))
     this.jobs = new JobRegistry((paneId, jobs) => this.hooks.onStatus({ paneId, jobs }))
+    this.pills = new PillRegistry((paneId, pills) => this.hooks.onStatus({ paneId, pills }))
   }
 
   /**
@@ -809,6 +813,7 @@ export class PtyManager {
     // feature promises not to show.
     session.oscProgress.reset()
     this.jobs.release(session.id)
+    this.pills.release(session.id)
     this.deps.pidMap.unregister(session.pid)
     // The pane outlives its shell — keep the screen so a restart still has it.
     void this.deps.scrollback.flush(session.id)
@@ -1027,6 +1032,7 @@ export class PtyManager {
     this.agents.release(paneId)
     s?.oscProgress.reset()
     this.jobs.release(paneId)
+    this.pills.release(paneId)
     // The last moment the transcript exists. `drop` below is right for the
     // *buffer* — it exists to restore a pane, and this pane is not coming back
     // — but the content is a different thing, and throwing it away was the one
@@ -1088,6 +1094,7 @@ export class PtyManager {
     this.agents.release(paneId)
     s.oscProgress.reset()
     this.jobs.release(paneId)
+    this.pills.release(paneId)
     // Deliberately *not* `scrollback.drop`: the screen is the pane's, and the
     // pane is still here. Flushed instead, so a restart restores what it said.
     void this.deps.scrollback.flush(paneId)
@@ -1266,6 +1273,12 @@ export class PtyManager {
   reportJob(paneId: string, report: JobReport): string | null {
     if (!this.sessions.has(paneId)) return 'unknown pane'
     return this.jobs.report(paneId, report)
+  }
+
+  /** `iaw status`: a named pill on the pane's workspace row. See `statusPills.ts`. */
+  reportPill(paneId: string, report: PillReport): string | null {
+    if (!this.sessions.has(paneId)) return 'unknown pane'
+    return this.pills.report(paneId, report)
   }
 
   /**
@@ -1484,6 +1497,7 @@ export class PtyManager {
         agent: agents.get(session.id),
         command: session.commandShown,
         jobs: this.jobs.snapshot(session.id),
+        pills: this.pills.snapshot(session.id),
       })
     }
     return out

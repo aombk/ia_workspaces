@@ -11368,3 +11368,24 @@ body.monitor-dragging .monitor-dock__body {
 .workspace-pr.pr-merged { color: #a371f7; }
 .workspace-pr.pr-closed,
 .workspace-pr.pr-draft { color: var(--text-faint); }
+
+/* `iaw status` pills on a workspace row. See `shared/statusPills.ts`. */
+.workspace-pill {
+  flex: none;
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 8px;
+  font-size: calc(10px * var(--ui-text, 1));
+  line-height: 1.5;
+  background: var(--bg-active);
+  color: var(--text-dim);
+}
+.workspace-pill.pill-info { color: #58a6ff; }
+.workspace-pill.pill-ok { color: #3fb950; }
+.workspace-pill.pill-warn { color: var(--warn); }
+.workspace-pill.pill-error { color: var(--danger); }
+.app.sidebar-collapsed .workspace-pill { display: none; }

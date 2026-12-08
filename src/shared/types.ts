@@ -3,6 +3,7 @@ import type { WorkspaceOrder, WorkspaceUsage } from './workspaceUsage'
 import type { WorkspacePreset } from './workspacePreset'
 import type { PaneJob } from './jobs'
 import type { PullRequestStatus } from './pullRequest'
+import type { StatusPill } from './statusPills'
 import type { BothChanged, IncomingFile } from './gitIncoming'
 
 export type { KeepAwakeMode }
@@ -3210,6 +3211,8 @@ export interface PaneStatus {
    * See `shared/jobs.ts`.
    */
   jobs?: PaneJob[]
+  /** The named statuses this pane has put on its workspace row; always the whole list. */
+  pills?: StatusPill[]
 }
 
 export const DEFAULT_NOTIFICATIONS: NotificationSettings = {

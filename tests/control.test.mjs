@@ -23,6 +23,7 @@ await build({
     agentState: 'src/main/agentState.ts',
     controlSurface: 'src/main/controlSurface.ts',
     jobs: 'src/main/jobs.ts',
+    pills: 'src/shared/statusPills.ts',
   },
   bundle: true,
   platform: 'node',
@@ -36,6 +37,7 @@ const { startControlServer } = await import(`file://${out}/controlServer.js`)
 const { AgentStateRegistry } = await import(`file://${out}/agentState.js`)
 const { buildTree, flattenPanes } = await import(`file://${out}/controlSurface.js`)
 const { JobRegistry } = await import(`file://${out}/jobs.js`)
+const { PillRegistry } = await import(`file://${out}/pills.js`)
 
 let passed = 0
 const check = async (name, fn) => {
@@ -50,6 +52,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const PANE = 'pane-1'
 const agents = new AgentStateRegistry(() => {})
 const jobs = new JobRegistry(() => {})
+const pills = new PillRegistry(() => {})
 const written = []
 const state = {
   activeWorkspaceId: 'w1',
@@ -140,6 +143,10 @@ const server = startControlServer('test', (req, ctx) => {
     case 'job': {
       if (!req.job) return { ok: false, error: 'no job report' }
       const error = jobs.report(req.paneId, req.job)
+      return error ? { ok: false, error } : { ok: true }
+    }
+    case 'status': {
+      const error = pills.report(req.paneId, req.pill)
       return error ? { ok: false, error } : { ok: true }
     }
   }
@@ -385,6 +392,20 @@ await check('typing and keys into another pane are asked about the same way', as
     approvals.map((a) => a.method),
     ['send', 'send-key']
   )
+})
+
+console.log('status')
+
+await check('a status set and cleared from the command line lands on this pane', async () => {
+  let res = await cli('status', 'set', '--name', 'deploy', '--text', 'staging up', '--tone', 'ok')
+  assert.equal(res.code, 0, res.stderr)
+  assert.deepEqual(pills.snapshot(PANE), [{ key: 'deploy', text: 'staging up', tone: 'ok' }])
+  res = await cli('status', 'set', '--name', 'deploy', '--text', 'x', '--tone', 'purple')
+  assert.equal(res.code, 1)
+  assert.match(res.stderr, /--tone/)
+  assert.equal((await cli('status', 'set', '--text', 'x')).code, 1, 'no --name')
+  assert.equal((await cli('status', 'clear', '--name', 'deploy')).code, 0)
+  assert.deepEqual(pills.snapshot(PANE), [])
 })
 
 console.log('job')

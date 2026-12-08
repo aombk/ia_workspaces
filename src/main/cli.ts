@@ -39,6 +39,11 @@ const USAGE = `iaw — talk to the ia_workspaces pane you are running in
   iaw report-agent [options]            declare what this agent is doing
   iaw job <start|update|done|fail> ...  show a long job's progress under this
                                         pane (see "long-running jobs" below)
+  iaw status set --name N --text T [--tone ok|warn|error|info]
+                                        a named pill on this workspace's row;
+                                        the same name again replaces it
+  iaw status clear [--name N]           take one pill away, or all of this
+                                        pane's
   iaw permission                        Claude Code's PermissionRequest hook:
                                         asks in the app, prints the decision
   iaw agent-context                     print what an agent should know about
@@ -189,6 +194,7 @@ const VERBS: Method[] = [
   'events',
   'open',
   'job',
+  'status',
 ]
 
 /** What `iaw agent-context` tells an agent about this terminal. Keep it short: it rides in every session. */
@@ -764,6 +770,17 @@ function buildRequest(method: Method, args: Args, identity: PaneIdentity): Built
       const job = buildJobReport(args)
       if ('error' in job) return job
       return { value: { ...base, job: job.value } }
+    }
+
+    case 'status': {
+      const name = args.name && args.name !== 'true' ? args.name : undefined
+      if (args._ === 'set') {
+        if (!name) return { error: 'status set needs --name' }
+        if (!args.text || args.text === 'true') return { error: 'status set needs --text' }
+        return { value: { ...base, pill: { action: 'set', key: name, text: args.text, tone: args.tone } } }
+      }
+      if (args._ === 'clear') return { value: { ...base, pill: { action: 'clear', key: name } } }
+      return { error: 'status needs an action: set or clear' }
     }
 
     case 'report-agent': {

@@ -2,6 +2,7 @@ import net from 'node:net'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { ensurePrivateDir } from '../host/paths'
+import type { PillReport } from '../shared/statusPills'
 import os from 'node:os'
 import path from 'node:path'
 import type { PaneSummary, TreeSnapshot } from './controlSurface'
@@ -55,9 +56,12 @@ export type Method =
   | 'events'
   | 'open'
   | 'job'
+  | 'status'
 
 export interface ControlRequest {
   method: Method
+  /** `status`: a pill to set on, or clear from, this pane's workspace row. */
+  pill?: PillReport
   paneId?: string
   title?: string
   body?: string

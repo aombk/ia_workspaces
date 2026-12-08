@@ -1864,22 +1864,24 @@ function wireAlerts(): void {
   watchAttention()
   backend().on.controlApproval((request) => void askCrossPane(request))
 
-  backend().on.paneStatus(({ paneId, activity, agent, command, jobs }) => {
+  backend().on.paneStatus(({ paneId, activity, agent, command, jobs, pills }) => {
     if (activity) store.setPaneActivity(paneId, activity)
     if (agent) store.setPaneAgent(paneId, agent)
     if (command !== undefined) store.setPaneCommand(paneId, command)
     if (jobs) store.setPaneJobs(paneId, jobs)
+    if (pills) store.setPanePills(paneId, pills)
   })
   // Statuses are sent as they change, so a window opened after an agent
   // started — any window but the first — has to ask what it missed.
   void backend()
     .windows?.statuses()
     .then((all) => {
-      for (const { paneId, activity, agent, command, jobs } of all) {
+      for (const { paneId, activity, agent, command, jobs, pills } of all) {
         if (activity) store.setPaneActivity(paneId, activity)
         if (agent) store.setPaneAgent(paneId, agent)
         if (command !== undefined) store.setPaneCommand(paneId, command)
         if (jobs) store.setPaneJobs(paneId, jobs)
+        if (pills) store.setPanePills(paneId, pills)
       }
     })
 

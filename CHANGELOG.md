@@ -18,6 +18,11 @@ All notable changes to this project.
   the title and details; click to open it. Uses the GitHub CLI (`gh`) you are
   already signed in to, asks GitHub at most every few minutes per branch, and
   can be turned off under "Sidebar shows".
+- **Status pills scripts can set.** `iaw status set --name deploy --text
+  "staging up" --tone ok` from any pane puts a small labelled pill beside the
+  workspace's name; the same name again replaces it, and `iaw status clear
+  [--name N]` removes it. Tones: neutral, info, ok, warn, error. A pill belongs
+  to the pane that set it and goes when that pane's shell does.
 - **Fork a Claude conversation into a split.** Right-click a pane that has
   had a Claude Code conversation: "Fork conversation into a split" opens a new
   pane beside it running `claude --resume <id> --fork-session`, a copy of the
