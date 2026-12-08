@@ -1,4 +1,4 @@
-import { Terminal } from '@xterm/xterm'
+import { Terminal, type IMarker } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { WebLinksAddon } from '@xterm/addon-web-links'
@@ -57,6 +57,7 @@ import type { HistoryScope } from './ui/paneHistory'
 import { beginDrag, draggingPane, draggingTab, endDrag } from './ui/dragState'
 import { dropOutside, endedOutside, isForeignDrag, markCrossDrag, readForeignDrag, takeForeignDrag } from './ui/windowDrag'
 import { isMac, isPrimary } from './ui/keys'
+import { promptTarget, type JumpMemory } from './promptJump'
 import { DomZoom, UnavailablePane, type AuxPane, type PaneZoom } from './auxPane'
 import { bufferWhileHidden, clearPending, drainPending } from './paneBuffer'
 import { WriteFlow } from './writeFlow'
@@ -166,6 +167,13 @@ const LABELS: Record<HistoryScope, string> = {
   machine: 'all terminals on this machine',
   everywhere: 'all machines',
 }
+
+/** A terminal's prompt markers, and where its last prompt jump went. */
+interface Prompts {
+  markers: IMarker[]
+  memory: JumpMemory | null
+}
+const promptsOf = new WeakMap<Terminal, Prompts>()
 
 export class TerminalManager {
   private readonly instances = new Map<string, Instance>()
@@ -377,6 +385,25 @@ export class TerminalManager {
       11,
       answerColor(11, () => activeTerminalTheme(store.settings).terminal.background)
     )
+
+    // Every prompt the shell integration marks (OSC 133;A), so Ctrl+Shift+Up
+    // and Down can jump between them. Returning false leaves the sequence to
+    // anything else that wants it. See `promptJump.ts`.
+    const prompts: Prompts = { markers: [], memory: null }
+    promptsOf.set(term, prompts)
+    term.parser.registerOscHandler(133, (data) => {
+      if (data === 'A' || data.startsWith('A;')) {
+        const marker = term.registerMarker(0)
+        if (marker) {
+          prompts.markers.push(marker)
+          marker.onDispose(() => {
+            const i = prompts.markers.indexOf(marker)
+            if (i >= 0) prompts.markers.splice(i, 1)
+          })
+        }
+      }
+      return false
+    })
 
     // A pane whose shell was released has nothing to write to, and the first
     // thing anyone does to such a pane is type at it — so that is what wakes it.
@@ -617,6 +644,40 @@ export class TerminalManager {
    * selection heuristic is skipped entirely. Ctrl+C reaches the shell every
    * time, even with half the scrollback selected.
    */
+  /** Scrolls to the previous (-1) or next (1) prompt. See `promptJump.ts`. */
+  private jumpPrompt(term: Terminal, dir: -1 | 1): void {
+    const prompts = promptsOf.get(term)
+    if (!prompts) return
+    const buf = term.buffer.active
+    const target = promptTarget(
+      {
+        lines: prompts.markers.filter((m) => !m.isDisposed && m.line >= 0).map((m) => m.line),
+        viewportY: buf.viewportY,
+        baseY: buf.baseY,
+        cursorLine: buf.baseY + buf.cursorY,
+      },
+      dir,
+      prompts.memory
+    )
+    if (target === null) return
+    if (target === 'bottom') {
+      prompts.memory = null
+      term.scrollToBottom()
+      return
+    }
+    term.scrollToLine(target)
+    prompts.memory = { line: target, viewportY: term.buffer.active.viewportY }
+    // A moment's highlight on the prompt landed on. A prompt in the last
+    // screenful cannot be scrolled to the top, so without this a jump there
+    // looked like nothing happened.
+    const marker = prompts.markers.find((m) => m.line === target)
+    const flash = marker && term.registerDecoration({ marker, width: term.cols, layer: 'top' })
+    if (flash) {
+      flash.onRender((el) => el.classList.add('prompt-flash'))
+      setTimeout(() => flash.dispose(), 700)
+    }
+  }
+
   private handleKey(e: KeyboardEvent, term: Terminal, paneId: string): boolean {
     if (e.type !== 'keydown') return true
 
@@ -678,6 +739,15 @@ export class TerminalManager {
         void this.paste(term, paneId)
         return false
       }
+    }
+
+    // Previous / next prompt: Ctrl+Shift+Up and Down, Cmd+Up and Down on a Mac.
+    // Not in a full-screen program, which has no scrollback and owns its keys.
+    const promptKey = isPrimary(e) && !e.altKey && (isMac() ? !e.shiftKey : e.shiftKey)
+    if (promptKey && (e.code === 'ArrowUp' || e.code === 'ArrowDown') && term.buffer.active.type === 'normal') {
+      e.preventDefault()
+      this.jumpPrompt(term, e.code === 'ArrowUp' ? -1 : 1)
+      return false
     }
 
     if (e.shiftKey && e.code === 'Insert') {

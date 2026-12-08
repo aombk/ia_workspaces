@@ -11,6 +11,11 @@ All notable changes to this project.
   Alt+Enter for it, which is what Claude's `/terminal-setup` sets up in other
   terminals; no setup is needed here. Everywhere else (a shell prompt, vim, a
   REPL) Shift+Enter is still Enter.
+- **Jump between prompts.** Ctrl+Shift+Up and Ctrl+Shift+Down (Cmd+Up and
+  Cmd+Down on a Mac) scroll a pane to the previous or next command's prompt,
+  with a brief highlight on the one landed on, so a long build's output can be
+  skipped in one key. Works in shells with integration on (PowerShell, bash,
+  zsh, fish); not inside full-screen programs.
 - **Programs can copy to the clipboard (OSC 52).** vim's `"+y`, tmux, and
   anything running over SSH copy by sending the text to the terminal; panes
   now put it on the clipboard. Programs can never read the clipboard, output

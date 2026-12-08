@@ -11334,3 +11334,17 @@ body.monitor-dragging .monitor-dock__body {
 .workspace.guest .workspace-name {
   font-style: italic;
 }
+
+/* The prompt a Ctrl+Shift+Up / Down jump landed on, for a moment. */
+.prompt-flash {
+  pointer-events: none;
+  background: var(--accent);
+  animation: prompt-flash 700ms ease-out forwards;
+}
+@keyframes prompt-flash {
+  from { opacity: 0.35; }
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prompt-flash { animation: none; opacity: 0.25; }
+}
