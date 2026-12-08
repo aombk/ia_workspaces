@@ -18,6 +18,14 @@ All notable changes to this project.
   the title and details; click to open it. Uses the GitHub CLI (`gh`) you are
   already signed in to, asks GitHub at most every few minutes per branch, and
   can be turned off under "Sidebar shows".
+- **Review notes for the agent, and Viewed marks, in the git pane.** Hover a
+  line of a file's changes and click ✎ to leave a note on it. "Send to agent"
+  types every note, each with its file, line number and the line itself, into
+  the agent pane in that workspace as one paste; you read it and press Enter
+  there (with several agent panes it asks which; with none, the notes go to
+  the clipboard). Tick "Viewed" on a file you are done with: it greys out in
+  the list, and the mark goes away by itself if the file changes again. Notes
+  and marks are kept per repository and survive a restart.
 - **Status pills scripts can set.** `iaw status set --name deploy --text
   "staging up" --tone ok` from any pane puts a small labelled pill beside the
   workspace's name; the same name again replaces it, and `iaw status clear

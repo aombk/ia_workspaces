@@ -11389,3 +11389,64 @@ body.monitor-dragging .monitor-dock__body {
 .workspace-pill.pill-warn { color: var(--warn); }
 .workspace-pill.pill-error { color: var(--danger); }
 .app.sidebar-collapsed .workspace-pill { display: none; }
+
+/* Review notes on diff lines, and Viewed marks. See `git/review.ts`. */
+.hunk-line { position: relative; }
+.hunk-line__note {
+  position: absolute;
+  right: 4px;
+  top: 0;
+  padding: 0 4px;
+  border: none;
+  background: var(--bg-raised);
+  color: var(--text-dim);
+  cursor: pointer;
+  opacity: 0;
+}
+.hunk-line:hover .hunk-line__note,
+.hunk-line__note:focus-visible { opacity: 1; }
+.review-note {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 2px 0 4px 18px;
+  padding: 4px 8px;
+  border-left: 2px solid var(--accent);
+  background: var(--bg-raised);
+  color: var(--text);
+  white-space: pre-wrap;
+  font-family: inherit;
+}
+.review-note__text { flex: 1; }
+.review-note__remove {
+  border: none;
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.review-editor {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  margin: 2px 0 6px 18px;
+}
+.review-editor__box {
+  flex: 1;
+  resize: vertical;
+  font-family: inherit;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 4px 6px;
+}
+.review-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 4px 0 8px;
+}
+.review-viewed { margin-left: auto; color: var(--text-dim); cursor: pointer; }
+.diff-file.viewed .diff-file__name { color: var(--text-faint); }
+.diff-file.viewed .diff-file__name::after { content: ' ✓'; color: var(--text-faint); }

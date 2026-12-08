@@ -57,6 +57,22 @@ import { explain, gitButton, gitWordFirst, plainWord, setButtonLabel } from '../
 import { patchElement, splitResizer, text } from './common'
 import type { RepoSnapshot } from './repoWatch'
 import type { GitContext, GitView } from './view'
+import {
+  addNote,
+  clearNotes,
+  forgetChangedViews,
+  formatReview,
+  isViewed,
+  lineNumbers,
+  notesOf,
+  removeNote,
+  setViewed,
+  type ReviewNote,
+} from './review'
+import { typeIntoPane } from '../ui/paneInput'
+import { showContextMenu } from '../ui/contextMenu'
+import { showToast } from '../ui/toast'
+import { paneLabel } from '../state'
 
 /** Which of a file's two halves a row is showing. */
 type Side = 'picked' | 'changed'
@@ -88,6 +104,8 @@ export class ChangesView implements GitView {
   private patch: FilePatch | null = null
   /** Ticked line indices within that patch. Cleared whenever the patch is refetched. */
   private ticked = new Set<number>()
+  /** The patch line a review note is being written on, if any. See `review.ts`. */
+  private noting: number | null = null
   private disposed = false
   /** True once git has answered at all, so "no answer" stops reading as "no repository". */
   private answered = false
@@ -265,6 +283,14 @@ export class ChangesView implements GitView {
     }
 
     const files = status.files
+    // A file viewed and changed since is not viewed any more.
+    const root = this.ctx.root()
+    void forgetChangedViews(root, (repoPath) => {
+      const file = files.find((f) => f.repoPath === repoPath)
+      return file ? backend().fileStamp(file.path) : Promise.resolve(null)
+    }).then((dropped) => {
+      if (dropped && !this.disposed && this.ctx.root() === root) this.renderList()
+    })
 
     // With nothing changed there is nothing to sort into groups, and two
     // headings explaining which half of nothing you are looking at read as a
@@ -439,6 +465,10 @@ export class ChangesView implements GitView {
     name.textContent = file.from ? `${file.repoPath} (was ${file.from})` : file.repoPath
     name.addEventListener('click', () => this.select({ repoPath: file.repoPath, side }))
     row.appendChild(name)
+    if (isViewed(this.ctx.root(), file.repoPath)) {
+      row.classList.add('viewed')
+      name.title = `${file.repoPath}\nViewed, and unchanged since`
+    }
 
     row.appendChild(fileSize(file, side))
 
@@ -610,6 +640,7 @@ export class ChangesView implements GitView {
     bar.appendChild(clear)
 
     this.diffEl.appendChild(bar)
+    this.diffEl.appendChild(this.reviewBar(selection.repoPath))
 
     for (const hunk of patch.hunks) {
       this.diffEl.appendChild(this.hunkElement(patch, hunk, picked))
@@ -659,13 +690,183 @@ export class ChangesView implements GitView {
 
     const body = document.createElement('div')
     body.className = 'hunk-body'
-    for (const line of hunk.lines) body.appendChild(this.lineElement(line))
+    const numbers = lineNumbers(hunk)
+    for (const line of hunk.lines) {
+      const at = this.noteAnchor(line, numbers.get(line.index))
+      body.appendChild(this.lineElement(line, at))
+      const note = at && this.noteAt(at)
+      if (note) body.appendChild(this.noteElement(note))
+      if (at && this.noting === line.index) body.appendChild(this.noteEditor(line.index, at, note ?? null))
+    }
     wrap.appendChild(body)
 
     return wrap
   }
 
-  private lineElement(line: PatchLine): HTMLElement {
+  /** Notes waiting to go to the agent, and this file's Viewed mark. */
+  private reviewBar(repoPath: string): HTMLElement {
+    const root = this.ctx.root()
+    const bar = document.createElement('div')
+    bar.className = 'review-bar'
+
+    const notes = notesOf(root)
+    const label = document.createElement('span')
+    label.className = 'hunk-bar__note'
+    label.textContent = notes.length
+      ? `${notes.length} review note${notes.length === 1 ? '' : 's'}`
+      : 'Notes for the agent: ✎ on a line.'
+    bar.appendChild(label)
+
+    const send = document.createElement('button')
+    send.className = 'diff-btn primary'
+    send.textContent = 'Send to agent'
+    send.title = 'Types every note, with its file and line, into the agent pane in this workspace. You press Enter there.'
+    send.disabled = !notes.length
+    send.addEventListener('click', () => this.sendNotes(send))
+    bar.appendChild(send)
+
+    const clear = document.createElement('button')
+    clear.className = 'diff-btn'
+    clear.textContent = 'Clear notes'
+    clear.disabled = !notes.length
+    clear.addEventListener('click', () => {
+      clearNotes(root)
+      this.renderPatch()
+    })
+    bar.appendChild(clear)
+
+    const viewed = document.createElement('label')
+    viewed.className = 'review-viewed'
+    const box = document.createElement('input')
+    box.type = 'checkbox'
+    box.checked = isViewed(root, repoPath)
+    box.addEventListener('change', () => {
+      const file = this.snapshot?.status?.files.find((f) => f.repoPath === repoPath)
+      if (!box.checked || !file) {
+        setViewed(root, repoPath, null)
+        this.renderList()
+        return
+      }
+      void backend()
+        .fileStamp(file.path)
+        .then((stamp) => {
+          // A file that is gone (a deletion) has no stamp; it cannot change
+          // again, so any constant does.
+          setViewed(root, repoPath, stamp ?? { mtime: 0, size: 0 })
+          this.renderList()
+        })
+    })
+    viewed.append(box, text(' Viewed'))
+    viewed.title = 'Mark this file done. The mark goes away by itself if the file changes again.'
+    bar.appendChild(viewed)
+    return bar
+  }
+
+  /** Where a note on this line is kept: its number in the file, and its text. */
+  private noteAnchor(
+    line: PatchLine,
+    numbers: { old?: number; new?: number } | undefined
+  ): { line: number; old: boolean; text: string } | null {
+    if (!numbers || (line.kind !== 'add' && line.kind !== 'del' && line.kind !== 'ctx')) return null
+    if (numbers.new !== undefined) return { line: numbers.new, old: false, text: line.text }
+    if (numbers.old !== undefined) return { line: numbers.old, old: true, text: line.text }
+    return null
+  }
+
+  private noteAt(at: { line: number; old: boolean }): ReviewNote | undefined {
+    const repoPath = this.selected?.repoPath
+    return notesOf(this.ctx.root()).find((n) => n.repoPath === repoPath && n.line === at.line && n.old === at.old)
+  }
+
+  private noteElement(note: ReviewNote): HTMLElement {
+    const row = document.createElement('div')
+    row.className = 'review-note'
+    const textEl = document.createElement('span')
+    textEl.className = 'review-note__text'
+    textEl.textContent = note.note
+    row.appendChild(textEl)
+    const remove = document.createElement('button')
+    remove.className = 'review-note__remove'
+    remove.textContent = '×'
+    remove.title = 'Remove this note'
+    remove.addEventListener('click', () => {
+      removeNote(this.ctx.root(), note)
+      this.renderPatch()
+    })
+    row.appendChild(remove)
+    return row
+  }
+
+  private noteEditor(index: number, at: { line: number; old: boolean; text: string }, existing: ReviewNote | null): HTMLElement {
+    const row = document.createElement('div')
+    row.className = 'review-editor'
+    const box = document.createElement('textarea')
+    box.className = 'review-editor__box'
+    box.rows = 3
+    box.placeholder = 'A note for the agent about this line. Ctrl+Enter to keep it, Esc to drop it.'
+    box.value = existing?.note ?? ''
+    const keep = () => {
+      const text = box.value.trim()
+      const repoPath = this.selected?.repoPath
+      if (text && repoPath) addNote(this.ctx.root(), { repoPath, ...at, note: text, at: Date.now() })
+      this.noting = null
+      this.renderPatch()
+    }
+    box.addEventListener('keydown', (e) => {
+      e.stopPropagation()
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault()
+        keep()
+      } else if (e.key === 'Escape') {
+        e.preventDefault()
+        this.noting = null
+        this.renderPatch()
+      }
+    })
+    row.appendChild(box)
+    const add = document.createElement('button')
+    add.className = 'diff-btn primary'
+    add.textContent = existing ? 'Keep note' : 'Add note'
+    add.addEventListener('click', keep)
+    row.appendChild(add)
+    queueMicrotask(() => box.focus())
+    void index
+    return row
+  }
+
+  /** Every note in this repository, typed into an agent pane's prompt as one paste. */
+  private sendNotes(anchor: HTMLElement): void {
+    const notes = notesOf(this.ctx.root())
+    if (!notes.length) return
+    const message = formatReview(notes)
+    const send = (paneId: string) => {
+      // Bracketed, so a multi-line message arrives as one paste rather than as
+      // a line at a time, each of which an agent would take as Enter.
+      void typeIntoPane(paneId, `\x1b[200~${message}\x1b[201~`).then((landed) => {
+        if (landed) showToast('Notes typed into the agent', 'Read them over, then press Enter there to send.')
+      })
+    }
+    const agents = agentPanesNear(this.ctx.paneId)
+    if (agents.length === 1) return send(agents[0])
+    if (!agents.length) {
+      void navigator.clipboard.writeText(message).then(
+        () => showToast('No agent pane in this workspace', 'The notes are on the clipboard instead; paste them into your agent.'),
+        () => showToast('No agent pane in this workspace', 'Start Claude Code, OpenCode or Codex in a pane here first.', { kind: 'warn' })
+      )
+      return
+    }
+    const box = anchor.getBoundingClientRect()
+    showContextMenu(
+      box.left,
+      box.bottom,
+      agents.map((id) => {
+        const pane = store.pane(id)
+        return { label: pane ? paneLabel(pane) : id, onClick: () => send(id) }
+      })
+    )
+  }
+
+  private lineElement(line: PatchLine, at: { line: number; old: boolean; text: string } | null = null): HTMLElement {
     const row = document.createElement('div')
     const kind = line.kind === 'add' ? 'add' : line.kind === 'del' ? 'del' : line.kind === 'ctx' ? 'ctx' : 'meta'
     const changeable = line.kind === 'add' || line.kind === 'del'
@@ -682,6 +883,21 @@ export class ChangesView implements GitView {
     // textContent, always: this is the content of files we did not write.
     body.textContent = line.text || ' '
     row.appendChild(body)
+
+    if (at) {
+      const comment = document.createElement('button')
+      comment.className = 'hunk-line__note'
+      comment.textContent = '✎'
+      comment.title = `Add a note for the agent on line ${at.line}`
+      comment.tabIndex = -1
+      comment.addEventListener('click', (e) => {
+        // Not a tick: the row's own click picks the line.
+        e.stopPropagation()
+        this.noting = this.noting === line.index ? null : line.index
+        this.renderPatch()
+      })
+      row.appendChild(comment)
+    }
 
     if (changeable) {
       row.tabIndex = 0
@@ -1018,6 +1234,27 @@ function truncate(value: string, max: number): string {
  * where it refuses the whole push — because those are the two sizes that change
  * what you should do. Everything under them is information, not a warning.
  */
+/**
+ * The agent panes in the same workspace as the git pane, the one in front
+ * first: a pane that has had a Claude session, or one whose agent has said
+ * what it is doing.
+ */
+function agentPanesNear(gitPaneId: string): string[] {
+  const workspace = store.workspaceOfPane(gitPaneId)
+  if (!workspace) return []
+  const out: string[] = []
+  for (const tab of workspace.tabs) {
+    for (const pane of tab.panes) {
+      if (pane.kind && pane.kind !== 'terminal') continue
+      if (pane.agentSession || store.paneAgent(pane.id)) {
+        if (tab.id === workspace.activeTabId && pane.id === tab.activePaneId) out.unshift(pane.id)
+        else out.push(pane.id)
+      }
+    }
+  }
+  return out
+}
+
 function fileSize(file: ChangedFile, side: Side): HTMLElement {
   const el = document.createElement('span')
   el.className = 'diff-file__size'
