@@ -24,6 +24,7 @@
  */
 import { session, type BrowserWindow, type WebContents, type HandlerDetails, type WindowOpenHandlerResponse } from 'electron'
 import path from 'node:path'
+import { IPC } from '../shared/ipc'
 
 /** The partition `browserView.ts` gives every browser pane. */
 const BROWSER_PARTITION = 'persist:browser'
@@ -70,6 +71,13 @@ function guardOpener(contents: WebContents): void {
   contents.setWindowOpenHandler((details): WindowOpenHandlerResponse => {
     const policy = popupPolicy(details)
     if (policy === 'same-pane') {
+      // A pane's page: a tab of its own in that pane, which the window draws.
+      const host = contents.getType() === 'webview' ? contents.hostWebContents : null
+      if (host && !host.isDestroyed()) {
+        host.send(IPC.onBrowserNewTab, { guestId: contents.id, url: details.url, background: details.disposition === 'background-tab' })
+        return { action: 'deny' }
+      }
+      // A popup window's page has no tabs: the page goes there instead.
       // After this answer: loaded from inside the handler, it is cancelled
       // along with the window that was denied (measured).
       setImmediate(() => {

@@ -221,6 +221,8 @@ export const IPC = {
   onWindowTarget: 'windows:target',
   onWindowsSeen: 'windows:onSeen',
   onBreaks: 'breaks:changed',
+  /** Main to a window: a page in one of its browser panes asked for a new tab. */
+  onBrowserNewTab: 'browser:new-tab',
 } as const
 
 export type MenuAction =

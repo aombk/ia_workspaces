@@ -8361,6 +8361,136 @@ html.translucent .titlebar {
 }
 
 /*
+ * Tabs. Every tab's page stays laid out at full size underneath the one on
+ * show, rather than `display: none`: a page with no size is one that cannot
+ * load in the background, and would resize and reflow on being shown.
+ */
+.browser-views {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.browser-views > .browser-view {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+
+.browser-views > .browser-view.background {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.browser-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 4px 8px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.browser-tabs[hidden],
+.browser-find[hidden] {
+  display: none;
+}
+
+.browser-tab {
+  flex: 0 1 180px;
+  min-width: 70px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 4px 0 10px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  cursor: pointer;
+}
+
+.browser-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.browser-tab.active {
+  background: var(--bg-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.browser-tab.loading .browser-tab-label {
+  opacity: 0.6;
+}
+
+.browser-tab-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.browser-tab-close {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius);
+  color: var(--text-faint);
+}
+
+.browser-tab-close:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Find in page: a strip under the address bar while it is open. */
+.browser-find {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.browser-find-input {
+  flex: 0 1 260px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-input, var(--bg-hover));
+  color: var(--text);
+  font-family: inherit;
+  font-size: calc(12px * var(--ui-text, 1));
+  outline: none;
+}
+
+.browser-find-input:focus {
+  border-color: var(--accent);
+}
+
+.browser-find-count {
+  min-width: 64px;
+  color: var(--text-dim);
+  font-size: calc(11px * var(--ui-text, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+/*
  * A page that would not load. Sits over the guest rather than pushing it down,
  * so the layout does not jump when a dev server comes and goes.
  */

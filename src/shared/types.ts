@@ -553,8 +553,15 @@ export interface PaneState {
    * The page a `browser` pane is on, updated as you navigate so reopening it
    * comes back where you were rather than at the default. Absent for every
    * other kind, and on a host with no browser to open.
+   * With tabs, the tab on show.
    */
   url?: string
+  /**
+   * Every tab's page in a `browser` pane that has more than one, in order,
+   * and which is on show. Absent for a pane with one tab, which `url` says.
+   */
+  browserTabs?: string[]
+  browserTab?: number
   /**
    * The two files a `compare` pane is diffing, in that order: `compareLeft` is
    * the "before" side, so additions are what the right file has and the left

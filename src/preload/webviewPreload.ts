@@ -8,6 +8,10 @@
  * The wheel event is delivered to the guest and stops there, where the host has
  * no way to see it.
  *
+ * The same is true of the browser's own shortcuts (Ctrl+T, Ctrl+W, Ctrl+Tab,
+ * Ctrl+F, Ctrl+L): a browser takes them before the page does, and here the
+ * page is all that sees them. They are handed up by name on a second channel.
+ *
  * So the guest forwards the gesture and does nothing else. It reports the
  * direction of a Ctrl+wheel and a Ctrl+0, and the host decides what that means
  * and applies it with `setZoomLevel`. Nothing is read out of the page, nothing
@@ -47,3 +51,33 @@ window.addEventListener(
   },
   { capture: true }
 )
+
+/** Matches the channel the pane listens on for the browser's own shortcuts. */
+const SHORTCUT = 'iaw:shortcut'
+
+// Ones a page never gets in a real browser either: taken before it sees them.
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+    const key = e.key.toLowerCase()
+    let name = ''
+    if (key === 't' && !e.shiftKey) name = 'new-tab'
+    else if (key === 'w' && !e.shiftKey) name = 'close-tab'
+    else if (e.key === 'Tab') name = e.shiftKey ? 'previous-tab' : 'next-tab'
+    else if (key === 'l' && !e.shiftKey) name = 'address'
+    else return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    ipcRenderer.sendToHost(SHORTCUT, name)
+  },
+  { capture: true }
+)
+
+// Find, unless the page has a find of its own and took the key (a web app's
+// editor does): then it is the page's, as in a real browser.
+window.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f') return
+  e.preventDefault()
+  ipcRenderer.sendToHost(SHORTCUT, 'find')
+})

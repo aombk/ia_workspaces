@@ -23,7 +23,17 @@ export interface BrowserViewHooks {
   onTitle(title: string): void
   /** The guest asked to zoom. The host decides what a step means. */
   onZoomGesture(what: 'in' | 'out' | 'reset'): void
+  /** A link or script asked for a new tab (`target=_blank`, a middle click). */
+  onNewTab(url: string, background: boolean): void
+  /** A browser shortcut pressed inside the page (see `webviewPreload.ts`). */
+  onShortcut(name: BrowserShortcut): void
+  /** Where a find in the page got to: match `active` of `matches`. */
+  onFound(active: number, matches: number): void
 }
+
+/** The browser's own shortcuts, which the page hands up rather than keeps. */
+export type BrowserShortcut = 'new-tab' | 'close-tab' | 'next-tab' | 'previous-tab' | 'find' | 'address'
+const SHORTCUTS: readonly string[] = ['new-tab', 'close-tab', 'next-tab', 'previous-tab', 'find', 'address']
 
 export interface BrowserView {
   /** Goes in the pane, below the address bar. */
@@ -44,7 +54,27 @@ export interface BrowserView {
    */
   sync(): void
   currentUrl(): string
+  /**
+   * The tab on show. Only that one is what `iaw browser` drives, and the
+   * others stay loaded underneath it, so switching back does not reload.
+   */
+  setActive(active: boolean): void
+  /** Highlights `text` in the page; `next` goes on from the last match. */
+  find(text: string, forward: boolean, next: boolean): void
+  stopFind(): void
   dispose(): void
+}
+
+/**
+ * The pages that main may tell about a new tab, by their WebContents id.
+ * Main knows a page only by that (see `guardOpener` in `browserGuard.ts`).
+ */
+const newTabTargets = new Map<number, (url: string, background: boolean) => void>()
+let listening = false
+function listenForNewTabs(): void {
+  if (listening) return
+  listening = true
+  backend().onBrowserNewTab?.((p) => newTabTargets.get(p.guestId)?.(p.url, p.background))
 }
 
 /** Whether the page can be navigated back or forward, when that is knowable. */
@@ -76,6 +106,9 @@ export class DomBrowserView implements BrowserView {
   readonly element: HTMLElement
   private readonly view: WebviewElement
   private zoom = 1
+  private active = true
+  /** Its WebContents id, once it has one, under which main reaches it. */
+  private guestId: number | null = null
 
   constructor(
     private readonly paneId: string,
@@ -110,13 +143,43 @@ export class DomBrowserView implements BrowserView {
     this.view.addEventListener('page-title-updated', this.onTitle)
     this.view.addEventListener('ipc-message', this.onGuestMessage)
     this.view.addEventListener('dom-ready', this.applyZoom)
-    this.view.addEventListener('dom-ready', this.bindForAgents)
+    this.view.addEventListener('dom-ready', this.onReady)
+    this.view.addEventListener('found-in-page', this.onFound)
+    listenForNewTabs()
+  }
+
+  private readonly onReady = (): void => {
+    let id: number | undefined
+    try {
+      id = (this.view as unknown as { getWebContentsId?: () => number }).getWebContentsId?.()
+    } catch {
+      return
+    }
+    if (typeof id !== 'number') return
+    if (this.guestId !== null && this.guestId !== id) newTabTargets.delete(this.guestId)
+    this.guestId = id
+    newTabTargets.set(id, (url, background) => this.hooks.onNewTab(url, background))
+    this.bindForAgents()
   }
 
   /** Tells main which page is this pane's, so `iaw browser` can drive it. See `browserDriver.ts`. */
-  private readonly bindForAgents = (): void => {
-    const id = (this.view as unknown as { getWebContentsId?: () => number }).getWebContentsId?.()
-    if (typeof id === 'number') backend().browserBind?.(this.paneId, id)
+  private bindForAgents(): void {
+    if (this.active && this.guestId !== null) backend().browserBind?.(this.paneId, this.guestId)
+  }
+
+  setActive(active: boolean): void {
+    this.active = active
+    this.view.classList.toggle('background', !active)
+    if (active) this.bindForAgents()
+  }
+
+  find(text: string, forward: boolean, next: boolean): void {
+    if (!text) return this.stopFind()
+    this.guarded(() => (this.view as unknown as { findInPage(t: string, o: object): number }).findInPage(text, { forward, findNext: !next }))
+  }
+
+  stopFind(): void {
+    this.guarded(() => (this.view as unknown as { stopFindInPage(a: string): void }).stopFindInPage('clearSelection'))
   }
 
   navigate(url: string): void {
@@ -173,7 +236,9 @@ export class DomBrowserView implements BrowserView {
     this.view.removeEventListener('page-title-updated', this.onTitle)
     this.view.removeEventListener('ipc-message', this.onGuestMessage)
     this.view.removeEventListener('dom-ready', this.applyZoom)
-    this.view.removeEventListener('dom-ready', this.bindForAgents)
+    this.view.removeEventListener('dom-ready', this.onReady)
+    this.view.removeEventListener('found-in-page', this.onFound)
+    if (this.guestId !== null) newTabTargets.delete(this.guestId)
     this.view.remove()
   }
 
@@ -215,8 +280,18 @@ export class DomBrowserView implements BrowserView {
     if (title) this.hooks.onTitle(title)
   }
 
+  private readonly onFound = (event: Event): void => {
+    const r = (event as Event & { result?: { activeMatchOrdinal?: number; matches?: number; finalUpdate?: boolean } }).result
+    if (r && typeof r.matches === 'number') this.hooks.onFound(r.activeMatchOrdinal ?? 0, r.matches)
+  }
+
   private readonly onGuestMessage = (event: Event): void => {
     const message = event as Event & { channel?: string; args?: unknown[] }
+    if (message.channel === 'iaw:shortcut') {
+      const name = message.args?.[0]
+      if (typeof name === 'string' && SHORTCUTS.includes(name)) this.hooks.onShortcut(name as BrowserShortcut)
+      return
+    }
     if (message.channel !== 'iaw:zoom') return
     const what = message.args?.[0]
     if (what === 'in' || what === 'out' || what === 'reset') this.hooks.onZoomGesture(what)

@@ -52,7 +52,7 @@ const { isPhantomExit, classifyReapIdentity, mayReap } = await import(
   `file://${out}/phantomExit.js`
 )
 const { buildTree, flattenPanes } = await import(`file://${out}/controlSurface.js`)
-const { normalise } = await import(`file://${out}/browserPane.js`)
+const { normalise, tabAfterClose } = await import(`file://${out}/browserPane.js`)
 const { stepZoom } = await import(`file://${out}/auxPane.js`)
 const {
   withBinDir,
@@ -825,6 +825,13 @@ console.log('Browser address bar')
   check('a real URL is left alone', () => {
     assert.equal(normalise('https://example.com/a?b=c'), 'https://example.com/a?b=c')
     assert.equal(normalise('  http://x.dev  '), 'http://x.dev')
+  })
+
+  check('closing a browser tab shows the one after it, or the last', () => {
+    assert.equal(tabAfterClose(1, 1, 3), 1, 'the one after takes its place')
+    assert.equal(tabAfterClose(2, 2, 2), 1, 'the last one closed: the one before')
+    assert.equal(tabAfterClose(2, 0, 3), 1, 'one before the shown tab: it keeps showing')
+    assert.equal(tabAfterClose(0, 2, 2), 0, 'one after it: nothing moves')
   })
 
   check('file:, data: and javascript: are refused', () => {

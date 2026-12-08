@@ -6,6 +6,17 @@ All notable changes to this project.
 
 ### Added
 
+- **Tabs in the browser pane.** `+` in the address bar or Ctrl+T opens one,
+  and a link that opens a new tab (or a middle click on a link) now gets a
+  tab in the pane instead of replacing the page. Ctrl+W closes, Ctrl+Tab and
+  Ctrl+Shift+Tab switch, a middle click on a tab closes it. Tabs stay loaded
+  while you look at another, and come back after a restart. The strip only
+  shows once there are two, so a one-page pane looks as before, and with one
+  tab Ctrl+W and Ctrl+Tab still close and switch the app's own tabs. Agents
+  using `iaw browser` act on the tab on show.
+- **Find in page in the browser pane**: Ctrl+F (or `⌕` in the address bar),
+  Enter and Shift+Enter for the next and previous match, Escape to close.
+  Ctrl+L goes to the address bar.
 - **`iaw browser upload` works on buttons that open the file dialog
   themselves** (itch.io's "Upload files", "Add screenshots"), where there is
   no file field to fill: the button is clicked with the dialog caught before

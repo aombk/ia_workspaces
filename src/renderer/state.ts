@@ -1858,6 +1858,20 @@ class WorkspaceState {
     this.commit()
   }
 
+  /** The same for a browser pane's tabs: every tab's page, and the one on show. */
+  setPaneTabs(paneId: string, urls: string[], active: number): void {
+    const pane = this.pane(paneId)
+    if (!pane || !urls.length) return
+    const url = urls[active] ?? urls[0]
+    const tabs = urls.length > 1 ? urls : undefined
+    const tab = urls.length > 1 ? active : undefined
+    if (pane.url === url && pane.browserTab === tab && JSON.stringify(pane.browserTabs) === JSON.stringify(tabs)) return
+    pane.url = url
+    pane.browserTabs = tabs
+    pane.browserTab = tab
+    this.commit()
+  }
+
   /**
    * Records which of its two views the git pane is showing.
    *
@@ -2957,6 +2971,10 @@ function normalize(raw: unknown): PersistedState {
           compareRight: typeof p.compareRight === 'string' ? p.compareRight : undefined,
           autosave: typeof p.autosave === 'boolean' ? p.autosave : undefined,
           url: typeof p.url === 'string' ? p.url : undefined,
+          browserTabs: Array.isArray(p.browserTabs) && p.browserTabs.every((u: unknown) => typeof u === 'string')
+            ? (p.browserTabs as string[])
+            : undefined,
+          browserTab: typeof p.browserTab === 'number' && Number.isInteger(p.browserTab) ? p.browserTab : undefined,
           wslDistro: typeof p.wslDistro === 'string' ? p.wslDistro : undefined,
           sshHost: typeof p.sshHost === 'string' ? p.sshHost : undefined,
           imageLayout: IMAGE_LAYOUTS.includes(p.imageLayout as ImageLayout)

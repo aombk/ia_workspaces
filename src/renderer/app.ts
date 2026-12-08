@@ -2235,6 +2235,13 @@ function wireKeyboard(): void {
         if (tab) actions.moveTabToNewWindow(tab.id)
         return
       }
+      // A browser pane with the keyboard has tabs of its own: Ctrl+T opens one
+      // there, and once it has two, Ctrl+W and Ctrl+Tab are its too. Not
+      // prevented, so the key goes on to the pane (see `browserPane.ts`).
+      const browserTabs = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-own-tabs]')?.dataset.ownTabs
+      if (ctrl && !e.shiftKey && key === 't' && browserTabs) return
+      if (ctrl && !e.shiftKey && key === 'w' && browserTabs === 'all') return
+      if (ctrl && e.key === 'Tab' && browserTabs === 'all') return
       if (ctrl && !e.shiftKey && key === 't') {
         e.preventDefault()
         if (workspace) actions.newTab(workspace.id)

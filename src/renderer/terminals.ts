@@ -1176,9 +1176,13 @@ export class TerminalManager {
         break
       case 'browser':
         pane = backend().capabilities.browser !== null
-          ? new BrowserPane(state.id, state.url || store.settings.browserHome.trim() || DEFAULT_URL, {
-              onUrlChange: (paneId, url) => store.setPaneUrl(paneId, url),
-            })
+          ? new BrowserPane(
+              state.id,
+              state.browserTabs?.length ? state.browserTabs : [state.url || store.settings.browserHome.trim() || DEFAULT_URL],
+              state.browserTab ?? 0,
+              store.settings.browserHome.trim() || DEFAULT_URL,
+              { onTabsChange: (paneId, urls, active) => store.setPaneTabs(paneId, urls, active) }
+            )
           : new UnavailablePane(
               'No browser in this build',
               `This pane holds a web page, and the ${backend().name} build cannot show one. ` +

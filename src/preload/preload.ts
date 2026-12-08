@@ -456,6 +456,8 @@ const api = {
     windowsSeen: (cb: (seen: { panes: string[]; workspaces: string[] }) => void) =>
       subscribe(IPC.onWindowsSeen, cb),
     breaks: (cb: (state: BreakState) => void) => subscribe(IPC.onBreaks, cb),
+    browserNewTab: (cb: (p: { guestId: number; url: string; background: boolean }) => void) =>
+      subscribe(IPC.onBrowserNewTab, cb),
   },
 }
 

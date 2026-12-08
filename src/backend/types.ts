@@ -281,6 +281,8 @@ export interface Backend {
   gitBranch(cwd: string): Promise<string | undefined>
   /** A browser pane saying which page is its own, so agents can drive it (`iaw browser`). */
   browserBind?(paneId: string, guestId: number): void
+  /** A page in a browser pane asked for a new tab; `guestId` is its WebContents. */
+  onBrowserNewTab?(cb: (p: { guestId: number; url: string; background: boolean }) => void): () => void
   /** The pull request for `branch`, from the GitHub CLI, or null. Cached for minutes. See `main/pullRequest.ts`. */
   gitPullRequest(cwd: string, branch: string): Promise<PullRequestStatus | null>
   /** Directory listing for the file tree, folders first. */
