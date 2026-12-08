@@ -11,6 +11,11 @@ All notable changes to this project.
   Alt+Enter for it, which is what Claude's `/terminal-setup` sets up in other
   terminals; no setup is needed here. Everywhere else (a shell prompt, vim, a
   REPL) Shift+Enter is still Enter.
+- **Programs can copy to the clipboard (OSC 52).** vim's `"+y`, tmux, and
+  anything running over SSH copy by sending the text to the terminal; panes
+  now put it on the clipboard. Programs can never read the clipboard, output
+  replayed after a restart is never copied again, and Settings has a switch
+  to turn it off.
 - **OpenCode notifications.** Panes tell OpenCode (and other OpenTUI programs)
   to send their notifications in a form the app reads, so "session done" and
   "needs you" arrive on the right pane. Turn on Notifications in OpenCode's

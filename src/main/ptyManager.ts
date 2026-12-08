@@ -202,6 +202,8 @@ export interface PtyManagerHooks {
    * are exactly the ones worth remembering.
    */
   onOutcome(outcome: { paneId: string; exitCode: number; ms: number }): void
+  /** A program in a pane copied text to the clipboard (OSC 52). Already checked against the setting. */
+  onClipboard?(paneId: string, text: string): void
 }
 
 export interface PtyManagerDeps {
@@ -630,6 +632,12 @@ export class PtyManager {
       onNotify: (title, body) => this.fireAlert(session, 'osc', title, body),
       onProgress: (progress) => session.oscProgress.push(progress),
       onProgramStatus: (status) => this.applyProgramStatus(session, status),
+      onClipboard: (text) => {
+        // Replayed output is history: a copy made an hour ago must not land on
+        // the clipboard again because the app restarted.
+        if (session.replaying || !this.getSettings().programsCanCopy) return
+        this.hooks.onClipboard?.(session.id, text)
+      },
       onPromptStart: () => {
         // Back at a prompt, so whatever reported over OSC 7501 has exited. The
         // protocol asks the terminal to drop its working and blocked records

@@ -2237,6 +2237,7 @@ function bootApp(): void {
         // This is the whole of what makes a command's past knowable: without it
         // the history is a list of things you typed, with no idea which worked.
         onOutcome: ({ paneId, exitCode, ms }) => history.finish(paneId, exitCode, ms),
+        onClipboard: (_paneId, text) => clipboard.writeText(text),
         onAlert: (a) => {
           windows.broadcast(IPC.onAlert, a)
           events.emit('alert', a.trigger, {

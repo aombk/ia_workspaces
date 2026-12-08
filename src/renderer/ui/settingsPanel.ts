@@ -923,6 +923,11 @@ async function render(): Promise<void> {
         toggle(s.copyOnSelectionCtrlC, (v) => patch({ copyOnSelectionCtrlC: v }))
       ),
       field(
+        'Programs can copy to the clipboard',
+        'vim, tmux and programs over SSH copy with OSC 52. They can never read the clipboard.',
+        toggle(s.programsCanCopy, (v) => patch({ programsCanCopy: v }))
+      ),
+      field(
         'Confirm before closing a busy terminal',
         'Asks first if a command is still running.',
         toggle(s.confirmCloseRunning, (v) => patch({ confirmCloseRunning: v }))

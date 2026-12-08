@@ -34,6 +34,13 @@ export interface OscEvents {
   onCommandLine(command: string): void
   /** OSC 7501 — a program saying what it is doing. See `parseProgramStatus`. */
   onProgramStatus(status: ProgramStatus): void
+  /**
+   * OSC 52 — a program copying text to the clipboard: vim's `"+y`, tmux, or
+   * anything over SSH, where it is the only way to reach this machine's
+   * clipboard. Reads (`?`) are never answered: what is on the clipboard is
+   * not any program's business.
+   */
+  onClipboard?(text: string): void
 }
 
 export type ProgramState = 'idle' | 'working' | 'done' | 'blocked' | 'error' | 'clear'
@@ -109,6 +116,8 @@ const MAX_COMMAND_LINE = 512
 const ESC = 0x1b
 const BEL = 0x07
 const MAX_OSC = 8 * 1024
+/** OSC 52 carries the copied text, base64: about 1 MB of it. */
+const MAX_OSC_CLIPBOARD = 1400 * 1024
 
 type State = 'text' | 'esc' | 'osc' | 'osc-esc'
 
@@ -148,7 +157,7 @@ export class OscScanner {
           } else {
             this.osc += chunk[i]
             // Runaway sequence (binary junk); bail out rather than grow forever.
-            if (this.osc.length > MAX_OSC) {
+            if (this.osc.length > MAX_OSC && (this.osc.length > MAX_OSC_CLIPBOARD || !this.osc.startsWith('52;'))) {
               this.osc = ''
               this.state = 'text'
             }
@@ -247,6 +256,16 @@ export class OscScanner {
         if (parts[0] === 'notify') {
           this.events.onNotify(parts[1] || 'Terminal', parts.slice(2).join(';'))
         }
+        break
+      }
+
+      case '52': {
+        // OSC 52 ; selection ; base64. The selection (c, p, s…) is ignored:
+        // there is one clipboard here.
+        const data = rest.slice(rest.indexOf(';') + 1)
+        if (!data || data === '?' || !rest.includes(';')) break
+        const text = Buffer.from(data, 'base64').toString('utf8').replace(/\0/g, '')
+        if (text) this.events.onClipboard?.(text)
         break
       }
 

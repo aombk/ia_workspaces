@@ -331,6 +331,33 @@ await checkAsync('shift+enter is a new line for an agent, and Enter for anything
   mgr.kill('p12')
 })
 
+await checkAsync('a program copies with osc 52; replays, reads and a refused setting do not', async () => {
+  const { mgr } = manager()
+  const copied = []
+  mgr.hooks.onClipboard = (paneId, text) => copied.push(`${paneId}:${text}`)
+  await mgr.spawn(request('p13'))
+  const b64 = (s) => Buffer.from(s).toString('base64')
+  const out = (s, backlog = false) => mgr.handleData('p13', Buffer.from(s), backlog)
+
+  out(`\x1b]52;c;${b64('héllo\nworld')}\x07`)
+  assert.deepEqual(copied, ['p13:héllo\nworld'])
+  const big = 'x'.repeat(300 * 1024)
+  const seq = `\x1b]52;c;${b64(big)}\x1b\\`
+  out(seq.slice(0, 1000))
+  out(seq.slice(1000)) // split, and far past the usual OSC limit
+  assert.equal(copied.length, 2)
+  assert.equal(copied[1].length, 'p13:'.length + big.length)
+
+  out('\x1b]52;c;?\x07')
+  out(`\x1b]52;c;${b64('from an hour ago')}\x07`, true)
+  assert.equal(copied.length, 2, 'a read is never answered, and history is not copied again')
+
+  mgr.getSettings().programsCanCopy = false
+  out(`\x1b]52;c;${b64('no')}\x07`)
+  assert.equal(copied.length, 2, 'the setting off')
+  mgr.kill('p13')
+})
+
 await checkAsync('end all sessions counts what the host holds, then shuts it down', async () => {
   const { mgr, backend } = manager()
   await mgr.spawn(request('p9'))

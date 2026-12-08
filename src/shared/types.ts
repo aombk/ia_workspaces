@@ -1935,6 +1935,11 @@ export interface Settings {
   browserHome: string
   /** Ctrl+C copies when there is a selection instead of sending SIGINT. */
   copyOnSelectionCtrlC: boolean
+  /**
+   * Programs in a pane may copy to the clipboard (OSC 52), as vim, tmux and
+   * anything over SSH do. Never lets them read it.
+   */
+  programsCanCopy: boolean
   confirmCloseRunning: boolean
   /**
    * How large the workspace list is drawn, 1 being the built-in size.
@@ -3249,6 +3254,7 @@ export const DEFAULT_SETTINGS: Settings = {
   newWorkspaceDir: '',
   browserHome: '',
   copyOnSelectionCtrlC: true,
+  programsCanCopy: true,
   confirmCloseRunning: true,
   sidebarZoom: 1,
   showGitBranch: true,
