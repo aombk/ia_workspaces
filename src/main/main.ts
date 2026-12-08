@@ -59,6 +59,7 @@ import { PaneNotifications } from './paneNotifications'
 import { watchWindowHealth } from './windowRecovery'
 import { claudePeers } from './claudePeers'
 import { currentBranch } from './gitBranch'
+import { PullRequests } from './pullRequest'
 import * as git from './git'
 import { registerImageScheme, serveImages } from './imageProtocol'
 import { registerDocumentScheme, serveDocuments } from './docProtocol'
@@ -1450,6 +1451,10 @@ function bootApp(): void {
     handle(IPC.appVersion, () => app.getVersion())
     handle(IPC.latestRelease, () => latestRelease())
     handle(IPC.gitBranch, (_e, cwd: string) => currentBranch(cwd))
+    const pullRequests = new PullRequests()
+    handle(IPC.gitPullRequest, (_e, cwd: unknown, branch: unknown) =>
+      typeof cwd === 'string' && typeof branch === 'string' && cwd && branch ? pullRequests.get(cwd, branch) : null
+    )
     handle(IPC.readDir, (_e, dir: string, showHidden: boolean) =>
       readDirectory(dir, showHidden)
     )

@@ -35,6 +35,7 @@ import {
   type WindowMode,
 } from '../shared/types'
 import { jsonEqual, merge3 } from '../shared/merge3'
+import type { PullRequestStatus } from '../shared/pullRequest'
 import { homeOfWorkspace, MAIN_WINDOW, ownerOfTab } from '../shared/windowLayout'
 import { makePreset, presetTabs, readPresets, type WorkspacePreset } from '../shared/workspacePreset'
 import { fadedMinutes, sortSiblings, usagePlaces, WORKSPACE_ORDERS, type WorkspaceUsage } from '../shared/workspaceUsage'
@@ -1174,6 +1175,13 @@ class WorkspaceState {
     return this.data.workspaces.flatMap((w) =>
       (w.apps ?? []).map((app) => ({ workspaceId: w.id, app }))
     )
+  }
+
+  setWorkspacePullRequest(id: string, pr: PullRequestStatus | null): void {
+    const w = this.data.workspaces.find((x) => x.id === id)
+    if (!w || JSON.stringify(w.pullRequest ?? null) === JSON.stringify(pr)) return
+    w.pullRequest = pr
+    this.emit() // from GitHub; nothing of the user's changed
   }
 
   setWorkspaceBranch(id: string, branch: string | undefined): void {

@@ -18,6 +18,7 @@ import { relayWarning } from './relayMonitor'
 import { programsMenu, refreshRunningAppsLazily } from './appsMenu'
 import { spaceSizeOf } from '../spaceSizes'
 import { formatSize } from '../../shared/gitSize'
+import { describePullRequest, type PullRequestStatus } from '../../shared/pullRequest'
 import type { UiActions } from './actions'
 import { jobsSummary, type JobRow } from '../../shared/jobs'
 
@@ -70,6 +71,30 @@ export function initSidebar(a: UiActions): void {
  * or in money. Both went when the numbers moved into a tab of their own: a tab
  * is opened or it is not, which is a switch the tab strip already provides.
  */
+/**
+ * The branch's pull request, as a pill after the branch name: its number, in
+ * the colour of where it stands. Click to open it on GitHub.
+ */
+function pullRequestPill(pr: PullRequestStatus): HTMLElement {
+  const pill = document.createElement('span')
+  const tone =
+    pr.state === 'merged' ? 'merged'
+    : pr.state === 'closed' ? 'closed'
+    : pr.checks === 'fail' || pr.review === 'changes' ? 'fail'
+    : pr.checks === 'pending' ? 'pending'
+    : pr.state === 'draft' ? 'draft'
+    : pr.review === 'approved' || (pr.review === null && pr.checks === 'pass') ? 'ready'
+    : 'open'
+  pill.className = `workspace-pr pr-${tone}`
+  pill.textContent = `#${pr.number}`
+  pill.title = `${describePullRequest(pr)}\nClick to open it`
+  pill.addEventListener('click', (e) => {
+    e.stopPropagation()
+    void backend().openExternal(pr.url)
+  })
+  return pill
+}
+
 function showsMenu(): MenuEntry {
   const s = store.settings
   return {
@@ -79,6 +104,12 @@ function showsMenu(): MenuEntry {
         label: 'git branch',
         checked: s.showGitBranch,
         onClick: () => store.updateSettings({ showGitBranch: !s.showGitBranch }),
+      },
+      {
+        label: 'pull request',
+        checked: s.showPullRequest,
+        disabled: !s.showGitBranch,
+        onClick: () => store.updateSettings({ showPullRequest: !s.showPullRequest }),
       },
       {
         label: 'tab counts',
@@ -389,6 +420,9 @@ ${workspace.cwd}`
       branch.className = 'workspace-branch'
       branch.textContent = branchName
       branch.title = `On branch ${branchName}`
+      const pr = store.settings.showPullRequest ? workspace.pullRequest : null
+      // First, so a long branch name is what the ellipsis cuts, not the pill.
+      if (pr) branch.prepend(pullRequestPill(pr))
       label.appendChild(branch)
     }
     el.appendChild(label)

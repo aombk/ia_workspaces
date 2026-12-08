@@ -3,6 +3,7 @@ import { IPC } from '../shared/ipc'
 import { platformKind } from '../shared/platform'
 import { encodeImagePath } from '../shared/images'
 import type { PowerLockState } from '../shared/powerLock'
+import type { PullRequestStatus } from '../shared/pullRequest'
 import type { BreakOutcome, BreakPosture, BreakRecord, BreakState } from '../shared/moveBreaks'
 import type { SshHost } from '../shared/ssh'
 import type { WslAction } from '../shared/wsl'
@@ -131,6 +132,8 @@ const api = {
     }
   },
   gitBranch: (cwd: string): Promise<string | undefined> => ipcRenderer.invoke(IPC.gitBranch, cwd),
+  gitPullRequest: (cwd: string, branch: string): Promise<PullRequestStatus | null> =>
+    ipcRenderer.invoke(IPC.gitPullRequest, cwd, branch),
   setTranslucent: (translucent: boolean): Promise<void> =>
     ipcRenderer.invoke(IPC.setTranslucent, translucent),
   readDir: (dir: string, showHidden: boolean): Promise<FileEntry[]> =>

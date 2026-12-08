@@ -17,6 +17,7 @@ export const IPC = {
   appVersion: 'app:version',
   latestRelease: 'app:latestRelease',
   gitBranch: 'git:branch',
+  gitPullRequest: 'git:pullRequest',
   readDir: 'files:readDir',
   listImages: 'files:listImages',
   listByExtension: 'files:listByExtension',

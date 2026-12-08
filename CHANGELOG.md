@@ -11,6 +11,13 @@ All notable changes to this project.
   Alt+Enter for it, which is what Claude's `/terminal-setup` sets up in other
   terminals; no setup is needed here. Everywhere else (a shell prompt, vim, a
   REPL) Shift+Enter is still Enter.
+- **Pull request on the workspace row.** A workspace whose branch has a
+  GitHub pull request shows its number before the branch name, coloured by
+  where it stands: green when approved or passing, red when checks failed or
+  changes were requested, amber while checks run, purple once merged. Hover for
+  the title and details; click to open it. Uses the GitHub CLI (`gh`) you are
+  already signed in to, asks GitHub at most every few minutes per branch, and
+  can be turned off under "Sidebar shows".
 - **Fork a Claude conversation into a split.** Right-click a pane that has
   had a Claude Code conversation: "Fork conversation into a split" opens a new
   pane beside it running `claude --resume <id> --fork-session`, a copy of the

@@ -2089,10 +2089,23 @@ function startBranchPolling(): void {
 }
 
 async function refreshBranch(workspaceId: string, cwd: string): Promise<void> {
+  let branch: string | undefined
   try {
-    store.setWorkspaceBranch(workspaceId, await backend().gitBranch(cwd))
+    branch = await backend().gitBranch(cwd)
+    store.setWorkspaceBranch(workspaceId, branch)
   } catch {
     /* not a repo, or the folder went away */
+  }
+  // Main keeps each answer for minutes, so asking on every branch poll costs
+  // GitHub nothing. Not on a WSL share: `gh` there would wake the VM too.
+  if (!branch || !store.settings.showPullRequest || isWslPath(cwd)) {
+    store.setWorkspacePullRequest(workspaceId, null)
+    return
+  }
+  try {
+    store.setWorkspacePullRequest(workspaceId, await backend().gitPullRequest(cwd, branch))
+  } catch {
+    /* `gh` missing or unhappy: no pill */
   }
 }
 

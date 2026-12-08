@@ -11348,3 +11348,23 @@ body.monitor-dragging .monitor-dock__body {
 @media (prefers-reduced-motion: reduce) {
   .prompt-flash { animation: none; opacity: 0.25; }
 }
+
+/* The branch's pull request, before the branch name. See `pullRequestPill`. */
+.workspace-pr {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  cursor: pointer;
+  color: var(--text-dim);
+}
+.workspace-pr:hover { background: var(--bg-hover); }
+.workspace-pr.pr-ready { color: #3fb950; }
+.workspace-pr.pr-fail { color: var(--danger); }
+.workspace-pr.pr-pending { color: var(--warn); }
+.workspace-pr.pr-merged { color: #a371f7; }
+.workspace-pr.pr-closed,
+.workspace-pr.pr-draft { color: var(--text-faint); }

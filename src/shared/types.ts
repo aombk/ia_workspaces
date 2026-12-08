@@ -2,6 +2,7 @@ import type { KeepAwakeMode } from './powerLock'
 import type { WorkspaceOrder, WorkspaceUsage } from './workspaceUsage'
 import type { WorkspacePreset } from './workspacePreset'
 import type { PaneJob } from './jobs'
+import type { PullRequestStatus } from './pullRequest'
 import type { BothChanged, IncomingFile } from './gitIncoming'
 
 export type { KeepAwakeMode }
@@ -88,6 +89,8 @@ export interface Workspace {
   activeTabId: string | null
   /** Git branch, refreshed in the background. Not user-editable. */
   branch?: string
+  /** The branch's pull request, refreshed in the background, or null for none. */
+  pullRequest?: PullRequestStatus | null
   /**
    * Shell every new pane here starts with, overriding the global setting.
    *
@@ -1962,6 +1965,8 @@ export interface Settings {
   sidebarZoom: number
   /** Show the current git branch beside each workspace. */
   showGitBranch: boolean
+  /** Show the branch's GitHub pull request beside it (needs the GitHub CLI, `gh`). */
+  showPullRequest: boolean
   /**
    * Show how many tabs each workspace holds, beside its name.
    *
@@ -3263,6 +3268,7 @@ export const DEFAULT_SETTINGS: Settings = {
   confirmCloseRunning: true,
   sidebarZoom: 1,
   showGitBranch: true,
+  showPullRequest: true,
   showTabCount: false,
   showWorkspaceSize: true,
   showRelayWarning: true,

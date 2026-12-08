@@ -1,4 +1,5 @@
 import type { PowerLockState } from '../shared/powerLock'
+import type { PullRequestStatus } from '../shared/pullRequest'
 import type { BreakOutcome, BreakPosture, BreakRecord, BreakState } from '../shared/moveBreaks'
 import type {
   AppWindowKind,
@@ -278,6 +279,8 @@ export interface Backend {
   pathForFile(file: File): string
   /** Current git branch for a folder, or undefined outside a repo. */
   gitBranch(cwd: string): Promise<string | undefined>
+  /** The pull request for `branch`, from the GitHub CLI, or null. Cached for minutes. See `main/pullRequest.ts`. */
+  gitPullRequest(cwd: string, branch: string): Promise<PullRequestStatus | null>
   /** Directory listing for the file tree, folders first. */
   readDir(dir: string, showHidden: boolean): Promise<FileEntry[]>
   /**
