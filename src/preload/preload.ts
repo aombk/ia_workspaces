@@ -364,6 +364,7 @@ const api = {
   notify:(opts: { title: string; body: string; paneId: string; workspaceId: string }): Promise<void> =>
     ipcRenderer.invoke(IPC.notify, opts),
   setBadge: (count: number): Promise<void> => ipcRenderer.invoke(IPC.setBadge, count),
+  dismissNotification: (paneId: string): Promise<void> => ipcRenderer.invoke(IPC.dismissNotification, paneId),
   relaunch: (): Promise<void> => ipcRenderer.invoke(IPC.relaunch),
 
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke(IPC.openExternal, url),

@@ -216,6 +216,7 @@ export function createElectronBackend(): Backend {
 
     notify: (opts) => api.notify(opts),
     setBadge: (count) => api.setBadge(count),
+    dismissNotification: (paneId) => api.dismissNotification(paneId),
     relaunch: () => api.relaunch(),
 
     openExternal: (url) => api.openExternal(url),

@@ -853,6 +853,8 @@ export interface Backend {
 
   notify(opts: { title: string; body: string; paneId: string; workspaceId: string }): Promise<void>
   setBadge(count: number): Promise<void>
+  /** Takes a pane's desktop notification down: it was answered or looked at. */
+  dismissNotification(paneId: string): Promise<void>
   /**
    * Quits and starts again.
    *

@@ -245,6 +245,34 @@ await checkAsync('a shell that exits on its own takes its agent state with it', 
   assert.equal(answer.result.outcome, 'abandoned', 'the asker is let go now, not at its timeout')
 })
 
+await checkAsync('osc 7501 from a pane sets its agent state, and its prompt coming back clears it', async () => {
+  // OpenCode's in-band status: it has no hook to call, so this is the only
+  // way a pane running it can show "blocked" — or stop showing it.
+  const { mgr } = manager()
+  await mgr.spawn(request('p8'))
+  const out = (s) => mgr.handleData('p8', Buffer.from(s), false)
+  const state = () => mgr.agentState('p8')[0]
+
+  out('\x1b]7501;state=working:app=opencode\x1b\\')
+  assert.equal(state().state, 'working')
+
+  const msg = Buffer.from('Allow edit to main.ts?').toString('base64')
+  out(`\x1b]7501;state=blocked:kind=permission:app=opencode:msg=${msg}\x1b\\`)
+  assert.equal(state().state, 'blocked')
+  assert.equal(state().blockedReason, 'Allow edit to main.ts?')
+
+  out('\x1b]7501;state=working:id=ses_2:app=opencode\x1b\\')
+  assert.equal(state().state, 'blocked', 'a child record does not overrule the summary')
+
+  out('\x1b]7501;state=working:app=opencode\x1b\\')
+  assert.equal(state().state, 'working', 'answered, so no longer blocked')
+
+  out('\x1b]7501;state=blocked:kind=question:app=opencode\x1b\\')
+  out('\x1b]133;A\x07')
+  assert.notEqual(state().state, 'blocked', 'the program exited to a prompt; nothing is waiting')
+  mgr.kill('p8')
+})
+
 await checkAsync('losing the host releases agent state for every detached pane', async () => {
   const { mgr } = manager()
   await mgr.spawn(request('p7'))

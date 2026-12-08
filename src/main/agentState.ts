@@ -102,6 +102,16 @@ interface Waiter {
   requestId: string
   /** Called once, with the id of the choice the human picked. */
   settle(choice: AgentChoice): void
+  /**
+   * Any key typed into the pane lets this waiter go.
+   *
+   * For a question the agent is *also* asking on screen: Claude Code draws its
+   * permission dialog while the hook waits, and whichever answers first wins.
+   * Answered there — `1`, Esc, no Enter needed — the hook is not told, and
+   * runs on to its timeout. A keystroke is the one sign we get that the
+   * question on screen has been dealt with.
+   */
+  releaseOnInput?: boolean
 }
 
 export class AgentStateRegistry {
@@ -133,7 +143,12 @@ export class AgentStateRegistry {
       rec.lastSeq = report.seq
     }
 
-    if (report.blocked !== undefined) {
+    // A pane parked on an ask already shows its question and its buttons. A
+    // blocked report that brings no choices of its own — Claude's "needs your
+    // permission" notification, arriving seconds into the permission hook's
+    // ask — would wipe the buttons off the very question it is about.
+    const keepAsk = rec.waiter !== undefined && rec.awaitingHuman && !report.choices?.length
+    if (report.blocked !== undefined && !keepAsk) {
       const choices = sanitizeChoices(report.choices)
       if (report.choices?.length && !choices.length) return false
       rec.awaitingHuman = true
@@ -288,6 +303,11 @@ export class AgentStateRegistry {
    */
   submittedByHuman(paneId: string): void {
     this.dismiss(paneId)
+  }
+
+  /** A key typed into the pane: lets go of a waiter that asked to be released by one. */
+  typedByHuman(paneId: string): void {
+    if (this.records.get(paneId)?.waiter?.releaseOnInput) this.dismiss(paneId)
   }
 
   /**

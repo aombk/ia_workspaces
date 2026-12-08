@@ -68,12 +68,18 @@ const state = {
 // and every question it was asked. See `approveCrossPane` in main.ts.
 let approveAnswer = false
 const approvals = []
+const notified = []
 
 // The same dispatch main.ts installs, minus the parts that need a live PTY.
 const server = startControlServer('test', (req, ctx) => {
   switch (req.method) {
     case 'ping':
       return { ok: true }
+    case 'notify':
+      notified.push({ title: req.title, body: req.body })
+      return { ok: true }
+    case 'report-agent':
+      return agents.report(req.paneId, req) ? { ok: true } : { ok: false, error: 'rejected' }
     case 'ask':
       return new Promise((resolve) => {
         const requestId = `r${Date.now()}${Math.random()}`
@@ -443,6 +449,89 @@ await check('with no app to talk to, --quiet is silence and a zero exit', async 
   } finally {
     process.env.IAW_PIPE = real
   }
+})
+
+console.log('notify')
+
+// The Claude Notification hook is this one command: the toast and the blocked
+// bar both carry its text, because the hook's stdin can only be read once.
+await check('notify --block raises the alert and marks the pane blocked with the same words', async () => {
+  agents.report(PANE, { unblocked: true })
+  const res = await cli('notify', '--quiet', '--block', '--title', 'Claude Code', '--body', 'Claude needs your permission to use Bash')
+  assert.equal(res.code, 0)
+  assert.deepEqual(notified.at(-1), { title: 'Claude Code', body: 'Claude needs your permission to use Bash' })
+  assert.equal(agents.snapshot(PANE).state, 'blocked')
+  assert.equal(agents.snapshot(PANE).blockedReason, 'Claude needs your permission to use Bash')
+  agents.report(PANE, { unblocked: true })
+})
+
+// The real path: a separate process with the hook JSON on its stdin, as the
+// agent runs it. In-process, stdin is this test runner's and cannot be fed.
+await check('notify --from-hook takes the text from the hook JSON on stdin', async () => {
+  const { spawn } = await import('node:child_process')
+  const script = `import(${JSON.stringify(`file://${out}/cli.js`)}).then((m) => m.runCli(process.argv.slice(1), ${JSON.stringify(out)})).then((c) => process.exit(c))`
+  const child = spawn(
+    process.execPath,
+    ['-e', script, 'notify', '--from-hook', '--block', '--title', 'Codex CLI', '--body', 'is waiting for you'],
+    { env: process.env, stdio: ['pipe', 'ignore', 'pipe'] }
+  )
+  child.stdin.end(JSON.stringify({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'rm -rf build' } }))
+  const code = await new Promise((r) => child.on('exit', r))
+  assert.equal(code, 0)
+  assert.deepEqual(notified.at(-1), { title: 'Codex CLI', body: 'Bash: rm -rf build' })
+  assert.equal(agents.snapshot(PANE).blockedReason, 'Bash: rm -rf build')
+  agents.report(PANE, { unblocked: true })
+})
+
+console.log('permission')
+
+/** `iaw permission` as Claude Code runs it: its own process, the hook JSON on stdin. */
+async function permissionHook(payload, answer) {
+  const { spawn } = await import('node:child_process')
+  const script = `import(${JSON.stringify(`file://${out}/cli.js`)}).then((m) => m.runCli(process.argv.slice(1), ${JSON.stringify(out)})).then((c) => process.exit(c))`
+  const child = spawn(process.execPath, ['-e', script, 'permission', '--quiet'], {
+    env: process.env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  let stdout = ''
+  child.stdout.on('data', (d) => (stdout += d))
+  child.stdin.end(JSON.stringify(payload))
+  const exited = new Promise((r) => child.on('exit', r))
+  await answer()
+  return { code: await exited, stdout }
+}
+
+const BASH_REQUEST = {
+  hook_event_name: 'PermissionRequest',
+  tool_name: 'Bash',
+  tool_input: { command: 'npm test' },
+  permission_suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }],
+}
+
+await check('permission: the pane asks, and the answer picked in the app is printed for Claude', async () => {
+  const res = await permissionHook(BASH_REQUEST, async () => {
+    for (let i = 0; i < 40 && agents.snapshot(PANE).state !== 'blocked'; i++) await sleep(50)
+    assert.equal(agents.snapshot(PANE).blockedReason, 'Allow Bash: npm test?')
+    assert.deepEqual(
+      agents.snapshot(PANE).choices.map((c) => c.id),
+      ['allow', 'always', 'deny']
+    )
+    agents.deliverAnswer(PANE, 'always')
+  })
+  assert.equal(res.code, 0)
+  assert.deepEqual(JSON.parse(res.stdout).hookSpecificOutput.decision, {
+    behavior: 'allow',
+    updatedPermissions: BASH_REQUEST.permission_suggestions,
+  })
+})
+
+await check('permission: nobody answering in the app prints nothing, leaving the terminal dialog', async () => {
+  const res = await permissionHook(BASH_REQUEST, async () => {
+    for (let i = 0; i < 40 && agents.snapshot(PANE).state !== 'blocked'; i++) await sleep(50)
+    agents.dismiss(PANE)
+  })
+  assert.equal(res.code, 0)
+  assert.equal(res.stdout, '')
 })
 
 server.close()

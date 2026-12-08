@@ -157,7 +157,7 @@ check('installing over it rewrites the stale handler in place', () => {
 // `Notification` also fires as an idle reminder after a finished turn, and a
 // pane marked blocked on that showed "waiting for you" with nothing asked.
 const notificationGroup = (config) =>
-  config.hooks.Notification.find((g) => g.hooks.some((h) => h.command.includes('report-agent')))
+  config.hooks.Notification.find((g) => g.hooks.some((h) => h.command.includes('--block')))
 
 check('the blocked report only fires for a real question', () => {
   const config = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
@@ -177,6 +177,31 @@ check('an install matching every notification is upgraded in place', () => {
   const next = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
   assert.equal(next.hooks.Notification.length, 1)
   assert.ok(notificationGroup(next).matcher.includes('permission_prompt'))
+  assert.equal(readClaudeSettings().hooksInstalled, true)
+})
+
+// The permission hook waits on a human. At Claude's default timeout it would
+// be cut off long before anyone answered, so the timeout is part of what we
+// install, and an install without it is out of date.
+check('the permission hook is installed for every tool, with a long timeout', () => {
+  const config = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
+  const [group] = config.hooks.PermissionRequest
+  assert.equal(group.matcher, '')
+  assert.ok(group.hooks[0].command.includes('/iaw" permission --quiet'))
+  assert.equal(group.hooks[0].timeout, 600)
+})
+
+check('a permission hook installed without its timeout is upgraded in place', () => {
+  const config = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
+  delete config.hooks.PermissionRequest[0].hooks[0].timeout
+  fs.writeFileSync(settingsFile, JSON.stringify(config, null, 2) + '\n')
+  assert.equal(readClaudeSettings().hooksInstalled, false)
+
+  setClaudeIntegration(true, stateDir, IAW)
+  const next = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
+  assert.equal(next.hooks.PermissionRequest.length, 1)
+  assert.equal(next.hooks.PermissionRequest[0].hooks.length, 1)
+  assert.equal(next.hooks.PermissionRequest[0].hooks[0].timeout, 600)
   assert.equal(readClaudeSettings().hooksInstalled, true)
 })
 

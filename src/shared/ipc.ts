@@ -142,6 +142,7 @@ export const IPC = {
   setContextMenu: 'shell:setContextMenu',
   notify: 'notify:show',
   setBadge: 'badge:set',
+  dismissNotification: 'notify:dismiss',
   openExternal: 'shell:openExternal',
   openInExplorer: 'shell:openInExplorer',
   revealItem: 'shell:revealItem',

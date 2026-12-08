@@ -52,6 +52,12 @@ export interface AgentHookSpec {
    */
   matchers?: Record<string, string>
   /**
+   * Event name → the handler's `timeout`, in seconds, where the agent's
+   * default is too short. Exists for Claude's `PermissionRequest`, which waits
+   * on a human and would otherwise be cut off at Claude's default.
+   */
+  timeouts?: Record<string, number>
+  /**
    * Anything the user has to do that installing cannot do for them.
    *
    * Shown in Settings beside the button. Exists for Codex, which gates hooks
@@ -69,11 +75,11 @@ export interface AgentHookSpec {
  * that merely mentions `iaw` somewhere is not swept up.
  */
 export function isOurHook(command: unknown): boolean {
-  return typeof command === 'string' && /(^|[\s"/\\])iaw(\.cmd)?"? (notify|session)\b/.test(command)
+  return typeof command === 'string' && /(^|[\s"/\\])iaw(\.cmd)?"? (notify|session|permission)\b/.test(command)
 }
 
 /** Every verb our hooks invoke. `isOurHook` is looser; this has to be exact. */
-const VERBS = 'notify|session|report-agent|agent-context'
+const VERBS = 'notify|session|report-agent|agent-context|permission'
 
 /**
  * A hook command with the shim's path reduced to a placeholder, so two spellings
@@ -108,9 +114,9 @@ export function mergeHooks(
     const groups = Array.isArray(hooks[event]) ? [...(hooks[event] as unknown[])] : []
     const wanted = hookShape(command)
     const matcher = spec.matchers?.[event] ?? ''
-    const fresh = spec.matcherGroups
-      ? { matcher, hooks: [{ type: 'command', command }] }
-      : { hooks: [{ type: 'command', command }] }
+    const timeout = spec.timeouts?.[event]
+    const handler = timeout ? { type: 'command', command, timeout } : { type: 'command', command }
+    const fresh = spec.matcherGroups ? { matcher, hooks: [handler] } : { hooks: [handler] }
 
     // An earlier version of this app may already have written a handler here.
     // Finding one is not the end of the question: if what it runs has since
@@ -141,10 +147,13 @@ export function mergeHooks(
         const current = (h as { command?: unknown })?.command
         if (!isOurHook(current)) return h
         found = true
-        if (hookShape(current as string) === wanted) return h
+        // The timeout is part of the instruction as well: a permission hook
+        // cut off at the default 30 seconds is one that stops working quietly.
+        const sameTimeout = (h as { timeout?: unknown }).timeout === timeout
+        if (hookShape(current as string) === wanted && sameTimeout) return h
         stale = true
         touched = true
-        return { ...(h as object), command }
+        return timeout ? { ...(h as object), command, timeout } : { ...(h as object), command }
       })
       const ours = next.filter((h) => isOurHook((h as { command?: unknown })?.command))
       const wrongMatcher =

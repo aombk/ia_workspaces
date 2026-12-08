@@ -23,6 +23,8 @@ const NOTIF_VALUE = 'terminal_bell'
  * approve a tool *and* being asked a question, which is the whole of "Claude
  * wants you". Both would fire for an approval, and two toasts for one event is
  * worse than one. Its idle reminder is matched out — see `NOTIFICATION_MATCHER`.
+ * `PermissionRequest` is hooked as well, but not to notify: it is how the app
+ * answers the approval itself — see `permissionHook.ts`.
  *
  * Event names verified against code.claude.com/docs/en/hooks.
  *
@@ -58,10 +60,15 @@ export function hookEvents(iawPath: string): Record<string, string> {
     // built on "an agent is working" could never fire. See `agentState.ts`.
     //
     // Only for a real question — see `NOTIFICATION_MATCHER`.
-    Notification: `${iaw} notify --quiet --title "Claude Code" --body "is waiting for you"${hush}; ${iaw} report-agent --blocked "waiting for you"${hush}`,
+    //
+    // One command, not `notify` then `report-agent --blocked`: the hook's
+    // stdin can be read once, and both the toast and the blocked bar want what
+    // it says — Claude's own "needs your permission to use Bash" rather than
+    // a fixed line. See `hookText`.
+    Notification: `${iaw} notify --quiet --from-hook --block --title "Claude Code" --body "is waiting for you"${hush}`,
     // A turn ended: the refcount comes back down, and anything that was parked
     // on a human is no longer parked, because the agent has stopped either way.
-    Stop: `${iaw} notify --quiet --title "Claude Code" --body "finished responding"${hush}; ${iaw} report-agent --run-end --unblocked${hush}`,
+    Stop: `${iaw} notify --quiet --from-hook --title "Claude Code" --body "finished responding"${hush}; ${iaw} report-agent --run-end --unblocked${hush}`,
     // Records the conversation id against the pane, so closing the app and
     // reopening it can resume this exact session rather than the newest one in
     // the folder. `iaw session` reads the id from the hook JSON on stdin.
@@ -110,6 +117,11 @@ export function hookEvents(iawPath: string): Record<string, string> {
     // stopped asking is the failure this feature exists to prevent. A submitted
     // prompt is different in kind — the agent has been given something to do,
     // so whatever it was parked on is over. See `agentState.ts`.
+    // Claude's permission dialog, answerable from the app as well: the blocked
+    // bar, the inbox and the phone get Allow and Deny. The dialog in the
+    // terminal still works, and still wins if it is answered first. See
+    // `permissionHook.ts`.
+    PermissionRequest: `${iaw} permission --quiet${hush}`,
     UserPromptSubmit: `${iaw} session --quiet${hush}; ${iaw} report-agent --run-start --run-depth 1 --unblocked${hush}`,
   }
 }
@@ -149,6 +161,9 @@ const CLAUDE: AgentHookSpec = {
   settingsPath,
   matcherGroups: true,
   matchers: { Notification: NOTIFICATION_MATCHER },
+  // Above the app's own wait (`PERMISSION_WAIT_MS`), so the app gives up first
+  // and the hook ends with no decision rather than being killed.
+  timeouts: { PermissionRequest: 600 },
   commands: hookEvents,
 }
 

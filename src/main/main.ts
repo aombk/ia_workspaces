@@ -53,6 +53,9 @@ import {
 } from './shells'
 import type { WslAction } from '../shared/wsl'
 import { readClaudeSettings, setClaudeIntegration } from './claudeConfig'
+import { refreshTaskbarBadge, setTaskbarBadge } from './taskbarBadge'
+import { setTaskbarProgress, taskbarProgressFor } from './taskbarProgress'
+import { PaneNotifications } from './paneNotifications'
 import { claudePeers } from './claudePeers'
 import { currentBranch } from './gitBranch'
 import * as git from './git'
@@ -1020,6 +1023,8 @@ function bootApp(): void {
     }
     win.on('resized', persistBounds)
     win.on('moved', persistBounds)
+    // A badge drawn for one display's scale is blurry or tiny on another.
+    win.on('moved', () => refreshTaskbarBadge(win))
     win.on('maximize', persistBounds)
     win.on('unmaximize', persistBounds)
 
@@ -1930,6 +1935,7 @@ function bootApp(): void {
       setContextMenu(enabled, launchCommand(), `${process.execPath},0`)
     )
 
+    const paneNotifications = new PaneNotifications()
     handle(
       IPC.notify,
       (_e, opts: { title: string; body: string; paneId: string; workspaceId: string }) => {
@@ -1946,15 +1952,23 @@ function bootApp(): void {
           if (!windows.reveal(owner)) return
           windows.sendTo(owner, IPC.onFocusTerminal, { workspaceId: opts.workspaceId, paneId: opts.paneId })
         })
-        notification.show()
+        paneNotifications.show(opts.paneId, notification)
       }
     )
+    handle(IPC.dismissNotification, (_e, paneId: unknown) => {
+      if (typeof paneId === 'string') paneNotifications.dismiss(paneId)
+    })
 
     handle(IPC.setBadge, (e, count: number) => {
       const target = windows.ofSender(e.sender)?.win
       if (!target || target.isDestroyed()) return
-      // Windows has no dock badge; flashing the taskbar is the closest signal.
-      target.flashFrame(count > 0 && !target.isFocused())
+      const n = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0
+      // Flashing says something happened and stops once you look; the count
+      // stays until the panes are answered. Windows draws it as an overlay on
+      // the taskbar button, macOS and Linux (Unity) as their own badge.
+      target.flashFrame(n > 0 && !target.isFocused())
+      if (process.platform === 'win32') setTaskbarBadge(target, n)
+      else app.setBadgeCount(n)
     })
 
     handle(IPC.openExternal, (_e, url: string) => {
@@ -2080,6 +2094,7 @@ function bootApp(): void {
               choices: req.choices ?? [],
               timeoutMs: req.timeout ?? 120_000,
               onAbort: ctx.onAbort,
+              releaseOnInput: req.releaseOnInput === true,
             })
             .then((res) =>
               res.ok ? { ok: true, data: res.result } : { ok: false, error: res.error }
@@ -2212,6 +2227,12 @@ function bootApp(): void {
         onStatus: (s) => {
           windows.broadcast(IPC.onPaneStatus, s)
           if (s.agent) phone?.agentUpdate(s.agent)
+          // The taskbar button's bar: red while a pane waits on you, moving
+          // while agents work. Off with the other taskbar alerts.
+          if (s.agent) {
+            const states = store.settings.notifications.flashTaskbar ? ptys.agentState() : []
+            setTaskbarProgress(windows.main()?.win, taskbarProgressFor(states))
+          }
           // An agent starting or finishing is the event the wake lock exists
           // for, so it is answered here rather than left to the next poll. The
           // poll is the safety net for the case with no event at all — an agent

@@ -6,6 +6,35 @@ All notable changes to this project.
 
 ### Added
 
+- **OpenCode notifications.** Panes tell OpenCode (and other OpenTUI programs)
+  to send their notifications in a form the app reads, so "session done" and
+  "needs you" arrive on the right pane. Turn on Notifications in OpenCode's
+  own settings (Alerts) for it to send any.
+- **OpenCode shows working and blocked.** OpenCode reports its state in-band
+  (OSC 7501, the Program Status Protocol), and panes now read it: a pane running
+  OpenCode turns working while it works and blocked, with its question, when it
+  waits on a permission or a question, exactly like a Claude pane. No plugin or
+  setting is needed. The state clears when OpenCode exits to the prompt.
+- **Notifications say what the agent said.** Claude Code, Codex and Gemini
+  notifications used to read "is waiting for you" or "finished responding"
+  whatever happened. They now carry the agent's own words: "Claude needs your
+  permission to use Bash", "Bash: npm test", the start of its last reply. The
+  blocked bar shows the same text. Settings shows the installed hooks as out of
+  date until you set them up again there; Codex then asks you to approve the
+  changed ones once (/hooks).
+- **Answer Claude's permission prompts from the app.** When Claude Code asks
+  to run a tool, the pane's blocked bar and the inbox offer Allow, Allow (don't
+  ask again) and Deny, so you can answer without going to the terminal.
+  Claude's own dialog stays on screen and still works; whichever is answered
+  first wins, and a key pressed in the terminal takes the buttons away. Set up
+  Claude Code again in Settings to install the new hook.
+- **Taskbar count and bar.** The taskbar button shows how many panes are waiting
+  on you (a red 1-9, then 9+), and its progress bar goes red while any pane is
+  blocked and moves while agents work. Both follow Settings, Notifications,
+  Taskbar alerts (formerly Flash the taskbar).
+- **Notifications clear themselves.** Each pane keeps one desktop notification:
+  a new one replaces its last, and answering or looking at the pane takes it
+  out of the Action Center.
 - **Copy Claude session name.** Right-click a pane's title bar, or a workspace,
   to copy the name a Claude Code session is reachable by, and paste it into
   another session to have the two talk.
@@ -53,6 +82,9 @@ All notable changes to this project.
 
 ### Fixed
 
+- **WSL folders in the file tree.** Clicking a breadcrumb or Parent folder in a
+  WSL folder (`\\wsl.localhost\Ubuntu\...`) dropped the leading `\\`, and the
+  folder could not be read. Network paths now keep their root.
 - **CSV with line breaks inside values.** A quoted value holding a line break
   (a chat export's message, say) is one cell again instead of breaking its row
   in pieces and shifting every column after it. Long values wrap, CRLF files

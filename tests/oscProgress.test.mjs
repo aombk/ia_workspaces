@@ -52,6 +52,7 @@ function scanner() {
     onCommandStart: () => {},
     onCommandEnd: () => {},
     onCommandLine: () => {},
+    onProgramStatus: (s) => seen.push(['status', s]),
   })
   return { s, seen }
 }
@@ -220,6 +221,49 @@ await check('after the interval, the next report goes straight through', () => {
   now += P.OSC_PROGRESS_EVERY_MS
   gate.push({ state: 1, pct: 20 })
   assert.equal(sent.length, 2)
+})
+
+// OSC 7501, the Program Status Protocol: OpenCode's way of saying it is
+// working or waiting on you, with no hook to call. Bytes as OpenTUI writes them.
+await check('osc 7501: a blocked report, its kind and its base64 text, split across reads', () => {
+  const { s, seen } = scanner()
+  const msg = Buffer.from('Allow bash: rm -rf build?').toString('base64')
+  const title = Buffer.from('Fix the tests').toString('base64')
+  const seq = `\x1b]7501;state=blocked:kind=permission:app=opencode:title=${title}:msg=${msg}\x1b\\`
+  s.push(seq.slice(0, 20))
+  s.push(seq.slice(20))
+  assert.deepEqual(seen, [
+    [
+      'status',
+      {
+        state: 'blocked',
+        id: '',
+        kind: 'permission',
+        app: 'opencode',
+        title: 'Fix the tests',
+        message: 'Allow bash: rm -rf build?',
+      },
+    ],
+  ])
+})
+
+await check('osc 7501: child records keep their id, progress is read, queries and junk are dropped', () => {
+  const { s, seen } = scanner()
+  s.push('\x1b]7501;state=working:id=ses_1:progress=40:app=opencode\x07')
+  s.push('\x1b]7501;?\x1b\\')
+  s.push('\x1b]7501;state=sleeping\x1b\\')
+  s.push('\x1b]7501;state=idle:progress=400\x1b\\')
+  assert.deepEqual(seen, [
+    ['status', { state: 'working', id: 'ses_1', progress: 40, app: 'opencode' }],
+    ['status', { state: 'idle', id: '' }],
+  ])
+})
+
+await check('osc 7501: control characters in the text cannot reach the screen', () => {
+  const { s, seen } = scanner()
+  const msg = Buffer.from('line one\r\nline\x1b[31m two').toString('base64')
+  s.push(`\x1b]7501;state=blocked:msg=${msg}\x1b\\`)
+  assert.equal(seen[0][1].message, 'line one line [31m two')
 })
 
 console.log(`\n${passed} checks passed`)

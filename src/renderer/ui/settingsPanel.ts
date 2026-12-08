@@ -1256,8 +1256,8 @@ async function render(): Promise<void> {
       field('Sound', '', soundRow),
       field('Volume', '', volume),
       field(
-        'Flash the taskbar',
-        'Blinks the taskbar button when a background pane needs you.',
+        'Taskbar alerts',
+        'Blinks the taskbar button when a background pane needs you, and shows how many panes are waiting on it.',
         toggle(n.flashTaskbar, (v) => patchNotif({ flashTaskbar: v }))
       ),
       field(

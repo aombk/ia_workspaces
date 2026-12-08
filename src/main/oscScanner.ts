@@ -32,6 +32,69 @@ export interface OscEvents {
   onCommandEnd(exitCode: number): void
   /** OSC 133;E — the text of the line that was submitted. */
   onCommandLine(command: string): void
+  /** OSC 7501 — a program saying what it is doing. See `parseProgramStatus`. */
+  onProgramStatus(status: ProgramStatus): void
+}
+
+export type ProgramState = 'idle' | 'working' | 'done' | 'blocked' | 'error' | 'clear'
+
+/**
+ * One OSC 7501 report, the Program Status Protocol.
+ *
+ * OpenTUI programs (OpenCode among them) send it whenever their state changes:
+ * `ESC ] 7501 ; state=blocked:kind=permission:app=opencode:msg=<base64> ST`.
+ * It is the same fact our agents declare over `iaw report-agent`, sent in-band
+ * instead, so a program with no hook to call can still say it needs you.
+ */
+export interface ProgramStatus {
+  state: ProgramState
+  /** Empty for the root record, the program's summary of itself. */
+  id: string
+  kind?: 'permission' | 'question' | 'auth'
+  progress?: number
+  app?: string
+  title?: string
+  message?: string
+}
+
+const PROGRAM_STATES = new Set(['idle', 'working', 'done', 'blocked', 'error', 'clear'])
+const PROGRAM_KINDS = new Set(['permission', 'question', 'auth'])
+
+/**
+ * Reads the body of an OSC 7501 (everything after `7501;`). Null for a query
+ * (`?`), an unknown state, or anything else malformed: a report read wrongly
+ * would block or free a pane on a guess.
+ */
+export function parseProgramStatus(body: string): ProgramStatus | null {
+  const fields = new Map<string, string>()
+  for (const part of body.split(':')) {
+    const eq = part.indexOf('=')
+    if (eq <= 0) return null
+    fields.set(part.slice(0, eq), part.slice(eq + 1))
+  }
+  const state = fields.get('state')
+  if (!state || !PROGRAM_STATES.has(state)) return null
+  const status: ProgramStatus = { state: state as ProgramState, id: fields.get('id') ?? '' }
+  const kind = fields.get('kind')
+  if (kind && PROGRAM_KINDS.has(kind)) status.kind = kind as ProgramStatus['kind']
+  const progress = Number(fields.get('progress'))
+  if (fields.has('progress') && Number.isInteger(progress) && progress >= 0 && progress <= 100) {
+    status.progress = progress
+  }
+  if (fields.get('app')) status.app = fields.get('app')
+  const title = decodeText(fields.get('title'))
+  if (title) status.title = title
+  const message = decodeText(fields.get('msg'))
+  if (message) status.message = message
+  return status
+}
+
+/** Base64 UTF-8 into one line of text; control characters become spaces. */
+function decodeText(b64: string | undefined): string | undefined {
+  if (!b64) return undefined
+  // eslint-disable-next-line no-control-regex
+  const text = Buffer.from(b64, 'base64').toString('utf8').replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ').trim()
+  return text ? text.slice(0, 2048) : undefined
 }
 
 /**
@@ -184,6 +247,12 @@ export class OscScanner {
         if (parts[0] === 'notify') {
           this.events.onNotify(parts[1] || 'Terminal', parts.slice(2).join(';'))
         }
+        break
+      }
+
+      case '7501': {
+        const status = parseProgramStatus(rest)
+        if (status) this.events.onProgramStatus(status)
         break
       }
 

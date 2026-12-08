@@ -42,8 +42,8 @@ function notifyCommands(
   const iaw = `"${iawPath.replace(/\\/g, '/')}"`
   const hush = ' 2>/dev/null || true'
   const out: Record<string, string> = {
-    [events.waiting]: `${iaw} notify --quiet --title "${label}" --body "is waiting for you"${hush}`,
-    [events.done]: `${iaw} notify --quiet --title "${label}" --body "finished responding"${hush}`,
+    [events.waiting]: `${iaw} notify --quiet --from-hook --title "${label}" --body "is waiting for you"${hush}`,
+    [events.done]: `${iaw} notify --quiet --from-hook --title "${label}" --body "finished responding"${hush}`,
   }
   if (events.session) out[events.session] = `${iaw} session --quiet${hush}`
   return out

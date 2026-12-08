@@ -89,6 +89,8 @@ export interface ControlRequest {
   question?: string
   /** `ask`: how long to hold the connection open, in milliseconds. */
   timeout?: number
+  /** `ask`: a key typed into the pane lets this ask go unanswered. */
+  releaseOnInput?: boolean
   /** `send`: the literal text to type into the pane. */
   text?: string
   /** `send-key`: a key name from the vocabulary in `agentState.ts`. */

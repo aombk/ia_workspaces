@@ -197,6 +197,19 @@ export function pathAncestors(
 ): Array<{ name: string; path: string }> {
   const sep = pathSeparator(p)
   const names = full.split(/[\\/]/).filter(Boolean)
+  // A network path — and every WSL folder seen from Windows is one,
+  // `\\wsl.localhost\Ubuntu\home\me` — has its root in its first *two* names,
+  // behind two separators. Splitting dropped those, so every crumb and "go up"
+  // came out as `wsl.localhost\Ubuntu\home`, a relative path nothing can read.
+  // Neither name is a folder on its own: the server lists nothing, and the
+  // share (`\\wsl.localhost\Ubuntu\`) is the top.
+  if (isWindows(p) && /^[\\/]{2}[^\\/]/.test(full) && names.length >= 2) {
+    const root = sep + sep + names[0] + sep + names[1]
+    return [
+      { name: names[1], path: root + sep },
+      ...names.slice(2).map((name, i) => ({ name, path: [root, ...names.slice(2, i + 3)].join(sep) })),
+    ]
+  }
   return names.map((name, i) => {
     const joined = names.slice(0, i + 1).join(sep)
     if (!isWindows(p)) return { name, path: sep + joined }

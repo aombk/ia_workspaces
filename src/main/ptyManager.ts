@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import os from 'node:os'
-import { OscScanner } from './oscScanner'
+import { OscScanner, type ProgramStatus } from './oscScanner'
 import { resolveShell } from './shells'
 import { ActivityMonitor } from './activityMonitor'
 import { AgentStateRegistry, encodeKey, type AgentReport } from './agentState'
@@ -123,6 +123,11 @@ interface Session {
    * from inside it. Cleared at the next command start.
    */
   commandIsAgent: boolean
+  /**
+   * A program here has reported over OSC 7501, so the agent state it set is
+   * ours to clear when it goes — it has no hook to say so itself.
+   */
+  programStatus: boolean
   /** The renderer has been told a command is running here. See `COMMAND_SHOWN_MS`. */
   commandShown: boolean
   /** Holds back this pane's OSC 9;4 reports to a few a second. See `oscProgress.ts`. */
@@ -516,6 +521,15 @@ export class PtyManager {
           TERM_PROGRAM: 'ia_workspaces',
           // Claude Code and friends read this to decide colour depth.
           COLORTERM: 'truecolor',
+          // OpenCode (and anything else drawn with OpenTUI) sends its own
+          // "done" and "needs you" notifications as terminal escapes, picking
+          // the kind by recognising the terminal — and it does not know this
+          // one, so it sent none. OSC 777 is one we read (see `oscScanner`),
+          // and from the pane itself, so the right pane lights up. This is
+          // also why OpenCode gets no plugin from Settings: its plugins run in
+          // one background service shared by every terminal, which cannot
+          // tell which pane a session belongs to.
+          OPENTUI_NOTIFICATION_PROTOCOL: 'osc777',
           // Pane identity, so `iaw` run inside this shell — including from an
           // agent hook — lands on this exact pane.
           IAW_PANE_ID: req.paneId,
@@ -569,6 +583,7 @@ export class PtyManager {
       integrated: resolved.integrated,
       commandStartedAt: 0,
       commandIsAgent: false,
+      programStatus: false,
       commandShown: false,
       commandShownTimer: null,
       oscProgress: null as unknown as OscProgressGate,
@@ -607,7 +622,16 @@ export class PtyManager {
       },
       onNotify: (title, body) => this.fireAlert(session, 'osc', title, body),
       onProgress: (progress) => session.oscProgress.push(progress),
+      onProgramStatus: (status) => this.applyProgramStatus(session, status),
       onPromptStart: () => {
+        // Back at a prompt, so whatever reported over OSC 7501 has exited. The
+        // protocol asks the terminal to drop its working and blocked records
+        // then: the program cannot, and a pane left "blocked" by an OpenCode
+        // that is gone would wait for an answer nobody is asking for.
+        if (session.programStatus) {
+          session.programStatus = false
+          this.agents.release(session.id)
+        }
         session.running = false
         this.commandStopped(session)
         // A prompt is the shell saying it is ready for input — the only honest
@@ -903,6 +927,7 @@ export class PtyManager {
     const backend = this.backend
     if (!backend) return false
 
+    this.agents.typedByHuman(paneId)
     if (/[\r\n]/.test(data)) {
       // Proof a turn began even when the output that follows is too small for
       // the throughput detector to notice on its own.
@@ -1185,6 +1210,8 @@ export class PtyManager {
     choices: AgentChoice[]
     timeoutMs: number
     onAbort: (fn: () => void) => void
+    /** Typing into the pane lets the asker go. See `Waiter.releaseOnInput`. */
+    releaseOnInput?: boolean
   }): Promise<{ ok: boolean; error?: string; result?: AskResult }> {
     const session = this.sessions.get(opts.paneId)
     if (!session || session.exited) {
@@ -1231,6 +1258,7 @@ export class PtyManager {
       const accepted = this.agents.ask(opts.paneId, opts.question, opts.choices, {
         requestId,
         settle: finish,
+        releaseOnInput: opts.releaseOnInput,
       })
       if (!accepted) {
         clearTimeout(timer)
@@ -1607,6 +1635,44 @@ export class PtyManager {
   }
 
   /**
+   * A program in this pane said what it is doing over OSC 7501.
+   *
+   * The same facts `iaw report-agent` carries, for programs that send them
+   * in-band instead: OpenCode does, and its plugins cannot tell which pane they
+   * are in. Only the root record is read. It is the program's own summary of
+   * all its sessions, which is what one pane can show; the per-session records
+   * beside it would only repeat it.
+   */
+  private applyProgramStatus(session: Session, status: ProgramStatus): void {
+    if (session.exited || status.id) return
+    session.programStatus = true
+    this.claimCommandForAgent(session)
+    const report: AgentReport = {}
+    switch (status.state) {
+      case 'working':
+        report.runDepth = 1
+        report.unblocked = true
+        report.ok = true
+        if (status.progress !== undefined) report.progress = status.progress
+        break
+      case 'blocked':
+        report.blocked = status.message || status.title || blockedReason(status.kind)
+        break
+      case 'error':
+        report.runDepth = 0
+        report.unblocked = true
+        report.failed = true
+        break
+      default:
+        // idle, done and clear: nothing running, nothing waiting.
+        report.runDepth = 0
+        report.unblocked = true
+        break
+    }
+    this.agents.report(session.id, report)
+  }
+
+  /**
    * A program in this pane reported its progress over OSC 9;4.
    *
    * Not from an agent. Claude Code reports its own turns this way to terminals
@@ -1740,6 +1806,14 @@ function usableDirectory(candidate: string): string | null {
   } catch {
     return null
   }
+}
+
+/** What a blocked OSC 7501 report is waiting for, when it gave no message. */
+function blockedReason(kind: ProgramStatus['kind']): string {
+  if (kind === 'permission') return 'permission'
+  if (kind === 'question') return 'question'
+  if (kind === 'auth') return 'sign-in'
+  return 'waiting for you'
 }
 
 function formatDuration(seconds: number): string {

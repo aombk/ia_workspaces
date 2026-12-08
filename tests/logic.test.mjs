@@ -956,6 +956,20 @@ console.log('Browser zoom steps')
     assert.equal(parentDir('windows', 'C:\\'), 'C:\\')
   })
 
+  // A WSL folder seen from Windows. Losing the leading `\\` made every crumb
+  // and "go up" a relative path that could not be read.
+  check('a network path keeps its \\\\server\\share root', () => {
+    assert.deepEqual(pathAncestors('windows', '\\\\wsl.localhost\\Ubuntu\\home\\me'), [
+      { name: 'Ubuntu', path: '\\\\wsl.localhost\\Ubuntu\\' },
+      { name: 'home', path: '\\\\wsl.localhost\\Ubuntu\\home' },
+      { name: 'me', path: '\\\\wsl.localhost\\Ubuntu\\home\\me' },
+    ])
+    assert.equal(parentDir('windows', '\\\\wsl.localhost\\Ubuntu\\home\\me'), '\\\\wsl.localhost\\Ubuntu\\home')
+    assert.equal(parentDir('windows', '\\\\wsl.localhost\\Ubuntu\\home'), '\\\\wsl.localhost\\Ubuntu\\')
+    assert.equal(parentDir('windows', '\\\\wsl.localhost\\Ubuntu\\'), '\\\\wsl.localhost\\Ubuntu\\')
+    assert.equal(parentDir('windows', '//wsl$/Debian/root'), '\\\\wsl$\\Debian\\')
+  })
+
   check('path equality follows the filesystem, not the app', () => {
     assert.equal(samePath('macos', '/Users/Me/', '/users/me'), true)
     assert.equal(samePath('linux', '/home/Me', '/home/me'), false)

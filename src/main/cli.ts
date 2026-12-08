@@ -6,6 +6,8 @@ import type { ControlRequest, ControlResponse, Method } from './controlServer'
 import type { AgentChoice, PaneAgentState } from '../shared/types'
 import type { JobReport } from '../shared/jobs'
 import { hostPaths } from '../host/paths'
+import { hookText } from './hookText'
+import { permissionAsk, permissionDecision } from './permissionHook'
 import {
   FRAME_JSON,
   FrameReader,
@@ -27,6 +29,9 @@ import {
 const USAGE = `iaw — talk to the ia_workspaces pane you are running in
 
   iaw notify --title T --body B         raise an alert on this pane
+                                        --from-hook: use the agent's own words
+                                        from the hook JSON on stdin, B if none
+                                        --block: also mark the pane blocked
   iaw session [--id ID]                 record the agent conversation this pane
                                         is running, so reopening the app can
                                         resume it. With no --id the id is read
@@ -34,6 +39,8 @@ const USAGE = `iaw — talk to the ia_workspaces pane you are running in
   iaw report-agent [options]            declare what this agent is doing
   iaw job <start|update|done|fail> ...  show a long job's progress under this
                                         pane (see "long-running jobs" below)
+  iaw permission                        Claude Code's PermissionRequest hook:
+                                        asks in the app, prints the decision
   iaw agent-context                     print what an agent should know about
                                         this pane (the SessionStart hook runs it)
   iaw ask --question Q --choices C      ask, and wait here for the answer
@@ -203,7 +210,7 @@ const ASK_TIMEOUT_MAX_S = 3600
  * Kept apart from `VERBS` because those are typed as control-server methods and
  * these are not: nothing on the far end knows the words `bridge` or `token`.
  */
-const LOCAL_VERBS = ['bridge', 'token', 'host', 'agent-context'] as const
+const LOCAL_VERBS = ['bridge', 'token', 'host', 'agent-context', 'permission'] as const
 
 /** Verbs that act on another pane only with your say-so. Mirrors `CROSS_PANE`. */
 const CROSS_PANE_VERBS: ReadonlySet<string> = new Set(['read-screen', 'send', 'send-key', 'answer-agent'])
@@ -238,6 +245,12 @@ export async function runCli(argv: string[], userDataPath: string): Promise<numb
     // them apart — see `recordAgentSession`.
     args.event = args.event ?? hookString(hook, 'hook_event_name') ?? undefined
   }
+  // The agent's own words, from the hook payload, in place of the fixed body —
+  // which stays as the fallback for a payload that has none. See `hookText`.
+  if (verb === 'notify' && args['from-hook']) {
+    const text = hookText(await readHookJson())
+    if (text) args.body = text
+  }
   // Before identity: this one talks to the broker rather than the app, and its
   // whole purpose is to work when the app is not running.
   if ((verb as string) === 'host') return runHost(args)
@@ -260,6 +273,7 @@ export async function runCli(argv: string[], userDataPath: string): Promise<numb
     return 0
   }
   if ((verb as string) === 'bridge') return runBridge(identity, args)
+  if ((verb as string) === 'permission') return runPermission(identity)
   // Printed by the `SessionStart` hook, whose stdout Claude Code adds to the
   // agent's context: this is how an agent learns the pane can draw job bars.
   // Only reached inside one of our panes — outside, identity fails above and
@@ -309,6 +323,23 @@ export async function runCli(argv: string[], userDataPath: string): Promise<numb
     if (args.quiet) return 0
     process.stderr.write(`iaw: ${res.error ?? 'failed'}\n`)
     return 1
+  }
+
+  // `notify --block`: the pane is also waiting on you, for the same reason the
+  // notification gives. One command rather than a `report-agent` after it,
+  // because only one of them can read the hook's stdin, and the blocked bar
+  // wants the agent's words as much as the toast does.
+  if (verb === 'notify' && args.block) {
+    const blocked = await send(identity, {
+      method: 'report-agent',
+      token: identity.token,
+      paneId: identity.paneId,
+      blocked: args.body ?? '',
+    })
+    if (!blocked.ok && !args.quiet) {
+      process.stderr.write(`iaw: ${blocked.error ?? 'failed'}\n`)
+      return 1
+    }
   }
 
   if (verb === 'agent-state' || verb === 'tree' || verb === 'list-panes') {
@@ -487,6 +518,45 @@ async function runHost(args: Args): Promise<number> {
       ? `session host stopped — ended ${alive.length} shell${alive.length === 1 ? '' : 's'}\n`
       : 'session host stopped\n'
   )
+  return 0
+}
+
+/**
+ * How long a permission question waits in the app. Claude's dialog is on
+ * screen the whole time, so a long wait costs nothing; the hook's own timeout
+ * in `claudeConfig.ts` is set a little above this.
+ */
+export const PERMISSION_WAIT_MS = 590_000
+
+/**
+ * `iaw permission` — Claude Code's `PermissionRequest` hook. See
+ * `permissionHook.ts`.
+ *
+ * Prints the decision as JSON when one is picked in the app, and nothing
+ * otherwise: no answer, a key typed in the terminal (the dialog was answered
+ * there), or a question this does not handle. Always exits 0 — this hook must
+ * never be the reason a tool call fails.
+ */
+async function runPermission(identity: PaneIdentity): Promise<number> {
+  const hook = await readHookJson()
+  const ask = permissionAsk(hook)
+  if (!ask) return 0
+  const res = await send(
+    identity,
+    {
+      method: 'ask',
+      token: identity.token,
+      paneId: identity.paneId,
+      question: ask.question,
+      choices: ask.choices,
+      timeout: PERMISSION_WAIT_MS,
+      releaseOnInput: true,
+    },
+    PERMISSION_WAIT_MS + 10_000
+  )
+  const choice = (res.data as { choice?: string } | undefined)?.choice
+  const decision = res.ok && choice ? permissionDecision(hook, choice) : null
+  if (decision) process.stdout.write(decision + '\n')
   return 0
 }
 

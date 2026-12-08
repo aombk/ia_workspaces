@@ -931,6 +931,34 @@ async function confirmWslStart(workspace: Workspace): Promise<boolean> {
   }
 }
 
+/**
+ * A pane leaving `attention` — answered, looked at, closed — takes its
+ * desktop notification out of the Action Center, and the badge follows.
+ *
+ * Watched here rather than at each place that clears attention: there are
+ * several, in the store and out of it, and the one that was missed would be
+ * the stale toast this exists to remove.
+ */
+let attended = new Set<string>()
+let lastFlash: boolean | null = null
+function watchAttention(): void {
+  store.subscribe(() => {
+    if (store.windowId !== 'main') return
+    const now = store.attention
+    // Turning taskbar alerts off has to take the badge down now, not at the
+    // next alert.
+    const flash = store.settings.notifications.flashTaskbar
+    if (flash !== lastFlash) {
+      lastFlash = flash
+      updateBadge()
+    }
+    if (now.size === attended.size && [...now].every((id) => attended.has(id))) return
+    for (const id of attended) if (!now.has(id)) void backend().dismissNotification(id)
+    attended = new Set(now)
+    updateBadge()
+  })
+}
+
 function updateBadge(): void {
   // One taskbar button flashing is a signal; every window's flashing at once
   // is a light show. Each window flags the same panes, so the main one speaks
@@ -1833,6 +1861,7 @@ async function askCrossPane(request: CrossPaneRequest): Promise<void> {
 
 function wireAlerts(): void {
   backend().on.alert(handleAlert)
+  watchAttention()
   backend().on.controlApproval((request) => void askCrossPane(request))
 
   backend().on.paneStatus(({ paneId, activity, agent, command, jobs }) => {
