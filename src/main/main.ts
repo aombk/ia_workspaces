@@ -677,11 +677,15 @@ function bootApp(): void {
    * right colours instead of flashing a default until the renderer reports in.
    */
   function captionColors(): { color: string; symbolColor: string } {
+    const theme = savedTheme()
+    return { color: theme.chrome.bg, symbolColor: theme.chrome.textDim }
+  }
+
+  function savedTheme(): InterfaceTheme {
     const settings = (
       store.state as { settings?: { themeId?: string; customThemes?: InterfaceTheme[] } } | null
     )?.settings
-    const theme = findInterfaceTheme(settings?.themeId ?? DEFAULT_THEME_ID, settings?.customThemes ?? [])
-    return { color: theme.chrome.bg, symbolColor: theme.chrome.textDim }
+    return findInterfaceTheme(settings?.themeId ?? DEFAULT_THEME_ID, settings?.customThemes ?? [])
   }
 
   /**
@@ -911,7 +915,9 @@ function bootApp(): void {
       // place the mark can be guaranteed.
       icon: iconPath(),
       transparent: transparentWindow,
-      backgroundColor: transparentWindow ? '#00000000' : '#141414',
+      // The theme's own background, so a light theme does not open on a dark
+      // window for the moment before the page paints.
+      backgroundColor: transparentWindow ? '#00000000' : savedTheme().chrome.bg,
       roundedCorners: !wantsSquareWindow(),
       autoHideMenuBar: true,
       // Windows will not draw its caption buttons over a transparent window, so
@@ -967,6 +973,10 @@ function bootApp(): void {
         // only plugin that exists in a modern engine — this does not reopen the
         // door to NPAPI, which has not existed for a decade.
         plugins: true,
+        // Chromium keeps a script's compiled code only once it has seen it run
+        // a few times; the app's 2 MB bundle runs once per window. This keeps
+        // it from the first run, so every later window and start skips it.
+        v8CacheOptions: 'bypassHeatCheck',
         ...(UI_TEST ? { offscreen: true } : {}),
       },
     })
@@ -1002,7 +1012,11 @@ function bootApp(): void {
         pendingFolder = null
       }
     })
-    win.loadFile(path.join(__dirname, '../renderer/index.html'), { query: { window: id, kind } })
+    // The theme's colours go with the page, which paints before it has loaded
+    // the settings: without them a light theme showed dark for a moment at
+    // every start. See `applyEarlyChrome`.
+    const chrome: Record<string, string> = transparentWindow ? {} : { chrome: JSON.stringify(savedTheme().chrome) }
+    win.loadFile(path.join(__dirname, '../renderer/index.html'), { query: { window: id, kind, ...chrome } })
 
     win.on('focus', () => {
       windows.sendTo(id, IPC.onWindowFocus, true)

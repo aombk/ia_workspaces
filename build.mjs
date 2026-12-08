@@ -29,11 +29,22 @@ const electronTargets = [
   {
     ...common,
     entryPoints: [path.join(root, 'src/main/main.ts')],
-    outfile: path.join(electronOut, 'main/main.js'),
+    outfile: path.join(electronOut, 'main/app.js'),
     platform: 'node',
     format: 'cjs',
     target: 'node22',
     external: nodeExternals,
+  },
+  {
+    // What `package.json` starts: switches the compile cache on, then loads
+    // `app.js`. See src/main/boot.ts.
+    ...common,
+    entryPoints: [path.join(root, 'src/main/boot.ts')],
+    outfile: path.join(electronOut, 'main/main.js'),
+    platform: 'node',
+    format: 'cjs',
+    target: 'node22',
+    external: ['./app.js'],
   },
   {
     // The `iaw` CLI, bundled separately so the shim can run it as plain Node

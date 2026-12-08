@@ -109,6 +109,11 @@ All notable changes to this project.
 
 ### Changed
 
+- **Starts in the theme's colours, and a little faster.** A light theme used
+  to open dark for a moment at every start and every new window; windows now
+  open in the theme's own colours. The app and window code is kept compiled
+  between starts (Node's compile cache for the app, Chromium's code cache
+  from the first run for each window), which saves part of the startup work.
 - **A waiting workspace gets more insistent**: a slow fade at first, then a
   double blink after two minutes, and the whole row after ten.
 - **Background fetches no longer hold up local work.** Saves, branch changes,

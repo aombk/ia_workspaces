@@ -133,6 +133,30 @@ export function activeTerminalTheme(settings: Settings): TerminalTheme {
   )
 }
 
+/**
+ * The saved theme's colours, before the settings have loaded.
+ *
+ * The page paints as soon as it is parsed, and the settings come a moment
+ * later over IPC. Painted with the stylesheet's built-in dark colours in
+ * between, a light theme flashed dark at every start. The window passes the
+ * colours along with the page (`?chrome=`), and this sets them first; the full
+ * theme replaces them once it has loaded.
+ */
+export function applyEarlyChrome(json: string | null): void {
+  if (!json) return
+  try {
+    const chrome = JSON.parse(json) as Record<string, unknown>
+    const root = document.documentElement
+    for (const [key, value] of Object.entries(chrome)) {
+      if (CSS_VAR[key] && typeof value === 'string' && /^#[0-9a-f]{3,8}$/i.test(value)) {
+        root.style.setProperty(CSS_VAR[key], value)
+      }
+    }
+  } catch {
+    /* the built-in colours, as before */
+  }
+}
+
 export function applyChrome(theme: InterfaceTheme): void {
   const root = document.documentElement
   const opacity = effectiveOpacity(theme)
