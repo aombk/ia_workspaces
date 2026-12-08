@@ -171,3 +171,13 @@ export function resumeCommand(
   if (session.transcript && !exists(session.transcript)) return null
   return `claude --resume ${session.id}`
 }
+
+/**
+ * The line that branches a recorded conversation: the same checks as
+ * `resumeCommand`, and Claude Code gives the copy its own id, so the two panes
+ * never write to one transcript.
+ */
+export function forkCommand(known: AgentSession | undefined, now: number, exists: Exists = existsSync): string | null {
+  const resume = resumeCommand(known, now, exists)
+  return resume && `${resume} --fork-session`
+}

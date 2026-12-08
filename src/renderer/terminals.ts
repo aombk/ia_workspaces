@@ -66,7 +66,7 @@ import { programWheelDriver } from './programWheel'
 import { fallbackCwd } from '../shared/platform'
 import type { DropSide } from './state'
 import { isTerminalPane } from '../shared/types'
-import type { PaneNode, PaneState, Settings, TerminalTabState } from '../shared/types'
+import type { AgentSession, PaneNode, PaneState, Settings, TerminalTabState } from '../shared/types'
 
 /**
  * `#rrggbb` in the `rgb:rrrr/gggg/bbbb` form terminals reply with. Each
@@ -221,6 +221,8 @@ export class TerminalManager {
    * shell that exited, must not re-enter the conversation behind your back.
    */
   private readonly startedOnce = new Set<string>()
+  /** New panes that open as a branch of another pane's conversation. See `forkConversation`. */
+  private readonly forks = new Map<string, AgentSession>()
   /**
    * Panes whose jobs strip is open to one row per job. For the session only:
    * it is a way of looking at work that will itself be gone by the next run.
@@ -1463,6 +1465,24 @@ export class TerminalManager {
     return header
   }
 
+  /**
+   * A copy of the pane's Claude conversation, in a new split beside it.
+   *
+   * `claude --resume <id> --fork-session` opens the conversation under a new
+   * id, so the copy can go one way while the original goes another, and
+   * neither writes to the other's transcript. The new pane types it at its
+   * first prompt, exactly as a resumed pane does.
+   */
+  private forkConversation(tab: TerminalTabState, pane: PaneState): void {
+    const session = pane.agentSession
+    if (!session) return
+    store.setActivePane(tab.id, pane.id)
+    const copy = store.splitPane(tab.id, 'row', 'terminal', pane.cwd)
+    if (!copy) return
+    this.forks.set(copy.id, session)
+    this.paneHooks?.remount()
+  }
+
   beginRenamePane(paneId: string): void {
     this.renamingPane = paneId
     this.paneHooks?.remount()
@@ -1491,6 +1511,15 @@ export class TerminalManager {
       },
       // For telling one Claude session to talk to the one in this pane.
       ...claudeSessionEntries([pane]),
+      ...(pane.agentSession?.tool === 'claude'
+        ? [
+            {
+              label: 'Fork conversation into a split',
+              hint: 'Opens a copy of this Claude conversation beside it, to try another direction',
+              onClick: () => this.forkConversation(tab, pane),
+            },
+          ]
+        : []),
       'separator',
       { label: 'Split right', shortcut: 'Ctrl+\\', onClick: () => this.paneHooks?.split('row') },
       { label: 'Split down', shortcut: 'Ctrl+Shift+\\', onClick: () => this.paneHooks?.split('column') },
@@ -1748,7 +1777,9 @@ export class TerminalManager {
         ...(store.settings.resumeAgentSessions && !this.startedOnce.has(pane.id)
           ? { resumeSession: pane.agentSession }
           : {}),
+        ...(this.forks.has(pane.id) ? { forkSession: this.forks.get(pane.id) } : {}),
       })
+      this.forks.delete(pane.id)
       this.startedOnce.add(pane.id)
       // Closed while its shell was starting: there is no terminal to tell.
       if (inst.disposed) continue

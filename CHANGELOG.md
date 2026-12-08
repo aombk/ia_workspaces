@@ -11,6 +11,11 @@ All notable changes to this project.
   Alt+Enter for it, which is what Claude's `/terminal-setup` sets up in other
   terminals; no setup is needed here. Everywhere else (a shell prompt, vim, a
   REPL) Shift+Enter is still Enter.
+- **Fork a Claude conversation into a split.** Right-click a pane that has
+  had a Claude Code conversation: "Fork conversation into a split" opens a new
+  pane beside it running `claude --resume <id> --fork-session`, a copy of the
+  conversation under its own id. Try another direction there; the original
+  carries on untouched.
 - **Jump between prompts.** Ctrl+Shift+Up and Ctrl+Shift+Down (Cmd+Up and
   Cmd+Down on a Mac) scroll a pane to the previous or next command's prompt,
   with a brief highlight on the one landed on, so a long build's output can be

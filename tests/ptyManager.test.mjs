@@ -224,6 +224,17 @@ await checkAsync('a resume line still goes in when nothing interrupts it', async
   mgr.kill('p5')
 })
 
+await checkAsync('a forked pane opens a copy of the conversation, not the conversation', async () => {
+  const { mgr, backend } = manager()
+  await mgr.spawn(request('p14', { forkSession: resumeSession() }))
+  mgr.handleData('p14', Buffer.from('\x1b]133;A\x07$ '), false)
+  assert.ok(
+    backend.log.some((e) => /^write:p14:claude --resume [\w-]+ --fork-session\r/.test(e)),
+    backend.log.join('\n')
+  )
+  mgr.kill('p14')
+})
+
 await checkAsync('a shell that exits on its own takes its agent state with it', async () => {
   const { mgr } = manager()
   await mgr.spawn(request('p6'))

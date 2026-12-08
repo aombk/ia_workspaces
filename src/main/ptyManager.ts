@@ -18,7 +18,7 @@ import { renderReplay } from './replayRender'
 import { REPLAY_RESET, stripInteractive } from './replaySafe'
 import { TermModes } from '../host/termModes'
 import type { AskResult } from './controlServer'
-import { acceptSession, resumeCommand } from './agentSessions'
+import { acceptSession, forkCommand, resumeCommand } from './agentSessions'
 import { hasQuirk, isWindows, platformKind, withBinDir } from '../shared/platform'
 import { panePath } from './windowsPath'
 import type {
@@ -607,7 +607,9 @@ export class PtyManager {
       agentSession: req.resumeSession,
       // Only an agent pane gets a line back, and only the one we compose
       // ourselves. A plain shell reopens at an empty prompt.
-      pendingCommand: resumeCommand(req.resumeSession, Date.now()),
+      pendingCommand: req.forkSession
+        ? forkCommand(req.forkSession, Date.now())
+        : resumeCommand(req.resumeSession, Date.now()),
       pendingCommandTimer: null,
       autoCommand: null,
       replaying: false,

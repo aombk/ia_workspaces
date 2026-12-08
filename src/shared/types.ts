@@ -3012,6 +3012,11 @@ export interface SpawnRequest {
   rows: number
   /** Agent conversation to pick back up once the shell has drawn a prompt. */
   resumeSession?: AgentSession
+  /**
+   * A conversation to branch into this new pane: Claude Code opens a copy of
+   * it under a new id, and the original goes on untouched in its own pane.
+   */
+  forkSession?: AgentSession
   /** Which distribution, when `shell` is `wsl`. Blank means WSL's default. */
   wslDistro?: string
   /** Which host, when `shell` is `ssh`. Blank leaves the pane unspawned. */
