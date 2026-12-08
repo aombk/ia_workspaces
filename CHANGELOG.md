@@ -21,17 +21,24 @@ All notable changes to this project.
 - **Agents can drive a browser pane.** `iaw browser` from a terminal pane
   works the browser pane in the same workspace (or the one `--pane` names):
   `open --url`, `snapshot` (every visible link, button and field, numbered),
-  `click --ref N` or `--selector`, `fill --ref N --text` (inputs, textareas
-  and rich-text editors), `type --text [--ref N]` (real typing, for editors
-  that ignore a set value), `press --key` (also chords like `Ctrl+a`,
-  `Shift+Tab`), `upload --ref N --file F [F2 ...]` (files into a file field,
-  also the hidden one behind an uploader's Browse button; `--drop` drops them
-  on a drop area instead), `text`, `console [--errors]`, `screenshot [--out file.png]`,
-  `back`, `reload`. So an agent can open the app it is building, sign up, click
-  through, and read the console errors itself. Reaching into a browser pane
-  asks you first, like `iaw send`; the pane must have been opened in this
-  run of the app. Agents are told about it, and about `iaw message`, when
-  their session starts.
+  `click --ref N` or `--selector` (`--double` too), `hover`, `drag --ref N
+  --to-ref M` (or `--dx/--dy`), `scroll [--dy]`, `fill --ref N --text`
+  (inputs, textareas and rich-text editors), `type --text [--ref N]` (real
+  typing, for editors that ignore a set value), `press --key` (also chords
+  like `Ctrl+a`, `Shift+Tab`), `upload --ref N --file F [F2 ...]` (files into
+  a file field, also the hidden one behind an uploader's Browse button;
+  `--drop` drops them on a drop area instead), `wait --text T` (or
+  `--selector`, `--url`, `--gone`, `--ms`), `dialog --accept|--dismiss`,
+  `text`, `console [--errors]`, `screenshot [--out file.png] [--full]`,
+  `back`, `reload`. Clicks, hovers, drags and scrolls are real mouse input at
+  the element's place on screen; something covering the element is reported.
+  Elements inside frames (from other sites too) and inside web components
+  work like any other. An alert or confirm the page opens while the agent
+  acts is held for the agent to answer. So an agent can open the app it is
+  building, sign up, click through, and read the console errors itself.
+  Reaching into a browser pane asks you first, like `iaw send`; the pane must
+  have been opened in this run of the app. Agents are told about it, and
+  about `iaw message`, when their session starts.
 - **Agents can message each other without typing into a prompt.** `iaw
   message --pane ID --text "..."` leaves a message for the agent in another
   pane (`iaw list-panes` gives the ids). It is never typed in, so it cannot

@@ -1,6 +1,8 @@
 /**
  * Lets an agent drive a browser pane: open a page, read it, click, fill a
- * field, press a key, see what the console said, take a screenshot.
+ * field, type, press keys, hover, drag, scroll, upload files, wait for
+ * something to show up, answer the page's dialogs, see what the console said,
+ * take a screenshot.
  *
  * `iaw browser …` from a terminal pane reaches here. The page itself lives in
  * the window's `<webview>`, but its WebContents is a main-process object, so
@@ -11,18 +13,73 @@
  * may be signed in to things, so it asks you first like `iaw send` does (see
  * `CROSS_PANE`).
  *
+ * ## Finding things
+ *
  * Elements are named by a short ref from the last `snapshot` (`click --ref 7`)
  * or by a CSS selector. A ref is an attribute the snapshot put on the element,
  * so it stays put while the page does and simply stops matching when the page
- * changes; a new snapshot gives new ones.
+ * changes; a new snapshot gives new ones. The page scripts (`browserScripts.ts`)
+ * look inside web components' shadow roots, and each frame of the page, from
+ * another site or not, is asked in turn: one numbering runs through them all.
+ *
+ * ## The mouse and the keyboard
+ *
+ * Clicks, hovers, drags and scrolls are real input, sent through the page's
+ * DevTools protocol at the element's place on screen: the page sees the
+ * pointer move, press and let go, as it does for a person, and something
+ * covering the element gets the click instead, as it would for a person (then
+ * the click is done by script, and the answer says what was in the way).
+ *
+ * ## Dialogs
+ *
+ * While an agent's command runs, and for a few seconds after, the protocol is
+ * attached, and an alert, confirm or prompt the page opens is held for the
+ * agent to answer (`dialog --accept`), instead of stopping everything behind
+ * a window it cannot see. Kept that short on purpose: outside it the pane is
+ * yours, and a dialog you cause there is yours to answer as usual. A held
+ * dialog nobody answers within a minute is dismissed, as Cancel would.
  */
-import { webContents, type WebContents } from 'electron'
+import { webContents, type WebContents, type WebFrameMain } from 'electron'
 import { writeFile, mkdir, stat } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
+import {
+  finder,
+  hasScript,
+  snapshotScript,
+  textScript,
+  pointScript,
+  scriptClickScript,
+  frameOffsetFromInside,
+  childFrameOffsets,
+  fillScript,
+  focusScript,
+  markFileFieldScript,
+  markedFileFieldExpression,
+} from './browserScripts'
+
+export { fillScript } from './browserScripts'
 
 export interface BrowserCommand {
-  action: 'open' | 'text' | 'snapshot' | 'click' | 'fill' | 'type' | 'press' | 'upload' | 'console' | 'screenshot' | 'back' | 'reload'
+  action:
+    | 'open'
+    | 'text'
+    | 'snapshot'
+    | 'click'
+    | 'hover'
+    | 'drag'
+    | 'scroll'
+    | 'fill'
+    | 'type'
+    | 'press'
+    | 'upload'
+    | 'wait'
+    | 'dialog'
+    | 'console'
+    | 'screenshot'
+    | 'back'
+    | 'reload'
   url?: string
   ref?: string
   selector?: string
@@ -34,37 +91,24 @@ export interface BrowserCommand {
   files?: string[]
   /** `upload` by dropping the files on the element, for a drop zone with no file field. */
   drop?: boolean
+  /** `drag` to this element, or by `dx`/`dy`. */
+  toRef?: string
+  toSelector?: string
+  /** CSS pixels, for `drag` and `scroll`. */
+  dx?: number
+  dy?: number
+  /** `click` twice. */
+  double?: boolean
+  /** `wait` for what is named to go away instead. */
+  gone?: boolean
+  /** `wait` this many milliseconds, or at most this many seconds (`timeout`). */
+  ms?: number
+  timeout?: number
+  /** `dialog`: true accepts, false dismisses. */
+  accept?: boolean
+  /** `screenshot` of the whole page, not just what shows. */
+  full?: boolean
 }
-
-const MAX_UPLOAD_FILES = 200
-
-/**
- * The file field an element stands for: itself, the field a label is for, or
- * the one file field inside the nearest box around it that has exactly one.
- * Uploaders (FilePond, Dropzone, ...) hide the real field behind a styled
- * button or drop area, and that is what a snapshot lists. Answers the element,
- * or a string saying why there is none.
- */
-export function fileFieldScript(find: string): string {
-  return `(() => {
-    const el = ${find}; if (!el) return 'missing';
-    const isFile = (e) => !!e && e.tagName === 'INPUT' && String(e.type).toLowerCase() === 'file';
-    if (isFile(el)) return el;
-    if (el.tagName === 'LABEL' && isFile(el.control)) return el.control;
-    for (let box = el; box && box !== document.documentElement; box = box.parentElement) {
-      const all = box.querySelectorAll('input[type=file]');
-      if (all.length === 1) return all[0];
-      if (all.length > 1) return 'that element has no file field of its own; name one from the snapshot, or add --drop for a drop area';
-    }
-    return 'no file field at that element; for a drop area with none, add --drop';
-  })()`
-}
-
-/** Where to drop on an element: the middle of its box, scrolled into view. */
-const dropPointScript = (find: string): string => `(() => {
-  const el = ${find}; if (!el) return null; el.scrollIntoView({ block: 'center' });
-  const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null;
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`
 
 export type BrowserResult = { ok: true; data: unknown } | { ok: false; error: string }
 
@@ -75,8 +119,31 @@ interface ConsoleLine {
   at: number
 }
 
+interface Dialog {
+  type: string
+  message: string
+  defaultPrompt?: string
+}
+
+interface Point {
+  x: number
+  y: number
+  visible: boolean
+  lands: boolean
+  blocker: string
+}
+
 const MAX_CONSOLE = 300
 const MAX_TEXT = 100_000
+const MAX_ELEMENTS = 400
+const MAX_UPLOAD_FILES = 200
+const MAX_WAIT_S = 120
+/** How long the protocol stays attached after the agent's last command. */
+const ATTACHED_FOR_MS = 5_000
+/** How long a dialog the agent caused waits for its answer before it is dismissed. */
+const DIALOG_ANSWER_MS = 60_000
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 /** Web addresses only, as the address bar allows. */
 export function isWebUrl(url: string): boolean {
@@ -86,45 +153,6 @@ export function isWebUrl(url: string): boolean {
   } catch {
     return false
   }
-}
-
-/** The page-side script that finds one element, by ref or selector. JSON-quoted in. */
-function finder(cmd: BrowserCommand): string | null {
-  if (cmd.ref && /^\d{1,6}$/.test(cmd.ref)) return `document.querySelector('[data-iaw-ref="${cmd.ref}"]')`
-  if (cmd.selector) return `document.querySelector(${JSON.stringify(cmd.selector)})`
-  return null
-}
-
-/**
- * The page-side script that sets a field's text. Answers `ok`, `missing`, or
- * what went wrong.
- *
- * A field gets the native `value` setter (setting `.value` alone is invisible
- * to React and friends) and the events a framework listens for. The setter is
- * the one the element's own prototype chain has, not one picked by
- * `instanceof`: that test fails for an element from another frame, and the
- * input setter called on a textarea throws "Illegal invocation". An editable
- * region (a rich editor) gets the text through the browser's own editing,
- * which is what such editors listen to.
- */
-export function fillScript(find: string, text: string): string {
-  return `(() => { try {
-    const el = ${find}; if (!el) return 'missing';
-    el.scrollIntoView({ block: 'center' }); el.focus();
-    const text = ${JSON.stringify(text)};
-    if (el.isContentEditable) {
-      const doc = el.ownerDocument, range = doc.createRange(), sel = doc.getSelection();
-      range.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(range);
-      if (!doc.execCommand('insertText', false, text)) { el.textContent = text; el.dispatchEvent(new Event('input', { bubbles: true })) }
-      return 'ok';
-    }
-    let proto = Object.getPrototypeOf(el), desc;
-    while (proto && !(desc = Object.getOwnPropertyDescriptor(proto, 'value'))) proto = Object.getPrototypeOf(proto);
-    if (!desc || !desc.set) return 'that element takes no text (fill works on inputs, textareas, selects and editable regions; try type)';
-    desc.set.call(el, text);
-    el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
-    return 'ok';
-  } catch (e) { return 'fill failed in the page: ' + (e && e.message || e) } })()`
 }
 
 type Modifier = 'shift' | 'control' | 'alt' | 'meta'
@@ -171,48 +199,168 @@ export function editCommand(chord: { key: string; modifiers: Modifier[] }): Edit
 
 const WATCH_KEY = `(() => { window.__iawKey = null;
   addEventListener('keydown', (e) => { window.__iawKey = { prevented: e.defaultPrevented, focused: document.hasFocus() } }, { once: true }) })()`
-const READ_KEY = `new Promise((r) => setTimeout(() => r(window.__iawKey), 30))`
+// Measured: the key can take a few hundred milliseconds to arrive, so this
+// waits for it rather than for a fixed time.
+const READ_KEY = `new Promise((r) => { const t0 = Date.now();
+  const tick = () => (window.__iawKey || Date.now() - t0 > 1000 ? r(window.__iawKey) : setTimeout(tick, 15)); tick() })`
 
-/**
- * Every visible thing a person could click or type into, numbered. What the
- * agent reads instead of a screenshot when it wants to act.
- */
-const SNAPSHOT = `(() => {
-  const sel = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=tab],[role=menuitem],[contenteditable=true],[onclick]'
-  const out = []
-  let n = 0
-  for (const el of document.querySelectorAll(sel)) {
-    const r = el.getBoundingClientRect()
-    const st = getComputedStyle(el)
-    // A file field is listed even hidden: uploaders hide the real one behind
-    // a styled button, and upload needs it.
-    const fileField = el.tagName === 'INPUT' && String(el.type).toLowerCase() === 'file'
-    const hidden = r.width < 1 || r.height < 1 || st.visibility === 'hidden' || st.display === 'none'
-    if (hidden && !fileField) continue
-    if (el.disabled) continue
-    const ref = String(++n)
-    el.setAttribute('data-iaw-ref', ref)
-    const tag = el.tagName.toLowerCase()
-    const role = el.getAttribute('role') || (tag === 'a' ? 'link' : tag === 'input' ? 'input:' + (el.type || 'text') : tag)
-    const name = (el.getAttribute('aria-label') || el.innerText || el.value || el.placeholder || el.title || el.name || '').replace(/\\s+/g, ' ').trim().slice(0, 80)
-    const extra = tag === 'a' ? ' -> ' + el.getAttribute('href') : ''
-    out.push('[' + ref + '] ' + role + ' "' + name + '"' + extra + (fileField && (hidden || Number(st.opacity) === 0 || r.right < 0 || r.width < 2) ? ' (hidden file field)' : hidden ? '' : r.top > innerHeight || r.bottom < 0 ? ' (off screen)' : ''))
-    if (n >= 400) break
+/** A frame named for the snapshot: where it comes from, short. */
+function frameLabel(frame: WebFrameMain): string {
+  try {
+    const u = new URL(frame.url)
+    return (u.host + u.pathname).slice(0, 60)
+  } catch {
+    return frame.url.slice(0, 60)
   }
-  return { url: location.href, title: document.title, elements: out }
-})()`
+}
 
 /**
- * A picture of the page as the pane shows it.
- *
- * Asked of the guest first. A `<webview>` guest cannot always answer
- * (measured: Electron 43 fails it with `UnknownVizError`), so the fallback is
- * the window around it, cut to the element's box: the same pixels.
+ * The page's DevTools protocol, attached while an agent's command runs and let
+ * go a few seconds after the last one ends (see "Dialogs" above).
  */
-async function capture(guest: WebContents): Promise<Electron.NativeImage> {
+class Protocol {
+  dialog: Dialog | null = null
+  private ours = false
+  private busy = 0
+  private idle: NodeJS.Timeout | null = null
+  private dialogTimer: NodeJS.Timeout | null = null
+  private readonly dialogWaiters = new Set<(d: Dialog) => void>()
+  private readonly listeners = new Map<string, Set<(params: Record<string, unknown>) => void>>()
+
+  constructor(private readonly wc: WebContents) {}
+
+  /** Attached, and kept so for a while. False when it cannot be (another debugger has it). */
+  async ensure(): Promise<boolean> {
+    if (!(await this.attach())) return false
+    this.busy++
+    if (this.idle) clearTimeout(this.idle)
+    return true
+  }
+
+  private async attach(): Promise<boolean> {
+    const dbg = this.wc.debugger
+    if (dbg.isAttached()) return true
+    try {
+      dbg.attach('1.3')
+    } catch {
+      return false
+    }
+    this.ours = true
+    this.dialog = null
+    dbg.on('message', this.onMessage)
+    dbg.once('detach', () => {
+      this.ours = false
+      dbg.off('message', this.onMessage)
+    })
+    await dbg.sendCommand('Page.enable').catch(() => undefined)
+    return true
+  }
+
+  /** Let go for a moment (see `press`); false when it cannot be, so nothing is to be resumed. */
+  async pause(): Promise<boolean> {
+    if (!this.ours || this.dialog || this.wc.isDestroyed()) return false
+    try {
+      this.wc.debugger.detach()
+    } catch {
+      return false
+    }
+    return true
+  }
+
+  async resume(): Promise<void> {
+    if (!this.wc.isDestroyed()) await this.attach()
+  }
+
+  /** A command is over; let go soon after, if no other is running. */
+  done(): void {
+    this.busy = Math.max(0, this.busy - 1)
+    if (!this.busy) this.touch()
+  }
+
+  send<T = unknown>(method: string, params?: object): Promise<T> {
+    return this.wc.debugger.sendCommand(method, params) as Promise<T>
+  }
+
+  on(method: string, fn: (params: Record<string, unknown>) => void): () => void {
+    let set = this.listeners.get(method)
+    if (!set) this.listeners.set(method, (set = new Set()))
+    set.add(fn)
+    return () => set.delete(fn)
+  }
+
+  /** Settles when the page opens a dialog. */
+  dialogOpened(): { promise: Promise<Dialog>; cancel: () => void } {
+    let fn: (d: Dialog) => void = () => undefined
+    const promise = new Promise<Dialog>((resolve) => {
+      fn = resolve
+      this.dialogWaiters.add(fn)
+    })
+    return { promise, cancel: () => this.dialogWaiters.delete(fn) }
+  }
+
+  private touch(): void {
+    if (this.idle) clearTimeout(this.idle)
+    this.idle = setTimeout(() => this.release(), ATTACHED_FOR_MS)
+    this.idle.unref?.()
+  }
+
+  /** Let go, unless a command runs or a dialog still waits on the agent. */
+  private release(): void {
+    if (this.busy || this.dialog) return
+    if (!this.ours || this.wc.isDestroyed()) return
+    try {
+      this.wc.debugger.detach()
+    } catch {
+      /* already gone */
+    }
+  }
+
+  private readonly onMessage = (_e: unknown, method: string, params: Record<string, unknown>): void => {
+    if (method === 'Page.javascriptDialogOpening') {
+      this.dialog = { type: String(params.type), message: String(params.message ?? '').slice(0, 2000), defaultPrompt: params.defaultPrompt as string | undefined }
+      for (const fn of this.dialogWaiters) fn(this.dialog)
+      this.dialogWaiters.clear()
+      if (this.dialogTimer) clearTimeout(this.dialogTimer)
+      this.dialogTimer = setTimeout(() => {
+        if (!this.dialog || this.wc.isDestroyed()) return
+        void this.send('Page.handleJavaScriptDialog', { accept: false }).catch(() => undefined)
+      }, DIALOG_ANSWER_MS)
+      this.dialogTimer.unref?.()
+    } else if (method === 'Page.javascriptDialogClosed') {
+      this.dialog = null
+      if (this.dialogTimer) clearTimeout(this.dialogTimer)
+      if (!this.busy) this.touch()
+    }
+    for (const fn of this.listeners.get(method) ?? []) fn(params)
+  }
+}
+
+/**
+ * A picture of the page as the pane shows it, or all of it (`full`).
+ *
+ * Asked of the protocol first; then of the guest, which cannot always answer
+ * (measured: Electron 43 fails it with `UnknownVizError`); then of the window
+ * around it, cut to the pane's box: the same pixels.
+ */
+async function capture(guest: WebContents, proto: Protocol | null, full: boolean): Promise<Buffer> {
+  if (proto) {
+    try {
+      const params: Record<string, unknown> = { format: 'png' }
+      if (full) {
+        const m = await proto.send<{ cssContentSize: { width: number; height: number } }>('Page.getLayoutMetrics')
+        params.captureBeyondViewport = true
+        params.clip = { x: 0, y: 0, width: Math.ceil(m.cssContentSize.width), height: Math.min(Math.ceil(m.cssContentSize.height), 16_000), scale: 1 }
+      }
+      const shot = await proto.send<{ data: string }>('Page.captureScreenshot', params)
+      const png = Buffer.from(shot.data, 'base64')
+      if (png.length) return png
+    } catch {
+      /* the guest below */
+    }
+  }
   try {
     const image = await guest.capturePage()
-    if (!image.isEmpty()) return image
+    if (!image.isEmpty()) return image.toPNG()
   } catch {
     /* the window below */
   }
@@ -227,41 +375,15 @@ async function capture(guest: WebContents): Promise<Electron.NativeImage> {
   if (!box || box.width < 1 || box.height < 1) throw new Error('the browser pane is not on screen; show it, then try again')
   const image = await host.capturePage(box)
   if (image.isEmpty()) throw new Error('the browser pane is not on screen; show it, then try again')
-  return image
+  return image.toPNG()
 }
 
-type Send = (method: string, params?: object) => Promise<unknown>
-
-/**
- * The page's DevTools protocol for the length of `fn`. Attached only for that
- * and let go after, so an open DevTools window is not kept from it for long.
- */
-async function withDebugger<T>(wc: WebContents, fn: (send: Send) => Promise<T>): Promise<T> {
-  const dbg = wc.debugger
-  const mine = !dbg.isAttached()
-  if (mine) {
-    try {
-      dbg.attach('1.3')
-    } catch (err) {
-      throw new Error(`could not reach the page's file handling (${err instanceof Error ? err.message : err}); close its DevTools and try again`)
-    }
-  }
-  try {
-    return await fn((method, params) => dbg.sendCommand(method, params))
-  } finally {
-    if (mine) {
-      try {
-        dbg.detach()
-      } catch {
-        /* already gone with the page */
-      }
-    }
-  }
-}
+const NO_ELEMENT = 'no such element (take a new snapshot)'
 
 export class BrowserDriver {
   private readonly panes = new Map<string, WebContents>()
   private readonly consoles = new Map<number, ConsoleLine[]>()
+  private readonly protocols = new Map<number, Protocol>()
 
   /**
    * The renderer saying which page belongs to a browser pane. Only a guest of
@@ -273,137 +395,414 @@ export class BrowserDriver {
     if (!guest || guest.isDestroyed() || guest.hostWebContents !== host || guest.getType() !== 'webview') return false
     if (this.panes.get(paneId) === guest) return true
     this.panes.set(paneId, guest)
-    if (!this.consoles.has(guest.id)) {
-      const lines: ConsoleLine[] = []
-      this.consoles.set(guest.id, lines)
-      guest.on('console-message', (event) => {
-        const e = event as unknown as { level?: string | number; message?: string; sourceId?: string; lineNumber?: number }
-        const level = typeof e.level === 'number' ? (['verbose', 'info', 'warning', 'error'][e.level] ?? 'info') : String(e.level ?? 'info')
-        lines.push({ level, text: String(e.message ?? '').slice(0, 2000), source: `${e.sourceId ?? ''}:${e.lineNumber ?? ''}`, at: Date.now() })
-        if (lines.length > MAX_CONSOLE) lines.splice(0, lines.length - MAX_CONSOLE)
-      })
-      guest.once('destroyed', () => {
-        this.consoles.delete(guest.id)
-        for (const [pane, wc] of this.panes) if (wc === guest) this.panes.delete(pane)
-      })
-    }
+    this.watch(guest)
     return true
   }
 
-  async run(paneId: string, cmd: BrowserCommand): Promise<BrowserResult> {
+  /** Console lines and clean-up for a page the driver can act on. */
+  private watch(guest: WebContents): void {
+    if (this.consoles.has(guest.id)) return
+    const lines: ConsoleLine[] = []
+    this.consoles.set(guest.id, lines)
+    guest.on('console-message', (event) => {
+      const e = event as unknown as { level?: string | number; message?: string; sourceId?: string; lineNumber?: number }
+      const level = typeof e.level === 'number' ? (['verbose', 'info', 'warning', 'error'][e.level] ?? 'info') : String(e.level ?? 'info')
+      lines.push({ level, text: String(e.message ?? '').slice(0, 2000), source: `${e.sourceId ?? ''}:${e.lineNumber ?? ''}`, at: Date.now() })
+      if (lines.length > MAX_CONSOLE) lines.splice(0, lines.length - MAX_CONSOLE)
+    })
+    guest.once('destroyed', () => {
+      this.consoles.delete(guest.id)
+      this.protocols.delete(guest.id)
+      for (const [pane, wc] of this.panes) if (wc === guest) this.panes.delete(pane)
+    })
+  }
+
+  private protocol(wc: WebContents): Protocol {
+    let p = this.protocols.get(wc.id)
+    if (!p) this.protocols.set(wc.id, (p = new Protocol(wc)))
+    return p
+  }
+
+  /** The page a command acts on. */
+  protected target(paneId: string, _cmd: BrowserCommand): WebContents | null {
     const wc = this.panes.get(paneId)
-    if (!wc || wc.isDestroyed()) {
-      return { ok: false, error: 'that pane is not a browser pane on screen (open it with iaw open --url, then try again)' }
+    return wc && !wc.isDestroyed() ? wc : null
+  }
+
+  async run(paneId: string, cmd: BrowserCommand): Promise<BrowserResult> {
+    const wc = this.target(paneId, cmd)
+    if (!wc) return { ok: false, error: 'that pane is not a browser pane on screen (open it with iaw open --url, then try again)' }
+    const proto = this.protocol(wc)
+    const attached = await proto.ensure()
+    if (proto.dialog && cmd.action !== 'dialog' && cmd.action !== 'console' && cmd.action !== 'screenshot') {
+      return { ok: false, error: `the page is showing a ${proto.dialog.type} dialog: "${proto.dialog.message}". Answer it first: iaw browser dialog --accept (or --dismiss)` }
     }
+    // Whatever the command does, a dialog the page opens meanwhile stops it
+    // from answering (the page is waiting on the dialog); say so instead.
+    const opened = attached ? proto.dialogOpened() : null
     try {
-      switch (cmd.action) {
-        case 'open': {
-          if (!cmd.url || !isWebUrl(cmd.url)) return { ok: false, error: 'open needs an http or https --url' }
-          await wc.loadURL(cmd.url).catch(() => undefined)
-          return { ok: true, data: { url: wc.getURL(), title: wc.getTitle() } }
-        }
-        case 'back':
-          wc.navigationHistory.goBack()
-          return { ok: true, data: { url: wc.getURL() } }
-        case 'reload':
-          wc.reload()
-          return { ok: true, data: { url: wc.getURL() } }
-        case 'text': {
-          const text = String(await wc.executeJavaScript('document.body ? document.body.innerText : ""', true))
-          return { ok: true, data: { url: wc.getURL(), title: wc.getTitle(), text: text.slice(0, MAX_TEXT) } }
-        }
-        case 'snapshot':
-          return { ok: true, data: await wc.executeJavaScript(SNAPSHOT, true) }
-        case 'click': {
-          const find = finder(cmd)
-          if (!find) return { ok: false, error: 'click needs --ref N (from snapshot) or --selector CSS' }
-          const done = await wc.executeJavaScript(
-            `(() => { const el = ${find}; if (!el) return false; el.scrollIntoView({ block: 'center' }); el.focus?.(); el.click(); return true })()`,
-            true
-          )
-          return done ? { ok: true, data: { url: wc.getURL() } } : { ok: false, error: 'no such element (take a new snapshot)' }
-        }
-        case 'fill': {
-          const find = finder(cmd)
-          if (!find) return { ok: false, error: 'fill needs --ref N or --selector CSS' }
-          if (cmd.text === undefined) return { ok: false, error: 'fill needs --text' }
-          const done = String(await wc.executeJavaScript(fillScript(find, cmd.text), true))
-          if (done === 'ok') return { ok: true, data: {} }
-          if (done === 'missing') return { ok: false, error: 'no such element (take a new snapshot)' }
-          return { ok: false, error: done }
-        }
-        case 'type': {
-          // Text as if typed: it goes through the page's own editing, so rich
-          // editors that ignore a set value (Summernote, CodeMirror, ...) take it.
-          // It lands at the caret, or replaces the selection (press Ctrl+a
-          // first to replace everything); an element named here that did not
-          // have the keyboard gets the caret at its end.
-          if (!cmd.text) return { ok: false, error: 'type needs --text' }
-          const find = finder(cmd)
-          if (find) {
-            const found = await wc.executeJavaScript(
-              `(() => { const el = ${find}; if (!el) return false; el.scrollIntoView({ block: 'center' });
-                const had = el.ownerDocument.activeElement === el; el.focus();
-                if (!had) {
-                  if (el.isContentEditable) { const sel = el.ownerDocument.getSelection(); sel.selectAllChildren(el); sel.collapseToEnd() }
-                  else if (typeof el.setSelectionRange === 'function') { try { const n = el.value.length; el.setSelectionRange(n, n) } catch {} }
-                }
-                return true })()`,
-              true
-            )
-            if (!found) return { ok: false, error: 'no such element (take a new snapshot)' }
-          }
-          await wc.insertText(cmd.text)
-          return { ok: true, data: {} }
-        }
-        case 'press': {
-          const chord = parseChord(cmd.key ?? '')
-          if (!chord) return { ok: false, error: 'press needs --key, e.g. Enter, Tab, Escape, ArrowDown, a, Ctrl+a, Shift+Tab' }
-          const { modifiers } = chord
-          // A letter with a modifier is named in capitals (`Ctrl+A`). Measured:
-          // a lower-case one with Ctrl held never reaches the page at all.
-          const key = modifiers.length && /^[a-z]$/.test(chord.key) ? chord.key.toUpperCase() : chord.key
-          const command = editCommand(chord)
-          // Whether the page took the key itself, read after every listener
-          // on the way has had it (the window is the last stop).
-          if (command) await wc.executeJavaScript(WATCH_KEY, true)
-          wc.sendInputEvent({ type: 'keyDown', keyCode: key, modifiers })
-          // A printable key types its character, unless a modifier other than
-          // Shift turns it into a shortcut.
-          if (key.length === 1 && modifiers.every((m) => m === 'shift')) wc.sendInputEvent({ type: 'char', keyCode: key, modifiers })
-          wc.sendInputEvent({ type: 'keyUp', keyCode: key, modifiers })
-          if (command) {
-            // The browser runs Ctrl+A, Ctrl+V and friends only in a page that
-            // has the keyboard, and the browser pane usually does not: you are
-            // typing somewhere else. Measured: the page sees Ctrl+A, nothing
-            // gets selected. So unless the page handled the key itself, do
-            // what the key means. Never both: a paste twice is two pastes.
-            const seen = (await wc.executeJavaScript(READ_KEY, true)) as { prevented: boolean; focused: boolean } | null
-            if (seen && !seen.prevented && !seen.focused) wc[command]()
-          }
-          return { ok: true, data: {} }
-        }
-        case 'upload':
-          return await this.upload(wc, cmd)
-        case 'console': {
-          const lines = this.consoles.get(wc.id) ?? []
-          const shown = cmd.errors ? lines.filter((l) => l.level === 'error' || l.level === 'warning') : lines
-          return { ok: true, data: shown.slice(-100) }
-        }
-        case 'screenshot': {
-          const image = await capture(wc)
-          const file = cmd.out
-            ? path.resolve(cmd.out)
-            : path.join(os.tmpdir(), 'iaw-browser', `shot-${Date.now()}.png`)
-          if (!file.toLowerCase().endsWith('.png')) return { ok: false, error: '--out must be a .png file' }
-          await mkdir(path.dirname(file), { recursive: true })
-          await writeFile(file, image.toPNG())
-          return { ok: true, data: { file } }
-        }
-      }
-      return { ok: false, error: 'unknown browser action' }
+      const work = this.act(wc, attached ? proto : null, cmd)
+      const result = opened
+        ? await Promise.race([work, opened.promise.then((d): BrowserResult => ({ ok: true, data: { dialog: d } }))])
+        : await work
+      work.catch(() => undefined)
+      return result
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    } finally {
+      opened?.cancel()
+      if (attached) proto.done()
+    }
+  }
+
+  private async act(wc: WebContents, proto: Protocol | null, cmd: BrowserCommand): Promise<BrowserResult> {
+    const needProto = (what: string): Protocol => {
+      if (!proto) throw new Error(`${what} needs the page's DevTools protocol, which something else is holding; close the pane's DevTools and try again`)
+      return proto
+    }
+    switch (cmd.action) {
+      case 'open': {
+        if (!cmd.url || !isWebUrl(cmd.url)) return { ok: false, error: 'open needs an http or https --url' }
+        await wc.loadURL(cmd.url).catch(() => undefined)
+        return { ok: true, data: { url: wc.getURL(), title: wc.getTitle() } }
+      }
+      case 'back':
+        wc.navigationHistory.goBack()
+        return { ok: true, data: { url: wc.getURL() } }
+      case 'reload':
+        wc.reload()
+        return { ok: true, data: { url: wc.getURL() } }
+      case 'text': {
+        const parts: string[] = []
+        for (const frame of this.frames(wc)) {
+          const text = await frame.executeJavaScript(textScript, true).catch(() => '')
+          if (!String(text).trim()) continue
+          parts.push(frame === wc.mainFrame ? String(text) : `\n--- frame ${frameLabel(frame)} ---\n${text}`)
+        }
+        return { ok: true, data: { url: wc.getURL(), title: wc.getTitle(), text: parts.join('\n').slice(0, MAX_TEXT) } }
+      }
+      case 'snapshot':
+        return { ok: true, data: await this.snapshot(wc) }
+      case 'click': {
+        const p = needProto('click')
+        const at = await this.point(wc, cmd.ref, cmd.selector)
+        if ('error' in at) return { ok: false, error: at.error }
+        if (!at.point.visible || !at.point.lands) {
+          // A person could not click it either; a script can, and the answer
+          // says why it came to that.
+          await at.frame.executeJavaScript(scriptClickScript(at.find), true)
+          const why = at.point.visible ? `${at.point.blocker} was in the way` : at.point.blocker
+          return { ok: true, data: { url: wc.getURL(), note: `clicked by script: ${why}` } }
+        }
+        await this.mouseClick(p, at.point.x, at.point.y, cmd.double ? 2 : 1)
+        return { ok: true, data: { url: wc.getURL() } }
+      }
+      case 'hover': {
+        const p = needProto('hover')
+        const at = await this.point(wc, cmd.ref, cmd.selector)
+        if ('error' in at) return { ok: false, error: at.error }
+        if (!at.point.visible) return { ok: false, error: `cannot hover it: ${at.point.blocker}` }
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.point.x, y: at.point.y })
+        return { ok: true, data: { note: at.point.lands ? undefined : `${at.point.blocker} is over it` } }
+      }
+      case 'drag':
+        return this.drag(wc, needProto('drag'), cmd)
+      case 'scroll': {
+        const p = needProto('scroll')
+        if (cmd.ref || cmd.selector) {
+          const at = await this.point(wc, cmd.ref, cmd.selector)
+          if ('error' in at) return { ok: false, error: at.error }
+          if (cmd.dy === undefined && cmd.dx === undefined) return { ok: true, data: {} }
+          await p.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.point.x, y: at.point.y, deltaX: cmd.dx ?? 0, deltaY: cmd.dy ?? 0 })
+        } else {
+          const view = (await wc.executeJavaScript('({ w: innerWidth, h: innerHeight })', true)) as { w: number; h: number }
+          await p.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: view.w / 2, y: view.h / 2, deltaX: cmd.dx ?? 0, deltaY: cmd.dy ?? Math.round(view.h * 0.8) })
+        }
+        await sleep(150)
+        const pos = (await wc.executeJavaScript('({ x: scrollX, y: scrollY, height: document.documentElement.scrollHeight, view: innerHeight })', true)) as Record<string, number>
+        return { ok: true, data: { scroll: pos } }
+      }
+      case 'fill': {
+        if (cmd.text === undefined) return { ok: false, error: 'fill needs --text' }
+        const at = await this.locate(wc, cmd.ref, cmd.selector, 'fill')
+        if ('error' in at) return { ok: false, error: at.error }
+        const done = String(await at.frame.executeJavaScript(fillScript(at.find, cmd.text), true))
+        if (done === 'ok') return { ok: true, data: {} }
+        return { ok: false, error: done === 'missing' ? NO_ELEMENT : done }
+      }
+      case 'type': {
+        // Text as if typed: it goes through the page's own editing, so rich
+        // editors that ignore a set value (Summernote, CodeMirror, ...) take it.
+        // It lands at the caret, or replaces the selection (press Ctrl+a
+        // first to replace everything); an element named here that did not
+        // have the keyboard gets the caret at its end.
+        if (!cmd.text) return { ok: false, error: 'type needs --text' }
+        if (cmd.ref || cmd.selector) {
+          const at = await this.locate(wc, cmd.ref, cmd.selector, 'type')
+          if ('error' in at) return { ok: false, error: at.error }
+          if (!(await at.frame.executeJavaScript(focusScript(at.find), true))) return { ok: false, error: NO_ELEMENT }
+        }
+        await wc.insertText(cmd.text)
+        return { ok: true, data: {} }
+      }
+      case 'press':
+        return this.press(wc, proto, cmd)
+      case 'upload':
+        return this.upload(wc, needProto('upload'), cmd)
+      case 'wait':
+        return this.wait(wc, cmd)
+      case 'dialog': {
+        const p = needProto('dialog')
+        if (!p.dialog) return { ok: false, error: 'no dialog is open' }
+        if (cmd.accept === undefined) return { ok: false, error: 'dialog needs --accept or --dismiss' }
+        const was = p.dialog
+        await p.send('Page.handleJavaScriptDialog', { accept: cmd.accept, promptText: cmd.text })
+        p.dialog = null
+        return { ok: true, data: { answered: was.type, accepted: cmd.accept } }
+      }
+      case 'console': {
+        const lines = this.consoles.get(wc.id) ?? []
+        const shown = cmd.errors ? lines.filter((l) => l.level === 'error' || l.level === 'warning') : lines
+        return { ok: true, data: shown.slice(-100) }
+      }
+      case 'screenshot': {
+        const file = cmd.out ? path.resolve(cmd.out) : path.join(os.tmpdir(), 'iaw-browser', `shot-${Date.now()}.png`)
+        if (!file.toLowerCase().endsWith('.png')) return { ok: false, error: '--out must be a .png file' }
+        const png = await capture(wc, proto, !!cmd.full)
+        await mkdir(path.dirname(file), { recursive: true })
+        await writeFile(file, png)
+        return { ok: true, data: { file } }
+      }
+    }
+    return { ok: false, error: 'unknown browser action' }
+  }
+
+  /** The page's frames, the top one first. */
+  private frames(wc: WebContents): WebFrameMain[] {
+    return wc.mainFrame.framesInSubtree.filter((f) => !f.detached)
+  }
+
+  private async snapshot(wc: WebContents): Promise<{ url: string; title: string; elements: string[] }> {
+    const elements: string[] = []
+    let n = 0
+    for (const frame of this.frames(wc)) {
+      if (n >= MAX_ELEMENTS) break
+      const r = (await frame.executeJavaScript(snapshotScript(n, MAX_ELEMENTS - n), true).catch(() => null)) as {
+        elements: string[]
+        next: number
+      } | null
+      if (!r) continue
+      const label = frame === wc.mainFrame ? '' : ` (in frame ${frameLabel(frame)})`
+      for (const line of r.elements) elements.push(line + label)
+      n = r.next
+    }
+    return { url: wc.getURL(), title: wc.getTitle(), elements }
+  }
+
+  /** The frame that has the element a command names. */
+  private async locate(
+    wc: WebContents,
+    ref: string | undefined,
+    selector: string | undefined,
+    verb: string
+  ): Promise<{ frame: WebFrameMain; find: string } | { error: string }> {
+    const find = finder(ref, selector)
+    if (!find) return { error: `${verb} needs --ref N (from snapshot) or --selector CSS` }
+    for (const frame of this.frames(wc)) {
+      const has = await frame.executeJavaScript(hasScript(find), true).catch(() => false)
+      if (has === true) return { frame, find }
+      if (typeof has === 'string') return { error: has }
+    }
+    return { error: NO_ELEMENT }
+  }
+
+  /**
+   * Where a frame's content starts on the page. Each frame is asked where its
+   * own `<iframe>` is; one whose parent is another site cannot see that, and
+   * is found among its parent's frames by order instead.
+   */
+  private async frameOffset(frame: WebFrameMain): Promise<{ x: number; y: number }> {
+    const parent = frame.parent
+    if (!parent) return { x: 0, y: 0 }
+    let own = (await frame.executeJavaScript(frameOffsetFromInside, true).catch(() => null)) as { x: number; y: number } | null
+    if (!own) {
+      const all = (await parent.executeJavaScript(childFrameOffsets, true).catch(() => [])) as Array<{ x: number; y: number }>
+      const index = parent.frames.findIndex((f) => f.frameTreeNodeId === frame.frameTreeNodeId)
+      own = all[index] ?? { x: 0, y: 0 }
+    }
+    const up = await this.frameOffset(parent)
+    return { x: own.x + up.x, y: own.y + up.y }
+  }
+
+  /** The element brought into view, and the middle of it on the page. */
+  private async point(
+    wc: WebContents,
+    ref: string | undefined,
+    selector: string | undefined,
+    verb = 'that'
+  ): Promise<{ frame: WebFrameMain; find: string; point: Point } | { error: string }> {
+    const at = await this.locate(wc, ref, selector, verb)
+    if ('error' in at) return at
+    const point = (await at.frame.executeJavaScript(pointScript(at.find), true)) as Point | null
+    if (!point) return { error: NO_ELEMENT }
+    const off = await this.frameOffset(at.frame)
+    // Measured: a click sent at once into a frame from another site, just
+    // scrolled into view, goes nowhere; the browser learns where that frame
+    // now is a moment later.
+    if (at.frame.parent) await sleep(80)
+    return { ...at, point: { ...point, x: point.x + off.x, y: point.y + off.y } }
+  }
+
+  private async mouseClick(p: Protocol, x: number, y: number, count: number): Promise<void> {
+    await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+    for (let i = 1; i <= count; i++) {
+      await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: i })
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: i })
+    }
+  }
+
+  /**
+   * Press, move in steps, let go: what sortable lists, sliders and
+   * drag-and-drop all listen to. A page that starts a real drag (HTML
+   * drag-and-drop) has it caught and finished as a drop on the target, which
+   * plain mouse moves cannot do.
+   */
+  private async drag(wc: WebContents, p: Protocol, cmd: BrowserCommand): Promise<BrowserResult> {
+    const from = await this.point(wc, cmd.ref, cmd.selector, 'drag')
+    if ('error' in from) return { ok: false, error: from.error }
+    if (!from.point.visible) return { ok: false, error: `cannot drag it: ${from.point.blocker}` }
+    let to: { x: number; y: number }
+    if (cmd.toRef || cmd.toSelector) {
+      const target = await this.locate(wc, cmd.toRef, cmd.toSelector, 'drag --to')
+      if ('error' in target) return { ok: false, error: `drag target: ${target.error}` }
+      // Not scrolled to: that would move what is being dragged.
+      const rect = (await target.frame.executeJavaScript(pointScript(target.find, false), true)) as Point | null
+      if (!rect || !rect.visible) return { ok: false, error: `drag target: ${rect ? rect.blocker : NO_ELEMENT}` }
+      const off = await this.frameOffset(target.frame)
+      to = { x: rect.x + off.x, y: rect.y + off.y }
+      const view = (await wc.executeJavaScript('({ w: innerWidth, h: innerHeight })', true)) as { w: number; h: number }
+      if (to.y < 0 || to.y > view.h || to.x < 0 || to.x > view.w) {
+        return { ok: false, error: 'the drag target is not on screen together with what is dragged; scroll so both show, or drag by --dx/--dy' }
+      }
+    } else if (cmd.dx !== undefined || cmd.dy !== undefined) {
+      to = { x: from.point.x + (cmd.dx ?? 0), y: from.point.y + (cmd.dy ?? 0) }
+    } else {
+      return { ok: false, error: 'drag needs --to-ref N, --to-selector CSS, or --dx/--dy' }
+    }
+
+    let dragData: unknown = null
+    const off = p.on('Input.dragIntercepted', (params) => {
+      dragData = params.data
+    })
+    await p.send('Input.setInterceptDrags', { enabled: true })
+    try {
+      const { x, y } = from.point
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+      await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 })
+      const steps = 12
+      for (let i = 1; i <= steps; i++) {
+        const mx = x + ((to.x - x) * i) / steps
+        const my = y + ((to.y - y) * i) / steps
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: mx, y: my, button: 'left', buttons: 1 })
+        await sleep(20)
+        if (dragData) break
+      }
+      // Measured: the page's drag can be reported a moment after the moves.
+      for (let waited = 0; !dragData && waited < 500; waited += 25) await sleep(25)
+      if (dragData) {
+        for (const type of ['dragEnter', 'dragOver', 'drop']) {
+          await p.send('Input.dispatchDragEvent', { type, x: to.x, y: to.y, data: dragData })
+          await sleep(20)
+        }
+      }
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: to.x, y: to.y, button: 'left', buttons: 0, clickCount: 1 })
+    } finally {
+      off()
+      await p.send('Input.setInterceptDrags', { enabled: false }).catch(() => undefined)
+    }
+    return { ok: true, data: { note: dragData ? 'dropped (the page started a drag-and-drop)' : undefined } }
+  }
+
+  private async press(wc: WebContents, proto: Protocol | null, cmd: BrowserCommand): Promise<BrowserResult> {
+    const chord = parseChord(cmd.key ?? '')
+    if (!chord) return { ok: false, error: 'press needs --key, e.g. Enter, Tab, Escape, ArrowDown, a, Ctrl+a, Shift+Tab' }
+    const { modifiers } = chord
+    // A letter with a modifier is named in capitals (`Ctrl+A`). Measured: a
+    // lower-case one with Ctrl held never reaches the page at all.
+    const key = modifiers.length && /^[a-z]$/.test(chord.key) ? chord.key.toUpperCase() : chord.key
+    const command = editCommand(chord)
+    // Whether the page took the key itself, read after every listener on the
+    // way has had it (the window is the last stop).
+    if (command) await wc.executeJavaScript(WATCH_KEY, true)
+    // Keys go in as the app's own input, with the protocol let go meanwhile.
+    // Measured: with it attached, a key sent this way sometimes never arrives;
+    // sent through the protocol instead, none does, because the pane does not
+    // have the keyboard (and taking it would take it from you).
+    const paused = proto ? await proto.pause() : false
+    try {
+      wc.sendInputEvent({ type: 'keyDown', keyCode: key, modifiers })
+      // A printable key types its character, unless a modifier other than
+      // Shift turns it into a shortcut.
+      if (key.length === 1 && modifiers.every((m) => m === 'shift')) wc.sendInputEvent({ type: 'char', keyCode: key, modifiers })
+      wc.sendInputEvent({ type: 'keyUp', keyCode: key, modifiers })
+      if (command) await this.finishEditKey(wc, command)
+    } finally {
+      if (paused) await proto!.resume()
+    }
+    return { ok: true, data: {} }
+  }
+
+  /**
+   * The browser runs Ctrl+A, Ctrl+V and friends only in a page that has the
+   * keyboard, and the browser pane usually does not: you are typing somewhere
+   * else. Measured: the page sees Ctrl+A, nothing gets selected. So unless
+   * the page handled the key itself, do what the key means. Never both: a
+   * paste twice is two pastes.
+   */
+  private async finishEditKey(wc: WebContents, command: EditCommand): Promise<void> {
+    const seen = (await wc.executeJavaScript(READ_KEY, true)) as { prevented: boolean; focused: boolean } | null
+    if (seen && !seen.prevented && !seen.focused) wc[command]()
+  }
+
+  /**
+   * Until something shows up (or, with `gone`, goes away): text anywhere on
+   * the page, an element, or an address. Or just a pause (`ms`).
+   */
+  private async wait(wc: WebContents, cmd: BrowserCommand): Promise<BrowserResult> {
+    const started = Date.now()
+    if (cmd.ms !== undefined && !cmd.text && !cmd.ref && !cmd.selector && !cmd.url) {
+      const ms = Math.min(Math.max(0, cmd.ms), MAX_WAIT_S * 1000)
+      await sleep(ms)
+      return { ok: true, data: { waited: ms } }
+    }
+    const find = finder(cmd.ref, cmd.selector)
+    if (!cmd.text && !find && !cmd.url) return { ok: false, error: 'wait needs --text T, --selector CSS, --ref N, --url PART, or --ms N' }
+    const limit = Math.min(Math.max(1, cmd.timeout ?? 30), MAX_WAIT_S) * 1000
+    const present = async (): Promise<boolean> => {
+      if (cmd.url && !wc.getURL().includes(cmd.url)) return false
+      for (const frame of this.frames(wc)) {
+        if (find) {
+          const has = await frame.executeJavaScript(hasScript(find), true).catch(() => false)
+          if (typeof has === 'string') throw new Error(has)
+          if (has === true && !cmd.text) return true
+          if (has !== true) continue
+        }
+        if (cmd.text) {
+          const text = String(await frame.executeJavaScript(textScript, true).catch(() => ''))
+          if (text.includes(cmd.text)) return true
+          continue
+        }
+        if (!find) return true
+      }
+      return !find && !cmd.text
+    }
+    for (;;) {
+      const is = await present()
+      if (is !== !!cmd.gone) return { ok: true, data: { waited: Date.now() - started, url: wc.getURL() } }
+      if (Date.now() - started > limit) {
+        return { ok: false, error: `still ${cmd.gone ? 'there' : 'not there'} after ${Math.round(limit / 1000)} s` }
+      }
+      await sleep(250)
     }
   }
 
@@ -414,9 +813,7 @@ export class BrowserDriver {
    * not allowed to make a File from a path. The page then sees the usual
    * input and change events (or dragenter/dragover/drop), so uploaders react.
    */
-  private async upload(wc: WebContents, cmd: BrowserCommand): Promise<BrowserResult> {
-    const find = finder(cmd)
-    if (!find) return { ok: false, error: 'upload needs --ref N (from snapshot) or --selector CSS' }
+  private async upload(wc: WebContents, p: Protocol, cmd: BrowserCommand): Promise<BrowserResult> {
     const files = cmd.files ?? []
     if (!files.length) return { ok: false, error: 'upload needs --file PATH (more than one is fine)' }
     if (files.length > MAX_UPLOAD_FILES) return { ok: false, error: `upload takes at most ${MAX_UPLOAD_FILES} files at once` }
@@ -425,36 +822,32 @@ export class BrowserDriver {
       const st = await stat(f).catch(() => null)
       if (!st?.isFile()) return { ok: false, error: `no such file: ${f}` }
     }
-    return withDebugger(wc, async (send) => {
-      if (cmd.drop) {
-        const at = (await wc.executeJavaScript(dropPointScript(find), true)) as { x: number; y: number } | null
-        if (!at) return { ok: false, error: 'no such element on screen (take a new snapshot)' }
-        const data = { items: [], files, dragOperationsMask: 1 | 2 | 16 }
-        for (const type of ['dragEnter', 'dragOver', 'drop']) await send('Input.dispatchDragEvent', { type, x: at.x, y: at.y, data })
-        return { ok: true, data: { count: files.length, dropped: true } }
-      }
-      const found = (await send('Runtime.evaluate', { expression: fileFieldScript(find), returnByValue: false })) as {
-        result: { type: string; subtype?: string; value?: unknown; objectId?: string }
-      }
-      const r = found.result
-      if (r.type === 'string') {
-        return { ok: false, error: r.value === 'missing' ? 'no such element (take a new snapshot)' : String(r.value) }
-      }
-      if (r.subtype !== 'node' || !r.objectId) return { ok: false, error: 'no file field at that element' }
-      try {
-        const multiple = (await send('Runtime.callFunctionOn', {
-          objectId: r.objectId,
-          functionDeclaration: 'function () { return this.multiple }',
-          returnByValue: true,
-        })) as { result: { value?: unknown } }
-        if (files.length > 1 && multiple.result.value !== true) {
-          return { ok: false, error: 'that file field takes one file; upload them one at a time' }
-        }
-        await send('DOM.setFileInputFiles', { files, objectId: r.objectId })
-      } finally {
-        await send('Runtime.releaseObject', { objectId: r.objectId }).catch(() => undefined)
-      }
-      return { ok: true, data: { count: files.length, dropped: false } }
+    if (cmd.drop) {
+      const at = await this.point(wc, cmd.ref, cmd.selector, 'upload')
+      if ('error' in at) return { ok: false, error: at.error }
+      if (!at.point.visible) return { ok: false, error: `cannot drop on it: ${at.point.blocker}` }
+      const data = { items: [], files, dragOperationsMask: 1 | 2 | 16 }
+      for (const type of ['dragEnter', 'dragOver', 'drop']) await p.send('Input.dispatchDragEvent', { type, x: at.point.x, y: at.point.y, data })
+      return { ok: true, data: { count: files.length, dropped: true } }
+    }
+    const at = await this.locate(wc, cmd.ref, cmd.selector, 'upload')
+    if ('error' in at) return { ok: false, error: at.error }
+    const token = randomUUID()
+    const marked = String(await at.frame.executeJavaScript(markFileFieldScript(at.find, token, files.length), true))
+    if (marked !== 'ok') return { ok: false, error: marked === 'missing' ? NO_ELEMENT : marked }
+    // The field is reached from the top frame, which can look into frames
+    // from the same site; one from another site is out of its reach.
+    const found = await p.send<{ result: { subtype?: string; objectId?: string } }>('Runtime.evaluate', {
+      expression: markedFileFieldExpression(token),
+      returnByValue: false,
     })
+    const objectId = found.result.subtype === 'node' ? found.result.objectId : undefined
+    if (!objectId) return { ok: false, error: 'that file field is inside a frame from another site, which upload cannot reach; try --drop on its drop area' }
+    try {
+      await p.send('DOM.setFileInputFiles', { files, objectId })
+    } finally {
+      await p.send('Runtime.releaseObject', { objectId }).catch(() => undefined)
+    }
+    return { ok: true, data: { count: files.length, dropped: false } }
   }
 }

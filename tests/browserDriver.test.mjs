@@ -28,7 +28,9 @@ await build({
     },
   ],
 })
-const { parseChord, editCommand, fillScript, fileFieldScript } = createRequire(import.meta.url)(path.join(out, 'driver.js'))
+const { parseChord, editCommand, fillScript } = createRequire(import.meta.url)(path.join(out, 'driver.js'))
+await build({ entryPoints: { scripts: 'src/main/browserScripts.ts' }, bundle: true, platform: 'node', format: 'cjs', outdir: out })
+const scripts = createRequire(import.meta.url)(path.join(out, 'scripts.js'))
 
 let passed = 0
 const check = (name, fn) => {
@@ -81,10 +83,32 @@ check('fill uses the element’s own value setter, never the input one by type',
 })
 
 check('upload finds the file field behind a styled button', () => {
-  const script = fileFieldScript('document.querySelector("#x")')
+  const script = scripts.markFileFieldScript(scripts.finder('3'), 'tok', 2)
   assert.match(script, /el\.control/, 'a label stands for its field')
   assert.match(script, /querySelectorAll\('input\[type=file\]'\)/, 'or the one field in the box around it')
   new Function(script)
+})
+
+check('every page script parses, and looks inside shadow roots', () => {
+  const find = scripts.finder(undefined, 'a[href="x"]')
+  assert.match(find, /__iaw\.first\("a\[href=\\"x\\"\]"\)/, 'the selector goes in JSON-quoted')
+  assert.equal(scripts.finder('7; alert(1)', undefined), null, 'a ref is a number or nothing')
+  for (const s of [
+    scripts.hasScript(find),
+    scripts.snapshotScript(0, 400),
+    scripts.textScript,
+    scripts.pointScript(find),
+    scripts.pointScript(find, false),
+    scripts.scriptClickScript(find),
+    scripts.frameOffsetFromInside,
+    scripts.childFrameOffsets,
+    scripts.fillScript(find, 'x'),
+    scripts.focusScript(find),
+    scripts.markedFileFieldExpression('tok'),
+  ]) {
+    new Function(s)
+    assert.match(s, /shadowRoot/)
+  }
 })
 
 console.log(`browserDriver: ${passed} passed`)
