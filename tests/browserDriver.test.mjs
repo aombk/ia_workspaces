@@ -28,7 +28,7 @@ await build({
     },
   ],
 })
-const { parseChord, editCommand, fillScript } = createRequire(import.meta.url)(path.join(out, 'driver.js'))
+const { parseChord, editCommand, fillScript, fileFieldScript } = createRequire(import.meta.url)(path.join(out, 'driver.js'))
 
 let passed = 0
 const check = (name, fn) => {
@@ -78,6 +78,13 @@ check('fill uses the element’s own value setter, never the input one by type',
   assert.match(script, /execCommand\('insertText'/)
   assert.ok(script.includes(JSON.stringify('it\'s "quoted"\n')), 'text goes in JSON-quoted')
   new Function(script) // it parses
+})
+
+check('upload finds the file field behind a styled button', () => {
+  const script = fileFieldScript('document.querySelector("#x")')
+  assert.match(script, /el\.control/, 'a label stands for its field')
+  assert.match(script, /querySelectorAll\('input\[type=file\]'\)/, 'or the one field in the box around it')
+  new Function(script)
 })
 
 console.log(`browserDriver: ${passed} passed`)

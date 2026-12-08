@@ -17,12 +17,12 @@
  * changes; a new snapshot gives new ones.
  */
 import { webContents, type WebContents } from 'electron'
-import { writeFile, mkdir } from 'node:fs/promises'
+import { writeFile, mkdir, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
 export interface BrowserCommand {
-  action: 'open' | 'text' | 'snapshot' | 'click' | 'fill' | 'type' | 'press' | 'console' | 'screenshot' | 'back' | 'reload'
+  action: 'open' | 'text' | 'snapshot' | 'click' | 'fill' | 'type' | 'press' | 'upload' | 'console' | 'screenshot' | 'back' | 'reload'
   url?: string
   ref?: string
   selector?: string
@@ -30,7 +30,41 @@ export interface BrowserCommand {
   key?: string
   out?: string
   errors?: boolean
+  /** Absolute paths, for `upload`. */
+  files?: string[]
+  /** `upload` by dropping the files on the element, for a drop zone with no file field. */
+  drop?: boolean
 }
+
+const MAX_UPLOAD_FILES = 200
+
+/**
+ * The file field an element stands for: itself, the field a label is for, or
+ * the one file field inside the nearest box around it that has exactly one.
+ * Uploaders (FilePond, Dropzone, ...) hide the real field behind a styled
+ * button or drop area, and that is what a snapshot lists. Answers the element,
+ * or a string saying why there is none.
+ */
+export function fileFieldScript(find: string): string {
+  return `(() => {
+    const el = ${find}; if (!el) return 'missing';
+    const isFile = (e) => !!e && e.tagName === 'INPUT' && String(e.type).toLowerCase() === 'file';
+    if (isFile(el)) return el;
+    if (el.tagName === 'LABEL' && isFile(el.control)) return el.control;
+    for (let box = el; box && box !== document.documentElement; box = box.parentElement) {
+      const all = box.querySelectorAll('input[type=file]');
+      if (all.length === 1) return all[0];
+      if (all.length > 1) return 'that element has no file field of its own; name one from the snapshot, or add --drop for a drop area';
+    }
+    return 'no file field at that element; for a drop area with none, add --drop';
+  })()`
+}
+
+/** Where to drop on an element: the middle of its box, scrolled into view. */
+const dropPointScript = (find: string): string => `(() => {
+  const el = ${find}; if (!el) return null; el.scrollIntoView({ block: 'center' });
+  const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null;
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`
 
 export type BrowserResult = { ok: true; data: unknown } | { ok: false; error: string }
 
@@ -150,7 +184,11 @@ const SNAPSHOT = `(() => {
   for (const el of document.querySelectorAll(sel)) {
     const r = el.getBoundingClientRect()
     const st = getComputedStyle(el)
-    if (r.width < 1 || r.height < 1 || st.visibility === 'hidden' || st.display === 'none') continue
+    // A file field is listed even hidden: uploaders hide the real one behind
+    // a styled button, and upload needs it.
+    const fileField = el.tagName === 'INPUT' && String(el.type).toLowerCase() === 'file'
+    const hidden = r.width < 1 || r.height < 1 || st.visibility === 'hidden' || st.display === 'none'
+    if (hidden && !fileField) continue
     if (el.disabled) continue
     const ref = String(++n)
     el.setAttribute('data-iaw-ref', ref)
@@ -158,7 +196,7 @@ const SNAPSHOT = `(() => {
     const role = el.getAttribute('role') || (tag === 'a' ? 'link' : tag === 'input' ? 'input:' + (el.type || 'text') : tag)
     const name = (el.getAttribute('aria-label') || el.innerText || el.value || el.placeholder || el.title || el.name || '').replace(/\\s+/g, ' ').trim().slice(0, 80)
     const extra = tag === 'a' ? ' -> ' + el.getAttribute('href') : ''
-    out.push('[' + ref + '] ' + role + ' "' + name + '"' + extra + (r.top > innerHeight || r.bottom < 0 ? ' (off screen)' : ''))
+    out.push('[' + ref + '] ' + role + ' "' + name + '"' + extra + (fileField && (hidden || Number(st.opacity) === 0 || r.right < 0 || r.width < 2) ? ' (hidden file field)' : hidden ? '' : r.top > innerHeight || r.bottom < 0 ? ' (off screen)' : ''))
     if (n >= 400) break
   }
   return { url: location.href, title: document.title, elements: out }
@@ -190,6 +228,35 @@ async function capture(guest: WebContents): Promise<Electron.NativeImage> {
   const image = await host.capturePage(box)
   if (image.isEmpty()) throw new Error('the browser pane is not on screen; show it, then try again')
   return image
+}
+
+type Send = (method: string, params?: object) => Promise<unknown>
+
+/**
+ * The page's DevTools protocol for the length of `fn`. Attached only for that
+ * and let go after, so an open DevTools window is not kept from it for long.
+ */
+async function withDebugger<T>(wc: WebContents, fn: (send: Send) => Promise<T>): Promise<T> {
+  const dbg = wc.debugger
+  const mine = !dbg.isAttached()
+  if (mine) {
+    try {
+      dbg.attach('1.3')
+    } catch (err) {
+      throw new Error(`could not reach the page's file handling (${err instanceof Error ? err.message : err}); close its DevTools and try again`)
+    }
+  }
+  try {
+    return await fn((method, params) => dbg.sendCommand(method, params))
+  } finally {
+    if (mine) {
+      try {
+        dbg.detach()
+      } catch {
+        /* already gone with the page */
+      }
+    }
+  }
 }
 
 export class BrowserDriver {
@@ -316,6 +383,8 @@ export class BrowserDriver {
           }
           return { ok: true, data: {} }
         }
+        case 'upload':
+          return await this.upload(wc, cmd)
         case 'console': {
           const lines = this.consoles.get(wc.id) ?? []
           const shown = cmd.errors ? lines.filter((l) => l.level === 'error' || l.level === 'warning') : lines
@@ -336,5 +405,56 @@ export class BrowserDriver {
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }
+  }
+
+  /**
+   * Files from disk into the page, the way choosing them in the file dialog
+   * (or dragging them in from Explorer) would: through the browser's own
+   * DevTools protocol, which takes paths. Page script cannot do this; it is
+   * not allowed to make a File from a path. The page then sees the usual
+   * input and change events (or dragenter/dragover/drop), so uploaders react.
+   */
+  private async upload(wc: WebContents, cmd: BrowserCommand): Promise<BrowserResult> {
+    const find = finder(cmd)
+    if (!find) return { ok: false, error: 'upload needs --ref N (from snapshot) or --selector CSS' }
+    const files = cmd.files ?? []
+    if (!files.length) return { ok: false, error: 'upload needs --file PATH (more than one is fine)' }
+    if (files.length > MAX_UPLOAD_FILES) return { ok: false, error: `upload takes at most ${MAX_UPLOAD_FILES} files at once` }
+    for (const f of files) {
+      if (!path.isAbsolute(f)) return { ok: false, error: `not a full path: ${f}` }
+      const st = await stat(f).catch(() => null)
+      if (!st?.isFile()) return { ok: false, error: `no such file: ${f}` }
+    }
+    return withDebugger(wc, async (send) => {
+      if (cmd.drop) {
+        const at = (await wc.executeJavaScript(dropPointScript(find), true)) as { x: number; y: number } | null
+        if (!at) return { ok: false, error: 'no such element on screen (take a new snapshot)' }
+        const data = { items: [], files, dragOperationsMask: 1 | 2 | 16 }
+        for (const type of ['dragEnter', 'dragOver', 'drop']) await send('Input.dispatchDragEvent', { type, x: at.x, y: at.y, data })
+        return { ok: true, data: { count: files.length, dropped: true } }
+      }
+      const found = (await send('Runtime.evaluate', { expression: fileFieldScript(find), returnByValue: false })) as {
+        result: { type: string; subtype?: string; value?: unknown; objectId?: string }
+      }
+      const r = found.result
+      if (r.type === 'string') {
+        return { ok: false, error: r.value === 'missing' ? 'no such element (take a new snapshot)' : String(r.value) }
+      }
+      if (r.subtype !== 'node' || !r.objectId) return { ok: false, error: 'no file field at that element' }
+      try {
+        const multiple = (await send('Runtime.callFunctionOn', {
+          objectId: r.objectId,
+          functionDeclaration: 'function () { return this.multiple }',
+          returnByValue: true,
+        })) as { result: { value?: unknown } }
+        if (files.length > 1 && multiple.result.value !== true) {
+          return { ok: false, error: 'that file field takes one file; upload them one at a time' }
+        }
+        await send('DOM.setFileInputFiles', { files, objectId: r.objectId })
+      } finally {
+        await send('Runtime.releaseObject', { objectId: r.objectId }).catch(() => undefined)
+      }
+      return { ok: true, data: { count: files.length, dropped: false } }
+    })
   }
 }

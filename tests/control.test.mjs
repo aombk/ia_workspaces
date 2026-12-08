@@ -463,6 +463,13 @@ await check('browser drives the browser pane in this workspace, after asking', a
     const shot = await cli('browser', 'screenshot', '--out', 'shot.png')
     assert.equal(shot.code, 0, shot.stderr)
     assert.ok(path.isAbsolute(browsed.at(-1).out), 'resolved against this shell, not the app')
+    const up = await cli('browser', 'upload', '--ref', '2', '--file', 'a b.zip', 'c.webp', '--file=d.zip', '--drop')
+    assert.equal(up.code, 0, up.stderr)
+    const sent = browsed.at(-1)
+    assert.deepEqual(sent.files.map((f) => path.basename(f)), ['a b.zip', 'c.webp', 'd.zip'], 'every --file, and the paths after one')
+    assert.ok(sent.files.every((f) => path.isAbsolute(f)), 'resolved against this shell')
+    assert.equal(sent.drop, true)
+    assert.equal(sent.ref, '2')
     assert.match((await cli('browser', 'dance')).stderr, /browser needs an action/)
   } finally {
     tab.panes.pop()

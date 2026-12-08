@@ -24,7 +24,9 @@ All notable changes to this project.
   `click --ref N` or `--selector`, `fill --ref N --text` (inputs, textareas
   and rich-text editors), `type --text [--ref N]` (real typing, for editors
   that ignore a set value), `press --key` (also chords like `Ctrl+a`,
-  `Shift+Tab`), `text`, `console [--errors]`, `screenshot [--out file.png]`,
+  `Shift+Tab`), `upload --ref N --file F [F2 ...]` (files into a file field,
+  also the hidden one behind an uploader's Browse button; `--drop` drops them
+  on a drop area instead), `text`, `console [--errors]`, `screenshot [--out file.png]`,
   `back`, `reload`. So an agent can open the app it is building, sign up, click
   through, and read the console errors itself. Reaching into a browser pane
   asks you first, like `iaw send`; the pane must have been opened in this
