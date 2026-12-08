@@ -6,6 +6,15 @@ All notable changes to this project.
 
 ### Added
 
+- **`iaw browser upload` works on buttons that open the file dialog
+  themselves** (itch.io's "Upload files", "Add screenshots"), where there is
+  no file field to fill: the button is clicked with the dialog caught before
+  it shows and answered with the files. Nothing opens on your screen.
+- **`iaw browser type` types short text key by key**, so pick lists and tag
+  fields that only listen to keys filter as you type. Long or multi-line text
+  still goes in at once (a code editor would re-indent it key by key);
+  `--keys` and `--paste` choose. `press --key ArrowDown` (and the other arrow
+  keys) now arrives; before, the page got a key with no name.
 - **Links that open a new tab, and sign-in popups, work in the browser
   pane.** A `target=_blank` link (or a middle click) opens in the pane
   instead of doing nothing, and a popup a page opens with `window.open` (how

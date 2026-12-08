@@ -185,6 +185,7 @@ export const focusScript = (find: string): string =>
  * button or drop area, and that is what a snapshot lists. Marks it with
  * `data-iaw-upload` and answers `ok`, or a string saying why there is none.
  */
+/** 'nofield' when there is none: the page may make one when clicked (see `uploadByChooser`). */
 export function markFileFieldScript(find: string, token: string, count: number): string {
   return wrap(`
     const el = ${find}; if (!el) return 'missing';
@@ -199,7 +200,7 @@ export function markFileFieldScript(find: string, token: string, count: number):
         if (all.length > 1) return 'that element has no file field of its own; name one from the snapshot, or add --drop for a drop area';
       }
     }
-    if (!field) return 'no file field at that element; for a drop area with none, add --drop';
+    if (!field) return 'nofield';
     if (field.files && !field.multiple && ${count} > 1) return 'that file field takes one file; upload them one at a time';
     field.setAttribute('data-iaw-upload', ${JSON.stringify(token)});
     return 'ok';

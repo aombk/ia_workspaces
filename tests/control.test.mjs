@@ -478,6 +478,12 @@ await check('browser drives the browser pane in this workspace, after asking', a
     assert.deepEqual([browsed.at(-1).text, browsed.at(-1).gone, browsed.at(-1).timeout], ['Saved', true, 9])
     assert.equal((await cli('browser', 'dialog', '--dismiss')).code, 0)
     assert.equal(browsed.at(-1).accept, false)
+    assert.equal((await cli('browser', 'type', '--text', 'blender', '--keys')).code, 0)
+    assert.equal(browsed.at(-1).keys, true)
+    assert.equal((await cli('browser', 'type', '--text', 'long', '--paste')).code, 0)
+    assert.equal(browsed.at(-1).keys, false)
+    assert.equal((await cli('browser', 'type', '--text', 'x')).code, 0)
+    assert.equal(browsed.at(-1).keys, undefined, 'unset: the app picks')
     assert.match((await cli('browser', 'scroll', '--dy', 'lots')).stderr, /--dy needs a number/)
     assert.match((await cli('browser', 'dance')).stderr, /browser needs an action/)
   } finally {

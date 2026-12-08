@@ -53,7 +53,9 @@ const USAGE = `iaw — talk to the ia_workspaces pane you are running in
                                         hover --ref N, scroll [--ref N] [--dy PX],
                                         drag --ref N (--to-ref M | --dx X --dy Y),
                                         fill --ref N --text T, type --text T
-                                        [--ref N], press --key K (Ctrl+a too),
+                                        [--ref N] [--keys|--paste] (short text
+                                        goes key by key, long text at once),
+                                        press --key K (Ctrl+a, ArrowDown too),
                                         upload --ref N --file F [F2 ...] [--drop],
                                         wait (--text T | --selector S | --url U
                                         | --ms N) [--gone] [--timeout S],
@@ -871,6 +873,8 @@ function buildRequest(method: Method, args: Args, identity: PaneIdentity): Built
       if (args.double) cmd.double = true
       if (args.popup) cmd.popup = true
       if (args.gone) cmd.gone = true
+      if (args.keys) cmd.keys = true
+      else if (args.paste) cmd.keys = false
       if (args.full) cmd.full = true
       if (args.accept) cmd.accept = true
       else if (args.dismiss) cmd.accept = false

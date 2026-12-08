@@ -113,6 +113,8 @@ export interface BrowserCommand {
   full?: boolean
   /** Act on the newest popup window the pane's page opened, not the pane. */
   popup?: boolean
+  /** `type` key by key (true) or all at once (false); unset, it picks (see `type`). */
+  keys?: boolean
 }
 
 export type BrowserResult = { ok: true; data: unknown } | { ok: false; error: string }
@@ -141,6 +143,10 @@ interface Point {
 const MAX_CONSOLE = 300
 const MAX_TEXT = 100_000
 const MAX_ELEMENTS = 400
+/** `type` goes key by key on its own up to this many characters (see `type`). */
+const KEYS_AUTO_MAX = 200
+const KEYS_MAX = 5000
+const KEY_GAP_MS = 8
 const MAX_UPLOAD_FILES = 200
 const MAX_WAIT_S = 120
 /** How long the protocol stays attached after the agent's last command. */
@@ -196,6 +202,32 @@ export function parseChord(text: string): { key: string; modifiers: Modifier[] }
     if (!modifiers.includes(m)) modifiers.push(m)
   }
   return { key, modifiers }
+}
+
+/**
+ * The name `sendInputEvent` knows a key by, where it differs from the web's.
+ * Measured: given `ArrowDown`, the page gets a keydown with no key at all.
+ */
+export function electronKey(key: string): string {
+  return ({ ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' } as Record<string, string>)[key] ?? key
+}
+
+type Stroke = { type: 'keyDown' | 'char' | 'keyUp'; keyCode: string; modifiers: Modifier[] }
+
+/**
+ * The key events one character is typed with, as a keyboard sends them.
+ * Measured: a capital needs Shift held or the page sees a small letter's key;
+ * a character no US keyboard has gets a keydown with no key, so it goes in
+ * as the character alone, which is what the page gets from a layout or an
+ * input method that has it.
+ */
+export function keystrokes(ch: string): Stroke[] {
+  if (ch === '\r') return []
+  if (ch === '\n') return [{ type: 'keyDown', keyCode: 'Enter', modifiers: [] }, { type: 'char', keyCode: '\r', modifiers: [] }, { type: 'keyUp', keyCode: 'Enter', modifiers: [] }]
+  if (ch === '\t') return [{ type: 'keyDown', keyCode: 'Tab', modifiers: [] }, { type: 'keyUp', keyCode: 'Tab', modifiers: [] }]
+  if (!/^[\x20-\x7e]$/.test(ch)) return [{ type: 'char', keyCode: ch, modifiers: [] }]
+  const modifiers: Modifier[] = /^[A-Z]$/.test(ch) ? ['shift'] : []
+  return (['keyDown', 'char', 'keyUp'] as const).map((type) => ({ type, keyCode: ch, modifiers }))
 }
 
 type EditCommand = 'selectAll' | 'copy' | 'cut' | 'paste' | 'undo' | 'redo'
@@ -684,8 +716,18 @@ export class BrowserDriver {
           if ('error' in at) return { ok: false, error: at.error }
           if (!(await at.frame.executeJavaScript(focusScript(at.find), true))) return { ok: false, error: NO_ELEMENT }
         }
-        await wc.insertText(cmd.text)
-        return { ok: true, data: {} }
+        // Short text goes in key by key, like a person typing: some fields
+        // only listen to keys (Selectize-style tag and pick lists filter on
+        // keyup, and never see text that just appears). Long or multi-line
+        // text goes in at once, because key by key a code editor would
+        // auto-indent and auto-close it into something else.
+        const keys = cmd.keys ?? (cmd.text.length <= KEYS_AUTO_MAX && !/[\r\n\t]/.test(cmd.text))
+        if (!keys) {
+          await wc.insertText(cmd.text)
+          return { ok: true, data: {} }
+        }
+        if (cmd.text.length > KEYS_MAX) return { ok: false, error: `--keys types at most ${KEYS_MAX} characters; leave it off for long text` }
+        return this.typeKeys(wc, proto, cmd.text)
       }
       case 'press':
         return this.press(wc, proto, cmd)
@@ -874,11 +916,12 @@ export class BrowserDriver {
     const key = modifiers.length && /^[a-z]$/.test(chord.key) ? chord.key.toUpperCase() : chord.key
     const command = editCommand(chord)
     const send = () => {
-      wc.sendInputEvent({ type: 'keyDown', keyCode: key, modifiers })
+      const code = electronKey(key)
+      wc.sendInputEvent({ type: 'keyDown', keyCode: code, modifiers })
       // A printable key types its character, unless a modifier other than
       // Shift turns it into a shortcut.
-      if (key.length === 1 && modifiers.every((m) => m === 'shift')) wc.sendInputEvent({ type: 'char', keyCode: key, modifiers })
-      wc.sendInputEvent({ type: 'keyUp', keyCode: key, modifiers })
+      if (key.length === 1 && modifiers.every((m) => m === 'shift')) wc.sendInputEvent({ type: 'char', keyCode: code, modifiers })
+      wc.sendInputEvent({ type: 'keyUp', keyCode: code, modifiers })
     }
     // Keys go in as the app's own input, with the protocol let go meanwhile.
     // Measured: with it attached, a key sent this way sometimes never arrives;
@@ -910,6 +953,32 @@ export class BrowserDriver {
   }
 
 
+
+  /** Text typed key by key (see `type`), with the protocol let go meanwhile, as for `press`. */
+  private async typeKeys(wc: WebContents, proto: Protocol | null, text: string): Promise<BrowserResult> {
+    const paused = proto ? await proto.pause() : false
+    let seen: KeySeen | 'frame' | null = null
+    try {
+      if (paused) await sleep(100)
+      // Keys are known to flow before any text goes: a Shift tap, which
+      // types nothing, is watched for, the way `press` watches its key.
+      for (let attempt = 0; attempt < 2 && !seen; attempt++) {
+        await soon(wc.executeJavaScript(WATCH_KEY, true), undefined)
+        wc.sendInputEvent({ type: 'keyDown', keyCode: 'Shift', modifiers: ['shift'] })
+        wc.sendInputEvent({ type: 'keyUp', keyCode: 'Shift', modifiers: [] })
+        seen = await soon<KeySeen | 'frame' | null>(wc.executeJavaScript(READ_KEY, true), 'frame')
+      }
+      for (const ch of text) {
+        for (const stroke of keystrokes(ch)) wc.sendInputEvent(stroke)
+        await sleep(KEY_GAP_MS)
+      }
+      // The last keys handled before the protocol takes the page again.
+      await soon(wc.executeJavaScript('0', true), undefined)
+    } finally {
+      if (paused) await proto!.resume()
+    }
+    return { ok: true, data: seen ? { typed: 'keys' } : { typed: 'keys', note: 'the page did not report keys arriving; check it with snapshot or text' } }
+  }
 
   /**
    * Until something shows up (or, with `gone`, goes away): text anywhere on
@@ -981,6 +1050,7 @@ export class BrowserDriver {
     if ('error' in at) return { ok: false, error: at.error }
     const token = randomUUID()
     const marked = String(await at.frame.executeJavaScript(markFileFieldScript(at.find, token, files.length), true))
+    if (marked === 'nofield') return this.uploadByChooser(wc, p, cmd, files)
     if (marked !== 'ok') return { ok: false, error: marked === 'missing' ? NO_ELEMENT : marked }
     // The field is reached from the top frame, which can look into frames
     // from the same site; one from another site is out of its reach.
@@ -996,5 +1066,42 @@ export class BrowserDriver {
       await p.send('Runtime.releaseObject', { objectId }).catch(() => undefined)
     }
     return { ok: true, data: { count: files.length, dropped: false } }
+  }
+
+  /**
+   * A button with no file field behind it: the page makes one when clicked
+   * and opens the file dialog from it (itch.io's "Upload files" does). So it
+   * is clicked with the dialog caught by the protocol before it would show,
+   * and answered with the files. Nothing appears on your screen.
+   */
+  private async uploadByChooser(wc: WebContents, p: Protocol, cmd: BrowserCommand, files: string[]): Promise<BrowserResult> {
+    const nothing = 'no file field at that element, and clicking it opened no file dialog; for a drop area, add --drop'
+    const at = await this.point(wc, cmd.ref, cmd.selector, 'upload')
+    if ('error' in at) return { ok: false, error: at.error }
+    let opened: { mode?: string; backendNodeId?: number } | null = null
+    const off = p.on('Page.fileChooserOpened', (params) => {
+      opened = params as typeof opened
+    })
+    await p.send('Page.setInterceptFileChooserDialog', { enabled: true })
+    try {
+      // A file dialog opens only for a real click (the page needs a user
+      // gesture), so a covered or hidden button is clicked by script with
+      // one granted.
+      if (at.point.visible && at.point.lands) await this.mouseClick(p, at.point.x, at.point.y, 1)
+      else if (!at.frame.parent) await p.send('Runtime.evaluate', { expression: scriptClickScript(at.find), userGesture: true })
+      else return { ok: false, error: `cannot click it: ${at.point.blocker}` }
+      for (let waited = 0; !opened && waited < 3000; waited += 50) await sleep(50)
+      const chooser = opened as { mode?: string; backendNodeId?: number } | null
+      if (!chooser?.backendNodeId) return { ok: false, error: nothing }
+      if (chooser.mode === 'selectSingle' && files.length > 1) {
+        await p.send('DOM.setFileInputFiles', { files: [], backendNodeId: chooser.backendNodeId }).catch(() => undefined)
+        return { ok: false, error: 'that button takes one file; upload them one at a time' }
+      }
+      await p.send('DOM.setFileInputFiles', { files, backendNodeId: chooser.backendNodeId })
+    } finally {
+      off()
+      await p.send('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => undefined)
+    }
+    return { ok: true, data: { count: files.length, dropped: false, note: 'answered the file dialog the button opened' } }
   }
 }

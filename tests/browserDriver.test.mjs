@@ -28,7 +28,7 @@ await build({
     },
   ],
 })
-const { parseChord, editCommand, fillScript, freePath } = createRequire(import.meta.url)(path.join(out, 'driver.js'))
+const { parseChord, editCommand, fillScript, freePath, electronKey, keystrokes } = createRequire(import.meta.url)(path.join(out, 'driver.js'))
 await build({ entryPoints: { scripts: 'src/main/browserScripts.ts' }, bundle: true, platform: 'node', format: 'cjs', outdir: out })
 const scripts = createRequire(import.meta.url)(path.join(out, 'scripts.js'))
 
@@ -128,6 +128,22 @@ check('popups: a new tab opens in the pane, a popup gets a window, anything else
   assert.equal(popupPolicy({ url: 'about:blank', disposition: 'foreground-tab' }), 'deny')
   assert.equal(popupPolicy({ url: 'file:///C:/Windows/win.ini', disposition: 'new-window' }), 'deny')
   assert.equal(popupPolicy({ url: 'vscode://x', disposition: 'foreground-tab' }), 'deny')
+})
+
+check('arrow keys go to Electron by its own names', () => {
+  assert.equal(electronKey('ArrowDown'), 'Down')
+  assert.equal(electronKey('ArrowLeft'), 'Left')
+  assert.equal(electronKey('Enter'), 'Enter')
+  assert.equal(electronKey('a'), 'a')
+})
+
+check('typing key by key: Shift for capitals, Enter for a new line, the rest as characters', () => {
+  assert.deepEqual(keystrokes('a').map((k) => [k.type, k.keyCode, k.modifiers.join()]), [['keyDown', 'a', ''], ['char', 'a', ''], ['keyUp', 'a', '']])
+  assert.deepEqual(keystrokes('B')[0].modifiers, ['shift'])
+  assert.deepEqual(keystrokes('?')[0].modifiers, [])
+  assert.deepEqual(keystrokes('é'), [{ type: 'char', keyCode: 'é', modifiers: [] }])
+  assert.deepEqual(keystrokes('\n').map((k) => k.keyCode), ['Enter', '\r', 'Enter'])
+  assert.deepEqual(keystrokes('\r'), [])
 })
 
 console.log(`browserDriver: ${passed} passed`)
