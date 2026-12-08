@@ -347,6 +347,8 @@ const api = {
     newline: (id: string): void => ipcRenderer.send(IPC.ptyNewline, id),
   },
 
+  browserBind: (paneId: string, guestId: number): void => ipcRenderer.send(IPC.browserBind, paneId, guestId),
+
   agent: {
     answer: (paneId: string, choiceId?: string): Promise<{ ok: boolean; error?: string; label?: string }> =>
       ipcRenderer.invoke(IPC.agentAnswer, paneId, choiceId),

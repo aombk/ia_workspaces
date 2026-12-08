@@ -279,6 +279,8 @@ export interface Backend {
   pathForFile(file: File): string
   /** Current git branch for a folder, or undefined outside a repo. */
   gitBranch(cwd: string): Promise<string | undefined>
+  /** A browser pane saying which page is its own, so agents can drive it (`iaw browser`). */
+  browserBind?(paneId: string, guestId: number): void
   /** The pull request for `branch`, from the GitHub CLI, or null. Cached for minutes. See `main/pullRequest.ts`. */
   gitPullRequest(cwd: string, branch: string): Promise<PullRequestStatus | null>
   /** Directory listing for the file tree, folders first. */

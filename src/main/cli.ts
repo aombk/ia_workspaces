@@ -9,6 +9,8 @@ import { hostPaths } from '../host/paths'
 import { hookText } from './hookText'
 import { permissionAsk, permissionDecision } from './permissionHook'
 import { hookOutput, type AgentMessage } from './agentMessages'
+import type { BrowserCommand } from './browserDriver'
+import type { PaneSummary } from './controlSurface'
 import {
   FRAME_JSON,
   FrameReader,
@@ -45,6 +47,12 @@ const USAGE = `iaw — talk to the ia_workspaces pane you are running in
                                         the same name again replaces it
   iaw status clear [--name N]           take one pill away, or all of this
                                         pane's
+  iaw browser <action> [--pane ID]      drive the browser pane in this workspace:
+                                        open --url U, snapshot, text,
+                                        click --ref N|--selector S,
+                                        fill --ref N --text T, press --key K,
+                                        console [--errors], screenshot [--out F],
+                                        back, reload
   iaw message --pane ID --text T        a message for the agent in another pane,
                                         handed over when its turn ends or with
                                         its next prompt; never typed into it
@@ -203,6 +211,7 @@ const VERBS: Method[] = [
   'status',
   'message',
   'inbox',
+  'browser',
 ]
 
 /** What `iaw agent-context` tells an agent about this terminal. Keep it short: it rides in every session. */
@@ -212,6 +221,8 @@ For anything that takes more than about 30 seconds (renders, encodes, downloads,
   iaw job update --id ID (--done N | --pct P) [--detail "step 120"] --quiet   # about once a second
   iaw job done   --id ID --quiet      (or: iaw job fail --id ID --reason "why" --quiet)
 Use a unique id per job, pass --total when the count is known, and always end with done or fail (a silent job goes stale after 30 s). Background shells inherit the pane. For a command that prints its own progress, parse it in a loop and call iaw job update. Programs that emit OSC 9;4 progress are drawn automatically. Show progress in the bars, not as chat messages.
+Other panes: iaw list-panes shows them; iaw message --pane ID --text "..." leaves a note for the agent in another pane (the user approves it).
+A browser pane in this workspace can be driven (the user approves it): iaw browser open --url U | snapshot | click --ref N | fill --ref N --text T | press --key K | text | console --errors | screenshot.
 `
 
 /** How long `ask` waits by default, and the most it will ever wait. */
@@ -227,7 +238,7 @@ const ASK_TIMEOUT_MAX_S = 3600
 const LOCAL_VERBS = ['bridge', 'token', 'host', 'agent-context', 'permission'] as const
 
 /** Verbs that act on another pane only with your say-so. Mirrors `CROSS_PANE`. */
-const CROSS_PANE_VERBS: ReadonlySet<string> = new Set(['read-screen', 'send', 'send-key', 'answer-agent', 'message'])
+const CROSS_PANE_VERBS: ReadonlySet<string> = new Set(['read-screen', 'send', 'send-key', 'answer-agent', 'message', 'browser'])
 type LocalVerb = (typeof LOCAL_VERBS)[number]
 
 export function isCliVerb(arg: string | undefined): boolean {
@@ -269,7 +280,7 @@ export async function runCli(argv: string[], userDataPath: string): Promise<numb
   // whole purpose is to work when the app is not running.
   if ((verb as string) === 'host') return runHost(args)
 
-  const identity = resolveIdentity(args, userDataPath)
+  let identity = resolveIdentity(args, userDataPath)
   if (!identity) {
     // `--quiet` is what the installed agent hooks use. A hook fires on every
     // Stop, from whatever shell the agent was started in, and this app may not
@@ -295,6 +306,17 @@ export async function runCli(argv: string[], userDataPath: string): Promise<numb
   if ((verb as string) === 'agent-context') {
     process.stdout.write(AGENT_CONTEXT)
     return 0
+  }
+
+  // `iaw browser` with no --pane means the browser pane in this workspace.
+  if (verb === 'browser' && !args.pane) {
+    const found = await browserPaneNear(identity)
+    if ('error' in found) {
+      process.stderr.write(`iaw: ${found.error}\n`)
+      return 1
+    }
+    args.pane = found.paneId
+    identity = { ...identity, paneId: found.paneId }
   }
 
   const request = buildRequest(verb, args, identity)
@@ -356,6 +378,10 @@ export async function runCli(argv: string[], userDataPath: string): Promise<numb
     }
   }
 
+  if (verb === 'browser') {
+    printBrowser(args._ ?? '', res.data)
+    return 0
+  }
   if (verb === 'inbox') {
     // A hook's stdout, read by the agent: the messages in the shape that hook
     // takes, or nothing at all when there are none.
@@ -806,6 +832,22 @@ function buildRequest(method: Method, args: Args, identity: PaneIdentity): Built
     case 'inbox':
       return { value: { ...base, hook: args.hook === 'prompt' ? 'prompt' : 'stop' } }
 
+    case 'browser': {
+      const action = args._ as BrowserCommand['action'] | undefined
+      if (!action || !BROWSER_ACTIONS.has(action)) return { error: `browser needs an action: ${[...BROWSER_ACTIONS].join(', ')}` }
+      const value = (name: string): string | undefined => (args[name] !== undefined && args[name] !== 'true' ? args[name] : undefined)
+      const cmd: BrowserCommand = { action }
+      if (value('url')) cmd.url = value('url')
+      if (value('ref')) cmd.ref = value('ref')
+      if (value('selector')) cmd.selector = value('selector')
+      if (args.text !== undefined) cmd.text = args.text === 'true' ? '' : args.text
+      if (value('key')) cmd.key = value('key')
+      // Resolved here: the app's working folder is not this shell's.
+      if (value('out')) cmd.out = path.resolve(value('out')!)
+      if (args.errors) cmd.errors = true
+      return { value: { ...base, browser: cmd } }
+    }
+
     case 'status': {
       const name = args.name && args.name !== 'true' ? args.name : undefined
       if (args._ === 'set') {
@@ -995,6 +1037,50 @@ function hookString(hook: Record<string, unknown> | null, field: string): string
  * once and takes the short default; `ask` is deliberately allowed to sit there,
  * because a human being slow is the expected case rather than a fault.
  */
+const BROWSER_ACTIONS: ReadonlySet<string> = new Set([
+  'open',
+  'snapshot',
+  'text',
+  'click',
+  'fill',
+  'press',
+  'console',
+  'screenshot',
+  'back',
+  'reload',
+])
+
+/** The browser pane to drive when none is named: the one in this pane's workspace. */
+async function browserPaneNear(identity: PaneIdentity): Promise<{ paneId: string } | { error: string }> {
+  const res = await send(identity, { method: 'list-panes', token: identity.token })
+  if (!res.ok) return { error: res.error ?? 'could not list the panes' }
+  const panes = (res.data ?? []) as PaneSummary[]
+  const own = panes.find((p) => p.id === identity.paneId)
+  const browsers = panes.filter((p) => p.kind === 'browser' && (!own || p.workspaceId === own.workspaceId))
+  if (!browsers.length) return { error: 'no browser pane in this workspace (open one: iaw open --url https://…)' }
+  return { paneId: (browsers.find((p) => p.active) ?? browsers[0]).id }
+}
+
+/** What `iaw browser` prints: readable for a person, and plain enough for an agent. */
+function printBrowser(action: string, data: unknown): void {
+  const d = (data ?? {}) as Record<string, unknown>
+  const w = (s: string) => process.stdout.write(s.endsWith('\n') ? s : s + '\n')
+  if (action === 'snapshot') {
+    w(`${d.title ?? ''}\n${d.url ?? ''}`)
+    for (const line of (d.elements as string[] | undefined) ?? []) w(line)
+  } else if (action === 'text') {
+    w(`${d.title ?? ''}\n${d.url ?? ''}\n\n${d.text ?? ''}`)
+  } else if (action === 'console') {
+    const lines = (data as Array<{ level: string; text: string; source: string }> | undefined) ?? []
+    if (!lines.length) w('(nothing on the console)')
+    for (const l of lines) w(`${l.level}: ${l.text}  (${l.source})`)
+  } else if (action === 'screenshot') {
+    w(String(d.file ?? ''))
+  } else {
+    w(d.url ? `ok ${d.url}` : 'ok')
+  }
+}
+
 function send(
   identity: PaneIdentity,
   request: object,

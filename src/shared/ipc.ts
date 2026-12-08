@@ -134,6 +134,7 @@ export const IPC = {
   ptyIsBusy: 'pty:isBusy',
   ptyHold: 'pty:hold',
   ptyNewline: 'pty:newline',
+  browserBind: 'browser:bind',
   agentAnswer: 'agent:answer',
   agentDismiss: 'agent:dismiss',
   agentState: 'agent:state',

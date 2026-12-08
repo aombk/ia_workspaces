@@ -18,6 +18,16 @@ All notable changes to this project.
   the title and details; click to open it. Uses the GitHub CLI (`gh`) you are
   already signed in to, asks GitHub at most every few minutes per branch, and
   can be turned off under "Sidebar shows".
+- **Agents can drive a browser pane.** `iaw browser` from a terminal pane
+  works the browser pane in the same workspace (or the one `--pane` names):
+  `open --url`, `snapshot` (every visible link, button and field, numbered),
+  `click --ref N` or `--selector`, `fill --ref N --text`, `press --key`,
+  `text`, `console [--errors]`, `screenshot [--out file.png]`, `back`,
+  `reload`. So an agent can open the app it is building, sign up, click
+  through, and read the console errors itself. Reaching into a browser pane
+  asks you first, like `iaw send`; the pane must have been opened in this
+  run of the app. Agents are told about it, and about `iaw message`, when
+  their session starts.
 - **Agents can message each other without typing into a prompt.** `iaw
   message --pane ID --text "..."` leaves a message for the agent in another
   pane (`iaw list-panes` gives the ids). It is never typed in, so it cannot

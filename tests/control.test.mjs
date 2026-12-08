@@ -75,6 +75,7 @@ const state = {
 let approveAnswer = false
 const approvals = []
 const notified = []
+const browsed = []
 
 // The same dispatch main.ts installs, minus the parts that need a live PTY.
 const server = startControlServer('test', (req, ctx) => {
@@ -152,6 +153,11 @@ const server = startControlServer('test', (req, ctx) => {
       const res = mail.queue(req.paneId, { from: ctx.caller, fromLabel: 'builder', text: req.text, at: 1 })
       return 'error' in res ? { ok: false, error: res.error } : { ok: true, data: { waiting: res.count } }
     }
+    case 'browser':
+      browsed.push({ paneId: req.paneId, ...req.browser })
+      return req.browser.action === 'snapshot'
+        ? { ok: true, data: { title: 'Shop', url: 'https://shop.test/', elements: ['[1] button "Buy"'] } }
+        : { ok: true, data: { url: 'https://shop.test/' } }
     case 'inbox':
       if (req.paneId !== ctx.caller) return { ok: false, error: 'a pane can only read its own messages' }
       return { ok: true, data: { messages: mail.drain(req.paneId) } }
@@ -440,6 +446,31 @@ await check("the hook prints the block that keeps the agent going, once, and not
   assert.equal(prompt.hookSpecificOutput.hookEventName, 'UserPromptSubmit')
   assert.match(prompt.hookSpecificOutput.additionalContext, /one more/)
   approveAnswer = false
+})
+
+console.log('browser')
+
+await check('browser drives the browser pane in this workspace, after asking', async () => {
+  const tab = state.workspaces[0].tabs[0]
+  tab.panes.push({ id: 'web-1', kind: 'browser', cwd: 'C:/api', url: 'https://shop.test/' })
+  try {
+    approvals.length = 0
+    approveAnswer = true
+    const snap = await cli('browser', 'snapshot')
+    assert.equal(snap.code, 0, snap.stderr)
+    assert.equal(snap.stdout, 'Shop\nhttps://shop.test/\n[1] button "Buy"\n')
+    assert.deepEqual(approvals.map((a) => [a.to, a.method]), [['web-1', 'browser']], 'found without --pane, and asked about')
+    const shot = await cli('browser', 'screenshot', '--out', 'shot.png')
+    assert.equal(shot.code, 0, shot.stderr)
+    assert.ok(path.isAbsolute(browsed.at(-1).out), 'resolved against this shell, not the app')
+    assert.match((await cli('browser', 'dance')).stderr, /browser needs an action/)
+  } finally {
+    tab.panes.pop()
+    approveAnswer = false
+  }
+  const none = await cli('browser', 'text')
+  assert.equal(none.code, 1)
+  assert.match(none.stderr, /no browser pane in this workspace/)
 })
 
 console.log('status')

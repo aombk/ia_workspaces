@@ -12,6 +12,7 @@
  * `BrowserView` interface below, so a host that could only offer the harder
  * kind again would slot in here rather than anywhere else.
  */
+import { backend } from '../backend'
 
 export interface BrowserViewHooks {
   /** The page went somewhere — a link, a redirect, the address bar. */
@@ -77,7 +78,7 @@ export class DomBrowserView implements BrowserView {
   private zoom = 1
 
   constructor(
-    _paneId: string,
+    private readonly paneId: string,
     url: string,
     private readonly hooks: BrowserViewHooks
   ) {
@@ -107,6 +108,13 @@ export class DomBrowserView implements BrowserView {
     this.view.addEventListener('page-title-updated', this.onTitle)
     this.view.addEventListener('ipc-message', this.onGuestMessage)
     this.view.addEventListener('dom-ready', this.applyZoom)
+    this.view.addEventListener('dom-ready', this.bindForAgents)
+  }
+
+  /** Tells main which page is this pane's, so `iaw browser` can drive it. See `browserDriver.ts`. */
+  private readonly bindForAgents = (): void => {
+    const id = (this.view as unknown as { getWebContentsId?: () => number }).getWebContentsId?.()
+    if (typeof id === 'number') backend().browserBind?.(this.paneId, id)
   }
 
   navigate(url: string): void {
@@ -163,6 +171,7 @@ export class DomBrowserView implements BrowserView {
     this.view.removeEventListener('page-title-updated', this.onTitle)
     this.view.removeEventListener('ipc-message', this.onGuestMessage)
     this.view.removeEventListener('dom-ready', this.applyZoom)
+    this.view.removeEventListener('dom-ready', this.bindForAgents)
     this.view.remove()
   }
 

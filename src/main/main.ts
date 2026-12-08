@@ -60,6 +60,7 @@ import { watchWindowHealth } from './windowRecovery'
 import { claudePeers } from './claudePeers'
 import { currentBranch } from './gitBranch'
 import { PullRequests } from './pullRequest'
+import { BrowserDriver } from './browserDriver'
 import * as git from './git'
 import { registerImageScheme, serveImages } from './imageProtocol'
 import { registerDocumentScheme, serveDocuments } from './docProtocol'
@@ -97,6 +98,7 @@ import {
   cliShimPath,
   startControlServer,
   writeCliShim,
+  type ControlResponse,
   type ControlServer,
 } from './controlServer'
 import { buildTree, flattenPanes } from './controlSurface'
@@ -163,6 +165,9 @@ import type {
 } from '../shared/types'
 
 /** The title bar's height. Must match `--titlebar-h` in styles.css. */
+/** `iaw browser`: agents driving browser panes. See `browserDriver.ts`. */
+const browserDriver = new BrowserDriver()
+
 const TITLEBAR_H = 36
 
 /**
@@ -1875,6 +1880,11 @@ function bootApp(): void {
     handle(IPC.ptyIsBusy, (_e, id: string) => ptys.isBusy(id))
     // Fire-and-forget: it is sent from the renderer's write callbacks, and
     // nothing waits on it.
+    // A browser pane saying which page is its own, so `iaw browser` can reach
+    // it. Checked in the driver: only a guest of the sending window counts.
+    listen(IPC.browserBind, (e, paneId: unknown, guestId: unknown) => {
+      if (typeof paneId === 'string' && typeof guestId === 'number') browserDriver.bind(paneId, guestId, e.sender)
+    })
     listen(IPC.ptyNewline, (_e, id: unknown) => {
       if (typeof id === 'string') ptys.newline(id)
     })
@@ -2160,6 +2170,11 @@ function bootApp(): void {
             at: Date.now(),
           })
           return 'error' in res ? { ok: false, error: res.error } : { ok: true, data: { waiting: res.count } }
+        }
+        case 'browser': {
+          const cmd = req.browser
+          if (!cmd || typeof cmd !== 'object' || typeof cmd.action !== 'string') return { ok: false, error: 'no browser action' }
+          return browserDriver.run(req.paneId!, cmd) as Promise<ControlResponse>
         }
         case 'inbox':
           // Only a pane's own: taking another pane's messages would be reading

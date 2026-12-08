@@ -3,6 +3,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { ensurePrivateDir } from '../host/paths'
 import type { PillReport } from '../shared/statusPills'
+import type { BrowserCommand } from './browserDriver'
 import os from 'node:os'
 import path from 'node:path'
 import type { PaneSummary, TreeSnapshot } from './controlSurface'
@@ -59,11 +60,14 @@ export type Method =
   | 'status'
   | 'message'
   | 'inbox'
+  | 'browser'
 
 export interface ControlRequest {
   method: Method
   /** `status`: a pill to set on, or clear from, this pane's workspace row. */
   pill?: PillReport
+  /** `browser`: what to do in the browser pane named by `paneId`. See `browserDriver.ts`. */
+  browser?: BrowserCommand
   /** `inbox`: which hook is asking — a turn ending (`stop`) or a prompt submitted (`prompt`). */
   hook?: string
   paneId?: string
@@ -145,6 +149,9 @@ export interface ControlResponse {
     | PaneSummary[]
     | { text: string }
     | EventPage
+    // `browser`, `message`, `inbox`: each verb's own shape, read by its own printer.
+    | Record<string, unknown>
+    | unknown[]
 }
 
 /** What `ask` resolves to once a human has picked, or given up on it. */
@@ -232,7 +239,7 @@ function paneOfToken(secret: Buffer, token: string): string | null {
  * Everything else a pane can do to the app — notify, report its own agent, list
  * the panes — is about itself or about nothing in particular.
  */
-const CROSS_PANE: ReadonlySet<Method> = new Set<Method>(['read-screen', 'send', 'send-key', 'answer-agent', 'message'])
+const CROSS_PANE: ReadonlySet<Method> = new Set<Method>(['read-screen', 'send', 'send-key', 'answer-agent', 'message', 'browser'])
 
 export function startControlServer(
   runtime: string,
