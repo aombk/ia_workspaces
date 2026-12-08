@@ -59,7 +59,9 @@ const USAGE = `iaw — talk to the ia_workspaces pane you are running in
                                         | --ms N) [--gone] [--timeout S],
                                         dialog --accept|--dismiss [--text T],
                                         console [--errors],
-                                        screenshot [--out F] [--full], back, reload
+                                        screenshot [--out F] [--full], back, reload,
+                                        downloads; add --popup to act on a popup
+                                        window the page opened (close --popup)
                                         (elements in frames and web components
                                         work the same)
   iaw message --pane ID --text T        a message for the agent in another pane,
@@ -231,7 +233,7 @@ For anything that takes more than about 30 seconds (renders, encodes, downloads,
   iaw job done   --id ID --quiet      (or: iaw job fail --id ID --reason "why" --quiet)
 Use a unique id per job, pass --total when the count is known, and always end with done or fail (a silent job goes stale after 30 s). Background shells inherit the pane. For a command that prints its own progress, parse it in a loop and call iaw job update. Programs that emit OSC 9;4 progress are drawn automatically. Show progress in the bars, not as chat messages.
 Other panes: iaw list-panes shows them; iaw message --pane ID --text "..." leaves a note for the agent in another pane (the user approves it).
-A browser pane in this workspace can be driven (the user approves it): iaw browser open --url U | snapshot | click --ref N | fill --ref N --text T | type --text T | press --key K | hover/drag/scroll | upload --ref N --file F... | wait --text T | dialog --accept | text | console --errors | screenshot.
+A browser pane in this workspace can be driven (the user approves it): iaw browser open --url U | snapshot | click --ref N | fill --ref N --text T | type --text T | press --key K | hover/drag/scroll | upload --ref N --file F... | wait --text T | dialog --accept | downloads | --popup | text | console --errors | screenshot.
 `
 
 /** How long `ask` waits by default, and the most it will ever wait. */
@@ -867,6 +869,7 @@ function buildRequest(method: Method, args: Args, identity: PaneIdentity): Built
         cmd[name] = n
       }
       if (args.double) cmd.double = true
+      if (args.popup) cmd.popup = true
       if (args.gone) cmd.gone = true
       if (args.full) cmd.full = true
       if (args.accept) cmd.accept = true
@@ -1077,6 +1080,8 @@ const BROWSER_ACTIONS: ReadonlySet<string> = new Set([
   'upload',
   'wait',
   'dialog',
+  'downloads',
+  'close',
   'console',
   'screenshot',
   'back',
@@ -1109,6 +1114,10 @@ function printBrowser(action: string, data: unknown): void {
     for (const l of lines) w(`${l.level}: ${l.text}  (${l.source})`)
   } else if (action === 'screenshot') {
     w(String(d.file ?? ''))
+  } else if (action === 'downloads') {
+    const list = (data as Array<{ url: string; file: string; state: string; byAgent: boolean }> | undefined) ?? []
+    if (!list.length) w('(no downloads)')
+    for (const x of list) w(`${x.state}: ${x.file || '(you choose where, in the Save dialog)'}  <- ${x.url}`)
   } else if (d.dialog) {
     const dlg = d.dialog as { type: string; message: string }
     w(`the page opened a ${dlg.type} dialog: "${dlg.message}"\nanswer it: iaw browser dialog --accept (or --dismiss; --text T for a prompt)`)
@@ -1121,6 +1130,9 @@ function printBrowser(action: string, data: unknown): void {
     w(`ok: ${d.count} file${d.count === 1 ? '' : 's'} ${d.dropped ? 'dropped on the element' : 'set on the file field'}`)
   } else {
     w((d.url ? `ok ${d.url}` : 'ok') + (d.note ? ` (${d.note})` : ''))
+  }
+  if (d.popup) {
+    w(`the page opened a popup window: ${d.popup}\nact on it with --popup (e.g. iaw browser snapshot --popup); iaw browser close --popup closes it`)
   }
 }
 

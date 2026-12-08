@@ -12,7 +12,7 @@ const out = path.join(os.tmpdir(), 'iaw-browserdriver-test')
 fs.rmSync(out, { recursive: true, force: true })
 fs.mkdirSync(out, { recursive: true })
 await build({
-  entryPoints: { driver: 'src/main/browserDriver.ts' },
+  entryPoints: { driver: 'src/main/browserDriver.ts', guard: 'src/main/browserGuard.ts' },
   bundle: true,
   platform: 'node',
   format: 'cjs',
@@ -23,12 +23,12 @@ await build({
       name: 'no-electron',
       setup(b) {
         b.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'stub' }))
-        b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const webContents = {}', loader: 'js' }))
+        b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const webContents = {}, session = {}, app = {}, BrowserWindow = {}', loader: 'js' }))
       },
     },
   ],
 })
-const { parseChord, editCommand, fillScript } = createRequire(import.meta.url)(path.join(out, 'driver.js'))
+const { parseChord, editCommand, fillScript, freePath } = createRequire(import.meta.url)(path.join(out, 'driver.js'))
 await build({ entryPoints: { scripts: 'src/main/browserScripts.ts' }, bundle: true, platform: 'node', format: 'cjs', outdir: out })
 const scripts = createRequire(import.meta.url)(path.join(out, 'scripts.js'))
 
@@ -109,6 +109,25 @@ check('every page script parses, and looks inside shadow roots', () => {
     new Function(s)
     assert.match(s, /shadowRoot/)
   }
+})
+
+check('a download the agent caused gets a free name in Downloads', () => {
+  const taken = new Set([path.join('D', 'report.zip'), path.join('D', 'report (2).zip')])
+  assert.equal(freePath('D', 'report.zip', (p) => taken.has(p)), path.join('D', 'report (3).zip'))
+  assert.equal(freePath('D', 'new.zip', (p) => taken.has(p)), path.join('D', 'new.zip'))
+  assert.equal(freePath('D', '../../evil.exe', () => false), path.join('D', 'evil.exe'), 'never outside the folder')
+  assert.equal(freePath('D', 'a:b?.txt', () => false), path.join('D', 'a_b_.txt'))
+})
+
+check('popups: a new tab opens in the pane, a popup gets a window, anything else nothing', () => {
+  const { popupPolicy } = createRequire(import.meta.url)(path.join(out, 'guard.js'))
+  assert.equal(popupPolicy({ url: 'https://a.test/x', disposition: 'foreground-tab' }), 'same-pane')
+  assert.equal(popupPolicy({ url: 'https://a.test/x', disposition: 'background-tab' }), 'same-pane')
+  assert.equal(popupPolicy({ url: 'https://accounts.test/signin', disposition: 'new-window' }), 'popup')
+  assert.equal(popupPolicy({ url: 'about:blank', disposition: 'new-window' }), 'popup')
+  assert.equal(popupPolicy({ url: 'about:blank', disposition: 'foreground-tab' }), 'deny')
+  assert.equal(popupPolicy({ url: 'file:///C:/Windows/win.ini', disposition: 'new-window' }), 'deny')
+  assert.equal(popupPolicy({ url: 'vscode://x', disposition: 'foreground-tab' }), 'deny')
 })
 
 console.log(`browserDriver: ${passed} passed`)

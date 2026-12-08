@@ -39,7 +39,8 @@
  * yours, and a dialog you cause there is yours to answer as usual. A held
  * dialog nobody answers within a minute is dismissed, as Cancel would.
  */
-import { webContents, type WebContents, type WebFrameMain } from 'electron'
+import { app, BrowserWindow, webContents, type DownloadItem, type Session, type WebContents, type WebFrameMain } from 'electron'
+import { existsSync } from 'node:fs'
 import { writeFile, mkdir, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import os from 'node:os'
@@ -80,6 +81,8 @@ export interface BrowserCommand {
     | 'screenshot'
     | 'back'
     | 'reload'
+    | 'close'
+    | 'downloads'
   url?: string
   ref?: string
   selector?: string
@@ -108,6 +111,8 @@ export interface BrowserCommand {
   accept?: boolean
   /** `screenshot` of the whole page, not just what shows. */
   full?: boolean
+  /** Act on the newest popup window the pane's page opened, not the pane. */
+  popup?: boolean
 }
 
 export type BrowserResult = { ok: true; data: unknown } | { ok: false; error: string }
@@ -144,6 +149,15 @@ const ATTACHED_FOR_MS = 5_000
 const DIALOG_ANSWER_MS = 60_000
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+/**
+ * A script that has to answer soon, or is taken as `fallback`. Measured: asked
+ * of a page that closes itself meanwhile (a sign-in popup on its button),
+ * `executeJavaScript` never settles at all.
+ */
+function soon<T>(run: Promise<unknown>, fallback: T, ms = 2000): Promise<T> {
+  return Promise.race([run.then((v) => v as T, () => fallback), sleep(ms).then(() => fallback)])
+}
 
 /** Web addresses only, as the address bar allows. */
 export function isWebUrl(url: string): boolean {
@@ -197,12 +211,29 @@ export function editCommand(chord: { key: string; modifiers: Modifier[] }): Edit
   return ({ a: 'selectAll', c: 'copy', x: 'cut', v: 'paste', y: 'redo' } as Record<string, EditCommand>)[k] ?? null
 }
 
+interface KeySeen {
+  prevented: boolean
+  focused: boolean
+}
+
+/**
+ * Watches for the next key at the page's last stop (the window), so what the
+ * page did with it is known. A key for a field inside a frame never reaches
+ * this window; then the answer is 'frame', and nothing is sent again.
+ */
 const WATCH_KEY = `(() => { window.__iawKey = null;
+  const a = document.activeElement; window.__iawKeyFrame = !!a && (a.tagName === 'IFRAME' || a.tagName === 'FRAME');
   addEventListener('keydown', (e) => { window.__iawKey = { prevented: e.defaultPrevented, focused: document.hasFocus() } }, { once: true }) })()`
 // Measured: the key can take a few hundred milliseconds to arrive, so this
 // waits for it rather than for a fixed time.
 const READ_KEY = `new Promise((r) => { const t0 = Date.now();
-  const tick = () => (window.__iawKey || Date.now() - t0 > 1000 ? r(window.__iawKey) : setTimeout(tick, 15)); tick() })`
+  const tick = () => (window.__iawKeyFrame ? r('frame') : window.__iawKey || Date.now() - t0 > 1000 ? r(window.__iawKey) : setTimeout(tick, 15)); tick() })`
+
+/** Whether a mouse press reached the frame (see `click`). */
+const WATCH_PRESS = `(() => { window.__iawPress = false;
+  addEventListener('pointerdown', () => { window.__iawPress = true }, { capture: true, once: true }) })()`
+const READ_PRESS = `new Promise((r) => { const t0 = Date.now();
+  const tick = () => (window.__iawPress || Date.now() - t0 > 400 ? r(window.__iawPress) : setTimeout(tick, 15)); tick() })`
 
 /** A frame named for the snapshot: where it comes from, short. */
 function frameLabel(frame: WebFrameMain): string {
@@ -380,10 +411,40 @@ async function capture(guest: WebContents, proto: Protocol | null, full: boolean
 
 const NO_ELEMENT = 'no such element (take a new snapshot)'
 
+/** How soon after an agent's command a download is taken as the agent's. */
+const AGENT_DOWNLOAD_MS = 15_000
+const MAX_DOWNLOADS = 50
+
+interface Download {
+  url: string
+  file: string
+  state: string
+  byAgent: boolean
+  at: number
+}
+
+/** `name.zip`, or `name (2).zip` when that is taken. */
+export function freePath(dir: string, name: string, taken: (p: string) => boolean = existsSync): string {
+  // The last part by hand: `path.basename` reads `a:b` as a drive and a name.
+  const safe = (name.split(/[\\/]/).pop() ?? '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || 'download'
+  const ext = path.extname(safe)
+  const stem = safe.slice(0, safe.length - ext.length)
+  let file = path.join(dir, safe)
+  for (let n = 2; taken(file); n++) file = path.join(dir, `${stem} (${n})${ext}`)
+  return file
+}
+
 export class BrowserDriver {
   private readonly panes = new Map<string, WebContents>()
   private readonly consoles = new Map<number, ConsoleLine[]>()
   private readonly protocols = new Map<number, Protocol>()
+  /** Popup windows a pane's page opened (and theirs), oldest first, by the pane page's id. */
+  private readonly popups = new Map<number, WebContents[]>()
+  /** The pane page a page belongs to: itself, or the one whose popup it is. */
+  private readonly rootOf = new Map<number, number>()
+  private readonly lastAct = new Map<number, number>()
+  private readonly downloads = new Map<number, Download[]>()
+  private readonly sessions = new WeakSet<Session>()
 
   /**
    * The renderer saying which page belongs to a browser pane. Only a guest of
@@ -395,13 +456,21 @@ export class BrowserDriver {
     if (!guest || guest.isDestroyed() || guest.hostWebContents !== host || guest.getType() !== 'webview') return false
     if (this.panes.get(paneId) === guest) return true
     this.panes.set(paneId, guest)
-    this.watch(guest)
+    this.watch(guest, guest.id)
     return true
   }
 
-  /** Console lines and clean-up for a page the driver can act on. */
-  private watch(guest: WebContents): void {
+  /** Console lines, popups, downloads and clean-up for a page the driver can act on. */
+  private watch(guest: WebContents, root: number): void {
     if (this.consoles.has(guest.id)) return
+    this.rootOf.set(guest.id, root)
+    guest.on('did-create-window', (win) => {
+      const list = this.popups.get(root) ?? []
+      list.push(win.webContents)
+      this.popups.set(root, list)
+      this.watch(win.webContents, root)
+    })
+    this.watchDownloads(guest.session)
     const lines: ConsoleLine[] = []
     this.consoles.set(guest.id, lines)
     guest.on('console-message', (event) => {
@@ -413,6 +482,14 @@ export class BrowserDriver {
     guest.once('destroyed', () => {
       this.consoles.delete(guest.id)
       this.protocols.delete(guest.id)
+      this.rootOf.delete(guest.id)
+      const list = this.popups.get(root)
+      if (list) this.popups.set(root, list.filter((w) => w !== guest))
+      if (guest.id === root) {
+        this.popups.delete(root)
+        this.downloads.delete(root)
+        this.lastAct.delete(root)
+      }
       for (const [pane, wc] of this.panes) if (wc === guest) this.panes.delete(pane)
     })
   }
@@ -423,35 +500,90 @@ export class BrowserDriver {
     return p
   }
 
-  /** The page a command acts on. */
-  protected target(paneId: string, _cmd: BrowserCommand): WebContents | null {
+  /**
+   * Downloads from a pane's page. One that starts within a few seconds of an
+   * agent's command is the agent's: it is saved straight to your Downloads
+   * folder, no Save dialog (the agent cannot answer one), and `downloads`
+   * says where. Any other goes the usual way, through the Save dialog.
+   */
+  private watchDownloads(ses: Session): void {
+    if (this.sessions.has(ses)) return
+    this.sessions.add(ses)
+    ses.on('will-download', (_e, item: DownloadItem, contents) => {
+      const root = contents ? this.rootOf.get(contents.id) : undefined
+      if (root === undefined) return
+      const byAgent = Date.now() - (this.lastAct.get(root) ?? 0) < AGENT_DOWNLOAD_MS
+      const entry: Download = { url: item.getURL(), file: '', state: 'downloading', byAgent, at: Date.now() }
+      if (byAgent) {
+        entry.file = freePath(app.getPath('downloads'), item.getFilename())
+        item.setSavePath(entry.file)
+      }
+      item.once('done', (_d, state) => {
+        entry.state = state
+        entry.file = item.getSavePath() || entry.file
+      })
+      const list = this.downloads.get(root) ?? []
+      list.push(entry)
+      if (list.length > MAX_DOWNLOADS) list.splice(0, list.length - MAX_DOWNLOADS)
+      this.downloads.set(root, list)
+    })
+  }
+
+  private livePopups(root: number): WebContents[] {
+    return (this.popups.get(root) ?? []).filter((w) => !w.isDestroyed())
+  }
+
+  /** The page a command acts on: the pane's, or with `popup` the newest popup it opened. */
+  private target(paneId: string, cmd: BrowserCommand): WebContents | { error: string } {
     const wc = this.panes.get(paneId)
-    return wc && !wc.isDestroyed() ? wc : null
+    if (!wc || wc.isDestroyed()) return { error: 'that pane is not a browser pane on screen (open it with iaw open --url, then try again)' }
+    if (!cmd.popup) return wc
+    const popup = this.livePopups(wc.id).at(-1)
+    return popup ?? { error: 'no popup window is open from that pane' }
   }
 
   async run(paneId: string, cmd: BrowserCommand): Promise<BrowserResult> {
     const wc = this.target(paneId, cmd)
-    if (!wc) return { ok: false, error: 'that pane is not a browser pane on screen (open it with iaw open --url, then try again)' }
+    if ('error' in wc) return { ok: false, error: wc.error }
+    const root = this.rootOf.get(wc.id) ?? wc.id
+    if (cmd.action === 'downloads') return { ok: true, data: (this.downloads.get(root) ?? []).slice(-20) }
+    if (cmd.action === 'close') {
+      if (!cmd.popup) return { ok: false, error: 'close is for a popup window: iaw browser close --popup' }
+      BrowserWindow.fromWebContents(wc)?.close()
+      return { ok: true, data: {} }
+    }
+    this.lastAct.set(root, Date.now())
+    const popupsBefore = this.livePopups(root).length
     const proto = this.protocol(wc)
     const attached = await proto.ensure()
-    if (proto.dialog && cmd.action !== 'dialog' && cmd.action !== 'console' && cmd.action !== 'screenshot') {
-      return { ok: false, error: `the page is showing a ${proto.dialog.type} dialog: "${proto.dialog.message}". Answer it first: iaw browser dialog --accept (or --dismiss)` }
-    }
     // Whatever the command does, a dialog the page opens meanwhile stops it
     // from answering (the page is waiting on the dialog); say so instead.
     const opened = attached ? proto.dialogOpened() : null
     try {
+      if (proto.dialog && cmd.action !== 'dialog' && cmd.action !== 'console' && cmd.action !== 'screenshot') {
+        return { ok: false, error: `the page is showing a ${proto.dialog.type} dialog: "${proto.dialog.message}". Answer it first: iaw browser dialog --accept (or --dismiss)` }
+      }
       const work = this.act(wc, attached ? proto : null, cmd)
       const result = opened
         ? await Promise.race([work, opened.promise.then((d): BrowserResult => ({ ok: true, data: { dialog: d } }))])
         : await work
       work.catch(() => undefined)
+      // A popup the command made the page open: say so, and how to reach it.
+      const popups = this.livePopups(root)
+      if (result.ok && popups.length > popupsBefore) {
+        const data = (result.data && typeof result.data === 'object' && !Array.isArray(result.data) ? result.data : {}) as Record<string, unknown>
+        return { ok: true, data: { ...data, popup: popups.at(-1)!.getURL() || 'a new window' } }
+      }
       return result
     } catch (err) {
+      // A popup closing itself in answer (a sign-in's Allow button) is the
+      // command working, not failing.
+      if (wc.isDestroyed()) return { ok: true, data: { note: 'the window closed' } }
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     } finally {
       opened?.cancel()
       if (attached) proto.done()
+      this.lastAct.set(root, Date.now())
     }
   }
 
@@ -494,8 +626,18 @@ export class BrowserDriver {
           const why = at.point.visible ? `${at.point.blocker} was in the way` : at.point.blocker
           return { ok: true, data: { url: wc.getURL(), note: `clicked by script: ${why}` } }
         }
-        await this.mouseClick(p, at.point.x, at.point.y, cmd.double ? 2 : 1)
-        return { ok: true, data: { url: wc.getURL() } }
+        // Measured: the first click after the protocol attaches can go
+        // missing. So the frame watches for the press; one that never came is
+        // sent again, and then done by script.
+        const count = cmd.double ? 2 : 1
+        for (let attempt = 0; attempt < 2; attempt++) {
+          await soon(at.frame.executeJavaScript(WATCH_PRESS, true), undefined)
+          await this.mouseClick(p, at.point.x, at.point.y, count)
+          const pressed = await soon(at.frame.executeJavaScript(READ_PRESS, true), true)
+          if (pressed !== false) return { ok: true, data: { url: wc.getURL() } }
+        }
+        await at.frame.executeJavaScript(scriptClickScript(at.find), true)
+        return { ok: true, data: { url: wc.getURL(), note: 'clicked by script: the mouse click did not arrive' } }
       }
       case 'hover': {
         const p = needProto('hover')
@@ -731,38 +873,43 @@ export class BrowserDriver {
     // lower-case one with Ctrl held never reaches the page at all.
     const key = modifiers.length && /^[a-z]$/.test(chord.key) ? chord.key.toUpperCase() : chord.key
     const command = editCommand(chord)
-    // Whether the page took the key itself, read after every listener on the
-    // way has had it (the window is the last stop).
-    if (command) await wc.executeJavaScript(WATCH_KEY, true)
-    // Keys go in as the app's own input, with the protocol let go meanwhile.
-    // Measured: with it attached, a key sent this way sometimes never arrives;
-    // sent through the protocol instead, none does, because the pane does not
-    // have the keyboard (and taking it would take it from you).
-    const paused = proto ? await proto.pause() : false
-    try {
+    const send = () => {
       wc.sendInputEvent({ type: 'keyDown', keyCode: key, modifiers })
       // A printable key types its character, unless a modifier other than
       // Shift turns it into a shortcut.
       if (key.length === 1 && modifiers.every((m) => m === 'shift')) wc.sendInputEvent({ type: 'char', keyCode: key, modifiers })
       wc.sendInputEvent({ type: 'keyUp', keyCode: key, modifiers })
-      if (command) await this.finishEditKey(wc, command)
+    }
+    // Keys go in as the app's own input, with the protocol let go meanwhile.
+    // Measured: with it attached, a key sent this way sometimes never arrives;
+    // sent through the protocol instead, none does, because the pane does not
+    // have the keyboard (and taking it would take it from you). Right after
+    // letting go, keys still went missing now and then; a moment's wait, and
+    // watching for the key to arrive, settle it.
+    const paused = proto ? await proto.pause() : false
+    let seen: KeySeen | 'frame' | null = null
+    try {
+      if (paused) await sleep(100)
+      for (let attempt = 0; attempt < 2 && !seen; attempt++) {
+        await soon(wc.executeJavaScript(WATCH_KEY, true), undefined)
+        send()
+        // A key that took the page somewhere else (Enter on a form) leaves
+        // nothing to ask: it arrived.
+        seen = await soon<KeySeen | 'frame' | null>(wc.executeJavaScript(READ_KEY, true), 'frame')
+      }
+      // The browser runs Ctrl+A, Ctrl+V and friends only in a page that has
+      // the keyboard, and the browser pane usually does not: you are typing
+      // somewhere else. Measured: the page sees Ctrl+A, nothing gets
+      // selected. So unless the page handled the key itself, do what the key
+      // means. Never both: a paste twice is two pastes.
+      if (command && seen && seen !== 'frame' && !seen.prevented && !seen.focused) wc[command]()
     } finally {
       if (paused) await proto!.resume()
     }
-    return { ok: true, data: {} }
+    return { ok: true, data: seen ? {} : { note: 'the page did not report the key; check it with snapshot or text' } }
   }
 
-  /**
-   * The browser runs Ctrl+A, Ctrl+V and friends only in a page that has the
-   * keyboard, and the browser pane usually does not: you are typing somewhere
-   * else. Measured: the page sees Ctrl+A, nothing gets selected. So unless
-   * the page handled the key itself, do what the key means. Never both: a
-   * paste twice is two pastes.
-   */
-  private async finishEditKey(wc: WebContents, command: EditCommand): Promise<void> {
-    const seen = (await wc.executeJavaScript(READ_KEY, true)) as { prevented: boolean; focused: boolean } | null
-    if (seen && !seen.prevented && !seen.focused) wc[command]()
-  }
+
 
   /**
    * Until something shows up (or, with `gone`, goes away): text anywhere on

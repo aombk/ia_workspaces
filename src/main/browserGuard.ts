@@ -22,7 +22,7 @@
  * for: our one guest preload or none, no Node, isolated, sandboxed, and only
  * web addresses to load.
  */
-import { session, type BrowserWindow, type WebContents } from 'electron'
+import { session, type BrowserWindow, type WebContents, type HandlerDetails, type WindowOpenHandlerResponse } from 'electron'
 import path from 'node:path'
 
 /** The partition `browserView.ts` gives every browser pane. */
@@ -39,6 +39,56 @@ function isWebUrl(url: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * What a page asking for a new window gets. Exported for the tests.
+ *
+ * - Not a web address: nothing.
+ * - A link meant for a new tab (`target=_blank`, a middle click): it opens in
+ *   the same pane, which is the one place the pane has to show it.
+ * - A popup (`window.open` with a size, how sign-in with Google, GitHub and
+ *   payment pages work): a small window of its own, which the page that opened
+ *   it can talk to, as sign-in needs. It is held to the same rules as the
+ *   pane: same session, no Node, sandboxed, web addresses only.
+ */
+export function popupPolicy(details: Pick<HandlerDetails, 'url' | 'disposition'>): 'deny' | 'same-pane' | 'popup' {
+  // A popup opened empty and pointed somewhere after, as some sign-in code does.
+  if (details.url === 'about:blank') return details.disposition === 'new-window' ? 'popup' : 'deny'
+  if (!isWebUrl(details.url)) return 'deny'
+  return details.disposition === 'new-window' ? 'popup' : 'same-pane'
+}
+
+/** Rules for a page that may open windows: the pane's guest, or a popup it opened. */
+function guardOpener(contents: WebContents): void {
+  // A page cannot leave the web either: navigating to a `file:` path or an
+  // app scheme from a link or a script is refused, the same rule the address
+  // bar already applies to what is typed into it.
+  contents.on('will-navigate', (e, url) => {
+    if (!isWebUrl(url)) e.preventDefault()
+  })
+  contents.setWindowOpenHandler((details): WindowOpenHandlerResponse => {
+    const policy = popupPolicy(details)
+    if (policy === 'same-pane') {
+      // After this answer: loaded from inside the handler, it is cancelled
+      // along with the window that was denied (measured).
+      setImmediate(() => {
+        if (!contents.isDestroyed()) void contents.loadURL(details.url).catch(() => undefined)
+      })
+      return { action: 'deny' }
+    }
+    if (policy === 'deny') return { action: 'deny' }
+    return {
+      action: 'allow',
+      overrideBrowserWindowOptions: {
+        width: 520,
+        height: 680,
+        autoHideMenuBar: true,
+        webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true },
+      },
+    }
+  })
+  contents.on('did-create-window', (popup) => guardOpener(popup.webContents))
 }
 
 /** Exported for the tests: the permission decision on its own. */
@@ -74,13 +124,5 @@ export function guardBrowserPane(win: BrowserWindow, guestPreload: string): void
     if (params.src && !isWebUrl(params.src)) event.preventDefault()
   })
 
-  win.webContents.on('did-attach-webview', (_event, guest: WebContents) => {
-    // A page cannot leave the web either: navigating to a `file:` path or an
-    // app scheme from a link or a script is refused, the same rule the address
-    // bar already applies to what is typed into it.
-    guest.on('will-navigate', (e, url) => {
-      if (!isWebUrl(url)) e.preventDefault()
-    })
-    guest.setWindowOpenHandler(() => ({ action: 'deny' }))
-  })
+  win.webContents.on('did-attach-webview', (_event, guest: WebContents) => guardOpener(guest))
 }

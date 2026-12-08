@@ -6,6 +6,14 @@ All notable changes to this project.
 
 ### Added
 
+- **Links that open a new tab, and sign-in popups, work in the browser
+  pane.** A `target=_blank` link (or a middle click) opens in the pane
+  instead of doing nothing, and a popup a page opens with `window.open` (how
+  "Sign in with Google/GitHub" and payment pages work) gets a small window of
+  its own that can talk back to the page, held to the pane's rules: same
+  session, sandboxed, web addresses only. Anything else is still refused.
+  Takes effect for browser panes opened after the update (restarting the app
+  reopens them).
 - **Shift+Enter starts a new line in Claude Code, OpenCode and Codex.** It
   used to send the message, like Enter. Panes now send these agents
   Alt+Enter for it, which is what Claude's `/terminal-setup` sets up in other
@@ -34,7 +42,10 @@ All notable changes to this project.
   the element's place on screen; something covering the element is reported.
   Elements inside frames (from other sites too) and inside web components
   work like any other. An alert or confirm the page opens while the agent
-  acts is held for the agent to answer. So an agent can open the app it is
+  acts is held for the agent to answer. A popup window the page opens (a
+  sign-in) is reached with `--popup` (`close --popup` closes it); a file the
+  agent's click downloads goes straight to your Downloads folder, and
+  `downloads` lists where. So an agent can open the app it is
   building, sign up, click through, and read the console errors itself.
   Reaching into a browser pane asks you first, like `iaw send`; the pane must
   have been opened in this run of the app. Agents are told about it, and

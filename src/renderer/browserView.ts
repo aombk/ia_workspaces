@@ -87,12 +87,14 @@ export class DomBrowserView implements BrowserView {
     // Its own partition, so a page here does not inherit or pollute anything,
     // and `persist:` so a login survives the pane being closed and reopened.
     this.view.setAttribute('partition', 'persist:browser')
-    // Popups stay off, and the way to say so is to say nothing. `allowpopups`
-    // is a boolean attribute — Electron reads it with `hasAttribute`, never
-    // looking at the value — so `setAttribute('allowpopups', 'false')`, which
-    // is what stood here, switched popups *on*. Absence is the only "off"
-    // there is.
-    this.view.removeAttribute('allowpopups')
+    // On, so a link that opens a new tab and a sign-in popup reach main's
+    // window-open handler at all: without the attribute, Electron drops them
+    // before asking (measured). Main decides what each one may do — see
+    // `popupPolicy` in `browserGuard.ts`: a new tab opens in this pane, a
+    // popup gets a small window of its own, anything but a web address
+    // nothing. (`allowpopups` is a boolean attribute: present is on, whatever
+    // its value.)
+    this.view.setAttribute('allowpopups', '')
     // The guest's one script — see `webviewPreload.ts` for why it has to exist
     // and what it is limited to. Resolved against the renderer's own URL,
     // because both are files we ship side by side.
