@@ -108,7 +108,9 @@ All notable changes to this project.
   reporting, bracketed paste, focus events and application keys: clicks did
   nothing and a multi-line paste arrived as separate lines. The app now
   follows those modes as the program sets them and puts them back after the
-  rebuilt screen.
+  rebuilt screen. The session host does the same when the app restarts and
+  the pane's output has run past the 2 MB it keeps (from the next time the
+  host starts).
 - **Claude turns that die on an API error.** A usage limit, an overload or a
   dropped connection ends a Claude turn without the usual "finished" hook, so
   the pane stayed "working". It now turns failed (red), and the notification

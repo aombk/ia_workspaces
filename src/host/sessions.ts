@@ -14,6 +14,7 @@
  * to be restarted to change them, which is the one thing it must never do.
  */
 import { RingBuffer } from './ring'
+import { TermModes } from './termModes'
 import type { AttachResult, SessionSummary } from './protocol'
 
 /** What the app asks us to run. Already resolved — see `ClientMessage.spawn`. */
@@ -47,6 +48,11 @@ interface Session {
   id: string
   pty: PtyLike | null
   ring: RingBuffer
+  /**
+   * The input modes the program has switched on. Its ring forgets the bytes
+   * that set them once it wraps; this does not.
+   */
+  modes: TermModes
   cols: number
   rows: number
   pid: number
@@ -129,6 +135,7 @@ export class SessionTable {
       id: spec.id,
       pty,
       ring: new RingBuffer(),
+      modes: new TermModes(),
       cols: Math.max(spec.cols, 2),
       rows: Math.max(spec.rows, 1),
       pid: pty.pid,
@@ -147,6 +154,7 @@ export class SessionTable {
       // belong to its replacement — those bytes would land in the wrong pane.
       if (session.discarded) return
       session.ring.write(bytes)
+      session.modes.feed(chunk)
       // Emitted even with nobody attached — the ring is the point. A client
       // that connects in an hour gets this byte; the hooks simply have nobody
       // to hand it to right now.
@@ -181,6 +189,14 @@ export class SessionTable {
     session.attached.add(clientId)
 
     const slice = session.ring.readFrom(cursor ?? 0)
+    // A ring that has wrapped has lost the bytes where a full-screen program
+    // turned its mouse, paste and focus modes on, so a client replaying it would
+    // leave OpenCode deaf to clicks. The modes in force now go on the end;
+    // setting one that is already set changes nothing.
+    // (A reader from 0 is never called truncated, so it is worked out here: did
+    // this client miss bytes before the slice?)
+    const missed = slice.cursor - slice.data.length > (cursor ?? 0)
+    const modes = missed ? session.modes.restore() : ''
     return {
       result: {
         id,
@@ -189,7 +205,7 @@ export class SessionTable {
         truncated: slice.truncated,
         exit: session.exit,
       },
-      backlog: slice.data,
+      backlog: modes ? Buffer.concat([slice.data, Buffer.from(modes)]) : slice.data,
     }
   }
 

@@ -557,6 +557,21 @@ console.log('Backpressure')
   }
   const spec = (id) => ({ id, file: 'sh', args: [], cwd: '/', env: {}, cols: 80, rows: 24 })
 
+  check('a wrapped ring still hands back the modes OpenCode set at its start', () => {
+    let pty
+    const table = new SessionTable(() => (pty = fakePty()), { onData() {}, onExit() {} })
+    table.create(spec('a'))
+    pty._data('\x1b[?1049h\x1b[?1003;1006h\x1b[?2004h')
+    const whole = table.attach('a', 'c1')
+    assert.ok(!whole.backlog.toString().endsWith('\x1b[?2004h\x1b[?2004h'), 'nothing added to a ring that has it all')
+    const chunk = 'x'.repeat(64 * 1024)
+    for (let i = 0; i < 40; i++) pty._data(chunk) // 2.5 MB: the start is gone
+    const late = table.attach('a', 'c2')
+    const text = late.backlog.toString()
+    assert.ok(!text.includes('1049'))
+    assert.ok(text.endsWith('\x1b[?1003h\x1b[?1006h\x1b[?2004h'), 'the modes in force, after the output')
+  })
+
   check('a blocked client pauses the shell, and catching up resumes it', () => {
     let pty
     const table = new SessionTable(() => (pty = fakePty()), { onData() {}, onExit() {} })
