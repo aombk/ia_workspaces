@@ -341,6 +341,7 @@ const api = {
     sleep: (id: string): Promise<void> => ipcRenderer.invoke(IPC.ptySleep, id),
     isBusy: (id: string): Promise<boolean> => ipcRenderer.invoke(IPC.ptyIsBusy, id),
     hold: (id: string, hold: boolean): void => ipcRenderer.send(IPC.ptyHold, id, hold),
+    newline: (id: string): void => ipcRenderer.send(IPC.ptyNewline, id),
   },
 
   agent: {

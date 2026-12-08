@@ -54,6 +54,9 @@ const PID_RETRY_MS = [10, 40, 100, 250, 600, 1500]
 const MAX_REPLAY_PADDING = 200
 /** Longest wait for a prompt marker before resuming anyway. See `spawn`. */
 const RESUME_FALLBACK_MS = 1500
+
+/** A command line that starts a coding agent taking Alt+Enter as a new line. See `newline`. */
+const AGENT_LINE = /^\s*(?:(?:npx|bunx|pnpm\s+dlx)\s+(?:-y\s+)?)?(?:@[\w-]+\/)?(?:claude|opencode|codex|gemini)(?:-code|-cli)?(?:\.exe|\.cmd)?(?:\s|$)/i
 /** How long a command runs before the sidebar shows it. See `commandStarted`. */
 const COMMAND_SHOWN_MS = 2500
 
@@ -964,6 +967,26 @@ export class PtyManager {
     const s = this.sessions.get(paneId)
     if (!s || s.exited) return
     this.backend?.hold(paneId, hold)
+  }
+
+  /**
+   * Shift+Enter, which a terminal sends as a plain Enter.
+   *
+   * Claude Code, OpenCode and Codex all start a new line in their input on
+   * Alt+Enter (`ESC CR`), which is what Claude's `/terminal-setup` makes other
+   * terminals send for Shift+Enter. So that is sent while one of them is the
+   * program running. Everything else keeps Enter: `ESC` clears cmd's line and
+   * leaves vim's insert mode, and a shell that does not know Alt+Enter would
+   * beep or do nothing.
+   *
+   * An agent is known by having said so (a hook, OSC 7501) or, before it has,
+   * by the command line that started it.
+   */
+  newline(paneId: string): void {
+    const s = this.sessions.get(paneId)
+    if (!s || s.exited) return
+    const agent = s.programStatus || (s.running && (s.commandIsAgent || AGENT_LINE.test(s.lastCommand)))
+    this.write(paneId, agent ? '\x1b\r' : '\r')
   }
 
   resize(paneId: string, cols: number, rows: number): void {

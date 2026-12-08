@@ -686,6 +686,16 @@ export class TerminalManager {
       return false
     }
 
+    // Shift+Enter: a new line in Claude Code, OpenCode or Codex instead of
+    // sending the message. xterm sends it as a plain Enter. Decided where the
+    // pane's program is known: anything but an agent keeps Enter. See
+    // `PtyManager.newline`.
+    if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && (e.code === 'Enter' || e.code === 'NumpadEnter')) {
+      e.preventDefault()
+      backend().pty.newline(paneId)
+      return false
+    }
+
     // The Up arrow walks this app's own history instead of the shell's — see
     // `paneHistory.ts` for the rules. Bare arrows only: Shift+Up is a selection
     // and Ctrl+Up is a scroll in several shells, and neither is a recall.

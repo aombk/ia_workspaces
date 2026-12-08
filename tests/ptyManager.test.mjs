@@ -298,6 +298,39 @@ await checkAsync('a window taking over a running TUI gets its mouse, paste and f
   plain.kill('p11')
 })
 
+await checkAsync('shift+enter is a new line for an agent, and Enter for anything else', async () => {
+  const { mgr, backend } = manager()
+  await mgr.spawn(request('p12'))
+  const out = (s) => mgr.handleData('p12', Buffer.from(s), false)
+  const last = () => backend.log.filter((e) => e.startsWith('write:p12:')).pop()
+  const run = (line) => out(`\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;E;${line}\x07\x1b]133;C\x07`)
+  const ALT_ENTER = 'write:p12:\x1b\r'
+  const ENTER = 'write:p12:\r'
+
+  mgr.newline('p12')
+  assert.equal(last(), ENTER, 'at a prompt')
+  run('vim notes.md')
+  mgr.newline('p12')
+  assert.equal(last(), ENTER, 'ESC would leave insert mode')
+  run('claude --resume')
+  mgr.newline('p12')
+  assert.equal(last(), ALT_ENTER, 'what /terminal-setup sends elsewhere')
+  run('npx -y @openai/codex')
+  mgr.newline('p12')
+  assert.equal(last(), ALT_ENTER)
+  run('claudette')
+  mgr.newline('p12')
+  assert.equal(last(), ENTER, 'a name that only starts like one')
+  run('my-wrapper') // started under another name, then said what it is
+  out('\x1b]7501;state=idle:app=opencode\x1b\\')
+  mgr.newline('p12')
+  assert.equal(last(), ALT_ENTER)
+  out('\x1b]133;D;0\x07\x1b]133;A\x07$ ')
+  mgr.newline('p12')
+  assert.equal(last(), ENTER, 'back at the prompt')
+  mgr.kill('p12')
+})
+
 await checkAsync('end all sessions counts what the host holds, then shuts it down', async () => {
   const { mgr, backend } = manager()
   await mgr.spawn(request('p9'))

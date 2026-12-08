@@ -6,6 +6,11 @@ All notable changes to this project.
 
 ### Added
 
+- **Shift+Enter starts a new line in Claude Code, OpenCode and Codex.** It
+  used to send the message, like Enter. Panes now send these agents
+  Alt+Enter for it, which is what Claude's `/terminal-setup` sets up in other
+  terminals; no setup is needed here. Everywhere else (a shell prompt, vim, a
+  REPL) Shift+Enter is still Enter.
 - **OpenCode notifications.** Panes tell OpenCode (and other OpenTUI programs)
   to send their notifications in a form the app reads, so "session done" and
   "needs you" arrive on the right pane. Turn on Notifications in OpenCode's

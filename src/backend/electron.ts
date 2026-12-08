@@ -199,6 +199,7 @@ export function createElectronBackend(): Backend {
       sleep: (paneId) => api.pty.sleep(paneId),
       isBusy: (paneId) => api.pty.isBusy(paneId),
       hold: (paneId, hold) => api.pty.hold(paneId, hold),
+      newline: (paneId) => api.pty.newline(paneId),
     },
 
     agent: {

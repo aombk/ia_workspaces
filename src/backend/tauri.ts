@@ -119,6 +119,7 @@ export function createTauriBackend(): Backend {
       isBusy: (paneId) => call('pty:isBusy', paneId),
       // Not ported: the Tauri backend has no session host to pause.
       hold: () => {},
+      newline: (paneId) => void call('pty:write', paneId, '\r'),
     },
 
     on: {

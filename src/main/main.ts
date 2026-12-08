@@ -1856,6 +1856,9 @@ function bootApp(): void {
     handle(IPC.ptyIsBusy, (_e, id: string) => ptys.isBusy(id))
     // Fire-and-forget: it is sent from the renderer's write callbacks, and
     // nothing waits on it.
+    listen(IPC.ptyNewline, (_e, id: unknown) => {
+      if (typeof id === 'string') ptys.newline(id)
+    })
     listen(IPC.ptyHold, (_e, id: unknown, hold: unknown) => {
       if (typeof id === 'string') ptys.hold(id, hold === true)
     })

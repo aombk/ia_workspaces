@@ -829,6 +829,8 @@ export interface Backend {
     isBusy(paneId: string): Promise<boolean>
     /** This pane's screen is behind: pause its shell until it catches up. See `writeFlow.ts`. */
     hold(paneId: string, hold: boolean): void
+    /** Shift+Enter: a new line for a program that takes one, Enter for a shell. See `PtyManager.newline`. */
+    newline(paneId: string): void
   }
 
   agent: {
