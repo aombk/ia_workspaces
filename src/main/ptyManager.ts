@@ -7,6 +7,7 @@ import { ActivityMonitor } from './activityMonitor'
 import { AgentStateRegistry, encodeKey, type AgentReport } from './agentState'
 import { JobRegistry } from './jobs'
 import { PillRegistry, type PillReport } from '../shared/statusPills'
+import { MessageQueue, type AgentMessage } from './agentMessages'
 import { OSC_JOB_ID, OscProgressGate, endReport, oscProgressReports, type OscProgress } from './oscProgress'
 import type { JobReport } from '../shared/jobs'
 import { isPhantomExit, isPidAlive, reapPhantom } from './phantomExit'
@@ -266,6 +267,8 @@ export class PtyManager {
   readonly jobs: JobRegistry
   /** Named statuses each pane has put on its workspace row. See `statusPills.ts`. */
   readonly pills: PillRegistry
+  /** Messages from other panes, waiting for this pane's agent to ask. See `agentMessages.ts`. */
+  readonly messages: MessageQueue
   private backend: PtyBackend | null = null
   private starting: Promise<PtyBackend> | null = null
 
@@ -284,6 +287,17 @@ export class PtyManager {
     this.agents = new AgentStateRegistry((agent) => this.handleAgentState(agent))
     this.jobs = new JobRegistry((paneId, jobs) => this.hooks.onStatus({ paneId, jobs }))
     this.pills = new PillRegistry((paneId, pills) => this.hooks.onStatus({ paneId, pills }))
+    // Waiting messages show as a pill on the receiver's workspace row, so an
+    // agent sitting idle with mail is visible rather than silent.
+    this.messages = new MessageQueue((paneId, count) => {
+      if (!this.sessions.has(paneId)) return
+      this.pills.report(
+        paneId,
+        count
+          ? { action: 'set', key: 'messages', text: `✉ ${count} waiting`, tone: 'info' }
+          : { action: 'clear', key: 'messages' }
+      )
+    })
   }
 
   /**
@@ -814,6 +828,7 @@ export class PtyManager {
     session.oscProgress.reset()
     this.jobs.release(session.id)
     this.pills.release(session.id)
+    this.messages.release(session.id)
     this.deps.pidMap.unregister(session.pid)
     // The pane outlives its shell — keep the screen so a restart still has it.
     void this.deps.scrollback.flush(session.id)
@@ -1033,6 +1048,7 @@ export class PtyManager {
     s?.oscProgress.reset()
     this.jobs.release(paneId)
     this.pills.release(paneId)
+    this.messages.release(paneId)
     // The last moment the transcript exists. `drop` below is right for the
     // *buffer* — it exists to restore a pane, and this pane is not coming back
     // — but the content is a different thing, and throwing it away was the one
@@ -1095,6 +1111,7 @@ export class PtyManager {
     s.oscProgress.reset()
     this.jobs.release(paneId)
     this.pills.release(paneId)
+    this.messages.release(paneId)
     // Deliberately *not* `scrollback.drop`: the screen is the pane's, and the
     // pane is still here. Flushed instead, so a restart restores what it said.
     void this.deps.scrollback.flush(paneId)
@@ -1273,6 +1290,23 @@ export class PtyManager {
   reportJob(paneId: string, report: JobReport): string | null {
     if (!this.sessions.has(paneId)) return 'unknown pane'
     return this.jobs.report(paneId, report)
+  }
+
+  /** `iaw message`: one for the agent in `to`, from the pane `from`. */
+  queueMessage(to: string, message: AgentMessage): { count: number } | { error: string } {
+    if (!this.sessions.has(to)) return { error: 'unknown pane' }
+    return this.messages.queue(to, message)
+  }
+
+  /**
+   * `iaw inbox`: the agent in `paneId` asking for its messages, from a hook.
+   * At a turn's end, taking them means the agent carries on working, which the
+   * same hook has just reported over; so it is reported working again.
+   */
+  takeMessages(paneId: string, hook: 'stop' | 'prompt'): AgentMessage[] {
+    const taken = this.messages.drain(paneId)
+    if (taken.length && hook === 'stop') this.reportAgent(paneId, { runStart: true, runDepth: 1 })
+    return taken
   }
 
   /** `iaw status`: a named pill on the pane's workspace row. See `statusPills.ts`. */

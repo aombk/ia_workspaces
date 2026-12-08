@@ -57,11 +57,15 @@ export type Method =
   | 'open'
   | 'job'
   | 'status'
+  | 'message'
+  | 'inbox'
 
 export interface ControlRequest {
   method: Method
   /** `status`: a pill to set on, or clear from, this pane's workspace row. */
   pill?: PillReport
+  /** `inbox`: which hook is asking — a turn ending (`stop`) or a prompt submitted (`prompt`). */
+  hook?: string
   paneId?: string
   title?: string
   body?: string
@@ -166,7 +170,8 @@ export interface AskResult {
  */
 export type ControlHandler = (
   req: ControlRequest,
-  ctx: { onAbort(fn: () => void): void }
+  /** `caller`: the pane whose token made the request, which `paneId` need not be. */
+  ctx: { onAbort(fn: () => void): void; caller: string }
 ) => ControlResponse | Promise<ControlResponse>
 
 /**
@@ -227,7 +232,7 @@ function paneOfToken(secret: Buffer, token: string): string | null {
  * Everything else a pane can do to the app — notify, report its own agent, list
  * the panes — is about itself or about nothing in particular.
  */
-const CROSS_PANE: ReadonlySet<Method> = new Set<Method>(['read-screen', 'send', 'send-key', 'answer-agent'])
+const CROSS_PANE: ReadonlySet<Method> = new Set<Method>(['read-screen', 'send', 'send-key', 'answer-agent', 'message'])
 
 export function startControlServer(
   runtime: string,
@@ -389,7 +394,7 @@ async function respond(
   }
 
   try {
-    return await handle(parsed, { onAbort })
+    return await handle(parsed, { onAbort, caller })
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'failed' }
   }

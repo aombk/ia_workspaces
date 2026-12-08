@@ -8,6 +8,7 @@ import type { JobReport } from '../shared/jobs'
 import { hostPaths } from '../host/paths'
 import { hookText } from './hookText'
 import { permissionAsk, permissionDecision } from './permissionHook'
+import { hookOutput, type AgentMessage } from './agentMessages'
 import {
   FRAME_JSON,
   FrameReader,
@@ -44,6 +45,11 @@ const USAGE = `iaw — talk to the ia_workspaces pane you are running in
                                         the same name again replaces it
   iaw status clear [--name N]           take one pill away, or all of this
                                         pane's
+  iaw message --pane ID --text T        a message for the agent in another pane,
+                                        handed over when its turn ends or with
+                                        its next prompt; never typed into it
+  iaw inbox [--hook stop|prompt]        an agent hook: print the messages
+                                        waiting for this pane
   iaw permission                        Claude Code's PermissionRequest hook:
                                         asks in the app, prints the decision
   iaw agent-context                     print what an agent should know about
@@ -195,6 +201,8 @@ const VERBS: Method[] = [
   'open',
   'job',
   'status',
+  'message',
+  'inbox',
 ]
 
 /** What `iaw agent-context` tells an agent about this terminal. Keep it short: it rides in every session. */
@@ -219,7 +227,7 @@ const ASK_TIMEOUT_MAX_S = 3600
 const LOCAL_VERBS = ['bridge', 'token', 'host', 'agent-context', 'permission'] as const
 
 /** Verbs that act on another pane only with your say-so. Mirrors `CROSS_PANE`. */
-const CROSS_PANE_VERBS: ReadonlySet<string> = new Set(['read-screen', 'send', 'send-key', 'answer-agent'])
+const CROSS_PANE_VERBS: ReadonlySet<string> = new Set(['read-screen', 'send', 'send-key', 'answer-agent', 'message'])
 type LocalVerb = (typeof LOCAL_VERBS)[number]
 
 export function isCliVerb(arg: string | undefined): boolean {
@@ -348,6 +356,20 @@ export async function runCli(argv: string[], userDataPath: string): Promise<numb
     }
   }
 
+  if (verb === 'inbox') {
+    // A hook's stdout, read by the agent: the messages in the shape that hook
+    // takes, or nothing at all when there are none.
+    const messages = ((res.data as { messages?: AgentMessage[] } | undefined)?.messages ?? []) as AgentMessage[]
+    const out = hookOutput(messages, args.hook === 'prompt' ? 'prompt' : 'stop')
+    if (out) process.stdout.write(out + '\n')
+    return 0
+  }
+  if (verb === 'message') {
+    const waiting = (res.data as { waiting?: number } | undefined)?.waiting
+    const more = waiting && waiting > 1 ? ` (${waiting} waiting)` : ''
+    if (!args.quiet) process.stdout.write(`queued for that pane's agent${more}; it gets it when its turn ends or with the next prompt\n`)
+    return 0
+  }
   if (verb === 'agent-state' || verb === 'tree' || verb === 'list-panes') {
     process.stdout.write(JSON.stringify(res.data ?? [], null, 2) + '\n')
   } else if (verb === 'events') {
@@ -771,6 +793,18 @@ function buildRequest(method: Method, args: Args, identity: PaneIdentity): Built
       if ('error' in job) return job
       return { value: { ...base, job: job.value } }
     }
+
+    case 'message': {
+      // To another pane's agent, handed over by that agent's own hooks rather
+      // than typed into its prompt. See `agentMessages.ts`.
+      if (!args.pane || args.pane === 'true') return { error: 'message needs --pane (see iaw list-panes)' }
+      const text = args.text && args.text !== 'true' ? args.text : args._
+      if (!text) return { error: 'message needs --text' }
+      return { value: { ...base, text } }
+    }
+
+    case 'inbox':
+      return { value: { ...base, hook: args.hook === 'prompt' ? 'prompt' : 'stop' } }
 
     case 'status': {
       const name = args.name && args.name !== 'true' ? args.name : undefined

@@ -68,7 +68,12 @@ export function hookEvents(iawPath: string): Record<string, string> {
     Notification: `${iaw} notify --quiet --from-hook --block --title "Claude Code" --body "is waiting for you"${hush}`,
     // A turn ended: the refcount comes back down, and anything that was parked
     // on a human is no longer parked, because the agent has stopped either way.
-    Stop: `${iaw} notify --quiet --from-hook --title "Claude Code" --body "finished responding"${hush}; ${iaw} report-agent --run-end --unblocked${hush}`,
+    //
+    // Last: `iaw inbox` hands over any messages other panes left for this one
+    // (see `agentMessages.ts`). With some, it prints the block that tells
+    // Claude to carry on and read them; with none, nothing. It runs after the
+    // run-end so that carrying on is reported as working again.
+    Stop: `${iaw} notify --quiet --from-hook --title "Claude Code" --body "finished responding"${hush}; ${iaw} report-agent --run-end --unblocked${hush}; ${iaw} inbox --quiet --hook stop${hush}`,
     // Records the conversation id against the pane, so closing the app and
     // reopening it can resume this exact session rather than the newest one in
     // the folder. `iaw session` reads the id from the hook JSON on stdin.
@@ -130,7 +135,8 @@ export function hookEvents(iawPath: string): Record<string, string> {
     // terminal still works, and still wins if it is answered first. See
     // `permissionHook.ts`.
     PermissionRequest: `${iaw} permission --quiet${hush}`,
-    UserPromptSubmit: `${iaw} session --quiet${hush}; ${iaw} report-agent --run-start --run-depth 1 --unblocked${hush}`,
+    // And any messages waiting, as context alongside what was typed.
+    UserPromptSubmit: `${iaw} session --quiet${hush}; ${iaw} report-agent --run-start --run-depth 1 --unblocked${hush}; ${iaw} inbox --quiet --hook prompt${hush}`,
   }
 }
 

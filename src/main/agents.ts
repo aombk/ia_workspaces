@@ -46,6 +46,10 @@ function notifyCommands(
     [events.done]: `${iaw} notify --quiet --from-hook --title "${label}" --body "finished responding"${hush}`,
   }
   if (events.session) out[events.session] = `${iaw} session --quiet${hush}`
+  // Messages from other panes, handed over as the turn ends: both Codex's
+  // `Stop` and Gemini's `AfterAgent` read `{"decision":"block","reason":…}`
+  // as "keep going". See `agentMessages.ts`.
+  out[events.done] += `; ${iaw} inbox --quiet --hook stop${hush}`
   return out
 }
 

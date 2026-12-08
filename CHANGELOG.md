@@ -18,6 +18,16 @@ All notable changes to this project.
   the title and details; click to open it. Uses the GitHub CLI (`gh`) you are
   already signed in to, asks GitHub at most every few minutes per branch, and
   can be turned off under "Sidebar shows".
+- **Agents can message each other without typing into a prompt.** `iaw
+  message --pane ID --text "..."` leaves a message for the agent in another
+  pane (`iaw list-panes` gives the ids). It is never typed in, so it cannot
+  land in a half-written prompt or the middle of a turn: Claude Code, Codex
+  and Gemini each pick it up through their own hooks when their current turn
+  ends, and keep going to deal with it; Claude Code also gets waiting messages
+  with your next prompt. The receiving workspace shows "✉ N waiting" until
+  then. Sending to another pane asks you first, like `iaw send`, and the
+  message tells the agent which pane it came from and how to reply. Set up
+  Claude Code (and Codex/Gemini) again in Settings to install the hook.
 - **Review notes for the agent, and Viewed marks, in the git pane.** Hover a
   line of a file's changes and click ✎ to leave a note on it. "Send to agent"
   types every note, each with its file, line number and the line itself, into

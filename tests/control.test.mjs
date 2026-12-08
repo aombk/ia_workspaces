@@ -24,6 +24,7 @@ await build({
     controlSurface: 'src/main/controlSurface.ts',
     jobs: 'src/main/jobs.ts',
     pills: 'src/shared/statusPills.ts',
+    messages: 'src/main/agentMessages.ts',
   },
   bundle: true,
   platform: 'node',
@@ -38,6 +39,7 @@ const { AgentStateRegistry } = await import(`file://${out}/agentState.js`)
 const { buildTree, flattenPanes } = await import(`file://${out}/controlSurface.js`)
 const { JobRegistry } = await import(`file://${out}/jobs.js`)
 const { PillRegistry } = await import(`file://${out}/pills.js`)
+const { MessageQueue } = await import(`file://${out}/messages.js`)
 
 let passed = 0
 const check = async (name, fn) => {
@@ -53,6 +55,7 @@ const PANE = 'pane-1'
 const agents = new AgentStateRegistry(() => {})
 const jobs = new JobRegistry(() => {})
 const pills = new PillRegistry(() => {})
+const mail = new MessageQueue()
 const written = []
 const state = {
   activeWorkspaceId: 'w1',
@@ -145,6 +148,13 @@ const server = startControlServer('test', (req, ctx) => {
       const error = jobs.report(req.paneId, req.job)
       return error ? { ok: false, error } : { ok: true }
     }
+    case 'message': {
+      const res = mail.queue(req.paneId, { from: ctx.caller, fromLabel: 'builder', text: req.text, at: 1 })
+      return 'error' in res ? { ok: false, error: res.error } : { ok: true, data: { waiting: res.count } }
+    }
+    case 'inbox':
+      if (req.paneId !== ctx.caller) return { ok: false, error: 'a pane can only read its own messages' }
+      return { ok: true, data: { messages: mail.drain(req.paneId) } }
     case 'status': {
       const error = pills.report(req.paneId, req.pill)
       return error ? { ok: false, error } : { ok: true }
@@ -392,6 +402,44 @@ await check('typing and keys into another pane are asked about the same way', as
     approvals.map((a) => a.method),
     ['send', 'send-key']
   )
+})
+
+console.log('message')
+
+await check('a message to another pane asks first, then waits for that agent', async () => {
+  approvals.length = 0
+  approveAnswer = false
+  let res = await cli('message', '--pane', 'other-pane', '--text', 'tests are green, go ahead')
+  assert.notEqual(res.code, 0)
+  assert.equal(mail.count('other-pane'), 0)
+  assert.deepEqual(approvals.map((a) => a.method), ['message'])
+  approveAnswer = true
+  res = await cli('message', '--pane', 'other-pane', '--text', 'tests are green, go ahead')
+  assert.equal(res.code, 0, res.stderr)
+  assert.match(res.stdout, /queued/)
+  assert.equal(mail.count('other-pane'), 1)
+  approveAnswer = false
+  const stolen = await cli('inbox', '--pane', 'other-pane')
+  assert.equal(mail.count('other-pane'), 1, 'another pane cannot take them')
+  assert.equal(stolen.stdout, '')
+})
+
+await check("the hook prints the block that keeps the agent going, once, and nothing when empty", async () => {
+  approveAnswer = true
+  await cli('message', '--pane', PANE, '--text', 'rebase onto main first')
+  const stop = await cli('inbox', '--hook', 'stop')
+  assert.equal(stop.code, 0)
+  const parsed = JSON.parse(stop.stdout)
+  assert.equal(parsed.decision, 'block')
+  assert.match(parsed.reason, /From "builder" \(pane pane-1\):\nrebase onto main first/)
+  assert.match(parsed.reason, /iaw message --pane pane-1/)
+  const again = await cli('inbox', '--hook', 'stop')
+  assert.equal(again.stdout, '', 'handed over once')
+  await cli('message', '--pane', PANE, '--text', 'one more')
+  const prompt = JSON.parse((await cli('inbox', '--hook', 'prompt')).stdout)
+  assert.equal(prompt.hookSpecificOutput.hookEventName, 'UserPromptSubmit')
+  assert.match(prompt.hookSpecificOutput.additionalContext, /one more/)
+  approveAnswer = false
 })
 
 console.log('status')

@@ -2150,6 +2150,22 @@ function bootApp(): void {
           const error = ptys.reportJob(req.paneId!, req.job)
           return error ? { ok: false, error } : { ok: true }
         }
+        case 'message': {
+          if (typeof req.text !== 'string') return { ok: false, error: 'message needs some text' }
+          const sender = flattenPanes(buildTree(hub.doc, (id) => ptys.has(id))).find((p) => p.id === ctx.caller)
+          const res = ptys.queueMessage(req.paneId!, {
+            from: ctx.caller,
+            fromLabel: sender?.title || ctx.caller,
+            text: req.text,
+            at: Date.now(),
+          })
+          return 'error' in res ? { ok: false, error: res.error } : { ok: true, data: { waiting: res.count } }
+        }
+        case 'inbox':
+          // Only a pane's own: taking another pane's messages would be reading
+          // them, and that pane's agent would never see them.
+          if (req.paneId !== ctx.caller) return { ok: false, error: 'a pane can only read its own messages' }
+          return { ok: true, data: { messages: ptys.takeMessages(req.paneId!, req.hook === 'prompt' ? 'prompt' : 'stop') } }
         case 'status': {
           const pill = req.pill
           if (!pill || typeof pill !== 'object') return { ok: false, error: 'no status' }
