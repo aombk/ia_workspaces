@@ -77,6 +77,8 @@ export function createElectronBackend(): Backend {
     gitBranch: (cwd) => api.gitBranch(cwd),
     browserBind: (paneId, guestId) => api.browserBind(paneId, guestId),
     onBrowserNewTab: (cb) => api.on.browserNewTab(cb),
+    onBrowserTabs: (cb) => api.on.browserTabs(cb),
+    browserTabsReply: (reply) => api.browserTabsReply(reply),
     gitPullRequest: (cwd, branch) => api.gitPullRequest(cwd, branch),
     setTranslucent: (translucent) => api.setTranslucent(translucent),
     readDir: (dir, showHidden) => api.readDir(dir, showHidden),

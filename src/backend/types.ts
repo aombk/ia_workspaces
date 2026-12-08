@@ -283,6 +283,9 @@ export interface Backend {
   browserBind?(paneId: string, guestId: number): void
   /** A page in a browser pane asked for a new tab; `guestId` is its WebContents. */
   onBrowserNewTab?(cb: (p: { guestId: number; url: string; background: boolean }) => void): () => void
+  /** An agent asking about a browser pane's tabs, and the answer (see `shared/browserTabs.ts`). */
+  onBrowserTabs?(cb: (req: import('../shared/browserTabs').BrowserTabsRequest) => void): () => void
+  browserTabsReply?(reply: import('../shared/browserTabs').BrowserTabsReply): void
   /** The pull request for `branch`, from the GitHub CLI, or null. Cached for minutes. See `main/pullRequest.ts`. */
   gitPullRequest(cwd: string, branch: string): Promise<PullRequestStatus | null>
   /** Directory listing for the file tree, folders first. */

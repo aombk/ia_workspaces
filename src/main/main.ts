@@ -1885,6 +1885,7 @@ function bootApp(): void {
     listen(IPC.browserBind, (e, paneId: unknown, guestId: unknown) => {
       if (typeof paneId === 'string' && typeof guestId === 'number') browserDriver.bind(paneId, guestId, e.sender)
     })
+    listen(IPC.browserTabsReply, (e, reply: unknown) => browserDriver.tabsReply(e.sender, reply))
     listen(IPC.ptyNewline, (_e, id: unknown) => {
       if (typeof id === 'string') ptys.newline(id)
     })

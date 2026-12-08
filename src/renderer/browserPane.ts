@@ -24,6 +24,20 @@
 import { backend } from '../backend'
 import { DomBrowserView, type BrowserShortcut } from './browserView'
 import { stepZoom, ZOOM_DEFAULT, type AuxPane, type PaneZoom } from './auxPane'
+import type { BrowserTabInfo, BrowserTabsReply, BrowserTabsRequest } from '../shared/browserTabs'
+
+/** The panes an agent's `iaw browser tabs` can reach, by pane id. */
+const panes = new Map<string, BrowserPane>()
+let answering = false
+function answerAgents(): void {
+  if (answering) return
+  answering = true
+  backend().onBrowserTabs?.((req) => {
+    const pane = panes.get(req.paneId)
+    // Another window's pane: that window answers.
+    if (pane) backend().browserTabsReply?.(pane.forAgent(req))
+  })
+}
 
 /** Where a new browser pane starts. */
 export const DEFAULT_URL = 'https://github.com/aombk/ia_workspaces'
@@ -200,6 +214,9 @@ export class BrowserPane implements AuxPane {
       { capture: true }
     )
 
+    panes.set(paneId, this)
+    answerAgents()
+
     const start = urls.map(normalise).filter(Boolean).slice(0, MAX_TABS)
     if (!start.length) start.push(normalise(home) || DEFAULT_URL)
     for (const url of start) this.addTab(url)
@@ -226,6 +243,7 @@ export class BrowserPane implements AuxPane {
   }
 
   dispose(): void {
+    if (panes.get(this.paneId) === this) panes.delete(this.paneId)
     for (const tab of this.tabs) tab.view.dispose()
     this.element.remove()
   }
@@ -236,6 +254,36 @@ export class BrowserPane implements AuxPane {
     if (!url) return
     this.current.view.navigate(url)
     this.address.value = url
+  }
+
+  /** An agent's `iaw browser tabs` / `tab`. Counted from 1, as the strip reads. */
+  forAgent(req: BrowserTabsRequest): BrowserTabsReply {
+    const list = (): BrowserTabInfo[] =>
+      this.tabs.map((t, i) => ({ index: i + 1, url: t.view.currentUrl() || t.url, title: t.title, active: i === this.active }))
+    const i = (req.index ?? 0) - 1
+    switch (req.op) {
+      case 'list':
+        break
+      case 'new': {
+        const url = req.url === undefined ? normalise(this.home) || DEFAULT_URL : normalise(req.url)
+        if (!url) return { id: req.id, ok: false, error: 'not a web address' }
+        if (this.addTab(url, this.active + 1) === null) return { id: req.id, ok: false, error: `a pane holds at most ${MAX_TABS} tabs` }
+        this.select(this.active + 1)
+        break
+      }
+      case 'select':
+        if (!this.tabs[i]) return { id: req.id, ok: false, error: `no tab ${req.index}; there are ${this.tabs.length}` }
+        this.select(i)
+        break
+      case 'close':
+        if (!this.tabs[i]) return { id: req.id, ok: false, error: `no tab ${req.index}; there are ${this.tabs.length}` }
+        if (this.tabs.length < 2) return { id: req.id, ok: false, error: 'that is the only tab; a pane keeps one' }
+        this.closeTab(i)
+        break
+      default:
+        return { id: req.id, ok: false, error: 'unknown tab action' }
+    }
+    return { id: req.id, ok: true, tabs: list() }
   }
 
   private get current(): Tab {

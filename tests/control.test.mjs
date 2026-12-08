@@ -484,6 +484,12 @@ await check('browser drives the browser pane in this workspace, after asking', a
     assert.equal(browsed.at(-1).keys, false)
     assert.equal((await cli('browser', 'type', '--text', 'x')).code, 0)
     assert.equal(browsed.at(-1).keys, undefined, 'unset: the app picks')
+    assert.equal((await cli('browser', 'tab', '--new', 'https://x.test/')).code, 0)
+    assert.deepEqual([browsed.at(-1).action, browsed.at(-1).tabOp, browsed.at(-1).url], ['tab', 'new', 'https://x.test/'])
+    assert.equal((await cli('browser', 'tab', '--select', '2')).code, 0)
+    assert.deepEqual([browsed.at(-1).tabOp, browsed.at(-1).index], ['select', 2])
+    assert.match((await cli('browser', 'tab', '--close', 'x')).stderr, /--close needs a tab number/)
+    assert.equal((await cli('browser', 'tabs')).code, 0)
     assert.match((await cli('browser', 'scroll', '--dy', 'lots')).stderr, /--dy needs a number/)
     assert.match((await cli('browser', 'dance')).stderr, /browser needs an action/)
   } finally {

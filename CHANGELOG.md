@@ -13,7 +13,9 @@ All notable changes to this project.
   while you look at another, and come back after a restart. The strip only
   shows once there are two, so a one-page pane looks as before, and with one
   tab Ctrl+W and Ctrl+Tab still close and switch the app's own tabs. Agents
-  using `iaw browser` act on the tab on show.
+  using `iaw browser` act on the tab on show; `iaw browser tabs` lists them,
+  `tab --new [URL]`, `--select N` and `--close N` manage them, and a click
+  that opens a new tab says so and carries on in it.
 - **Find in page in the browser pane**: Ctrl+F (or `⌕` in the address bar),
   Enter and Shift+Enter for the next and previous match, Escape to close.
   Ctrl+L goes to the address bar.

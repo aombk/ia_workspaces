@@ -24,7 +24,11 @@
  */
 import { session, type BrowserWindow, type WebContents, type HandlerDetails, type WindowOpenHandlerResponse } from 'electron'
 import path from 'node:path'
+import { EventEmitter } from 'node:events'
 import { IPC } from '../shared/ipc'
+
+/** `tab` (guestId, url): a pane's page asked for a new tab. The driver listens, to tell the agent. */
+export const newTabRequests = new EventEmitter()
 
 /** The partition `browserView.ts` gives every browser pane. */
 const BROWSER_PARTITION = 'persist:browser'
@@ -75,6 +79,7 @@ function guardOpener(contents: WebContents): void {
       const host = contents.getType() === 'webview' ? contents.hostWebContents : null
       if (host && !host.isDestroyed()) {
         host.send(IPC.onBrowserNewTab, { guestId: contents.id, url: details.url, background: details.disposition === 'background-tab' })
+        newTabRequests.emit('tab', contents.id, details.url)
         return { action: 'deny' }
       }
       // A popup window's page has no tabs: the page goes there instead.

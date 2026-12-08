@@ -62,7 +62,8 @@ const USAGE = `iaw — talk to the ia_workspaces pane you are running in
                                         dialog --accept|--dismiss [--text T],
                                         console [--errors],
                                         screenshot [--out F] [--full], back, reload,
-                                        downloads; add --popup to act on a popup
+                                        downloads, tabs, tab --new [URL] |
+                                        --select N | --close N; add --popup to act on a popup
                                         window the page opened (close --popup)
                                         (elements in frames and web components
                                         work the same)
@@ -235,7 +236,7 @@ For anything that takes more than about 30 seconds (renders, encodes, downloads,
   iaw job done   --id ID --quiet      (or: iaw job fail --id ID --reason "why" --quiet)
 Use a unique id per job, pass --total when the count is known, and always end with done or fail (a silent job goes stale after 30 s). Background shells inherit the pane. For a command that prints its own progress, parse it in a loop and call iaw job update. Programs that emit OSC 9;4 progress are drawn automatically. Show progress in the bars, not as chat messages.
 Other panes: iaw list-panes shows them; iaw message --pane ID --text "..." leaves a note for the agent in another pane (the user approves it).
-A browser pane in this workspace can be driven (the user approves it): iaw browser open --url U | snapshot | click --ref N | fill --ref N --text T | type --text T | press --key K | hover/drag/scroll | upload --ref N --file F... | wait --text T | dialog --accept | downloads | --popup | text | console --errors | screenshot.
+A browser pane in this workspace can be driven (the user approves it): iaw browser open --url U | snapshot | click --ref N | fill --ref N --text T | type --text T | press --key K | hover/drag/scroll | upload --ref N --file F... | wait --text T | dialog --accept | downloads | tabs, tab --select N | --popup | text | console --errors | screenshot.
 `
 
 /** How long `ask` waits by default, and the most it will ever wait. */
@@ -873,6 +874,20 @@ function buildRequest(method: Method, args: Args, identity: PaneIdentity): Built
       if (args.double) cmd.double = true
       if (args.popup) cmd.popup = true
       if (args.gone) cmd.gone = true
+      if (action === 'tab') {
+        for (const op of ['new', 'select', 'close'] as const) {
+          if (args[op] === undefined) continue
+          cmd.tabOp = op
+          if (op === 'new') {
+            if (value('new')) cmd.url = value('new')
+          } else {
+            const n = Number(value(op))
+            if (!Number.isInteger(n) || n < 1) return { error: `--${op} needs a tab number, from 1 (iaw browser tabs lists them)` }
+            cmd.index = n
+          }
+          break
+        }
+      }
       if (args.keys) cmd.keys = true
       else if (args.paste) cmd.keys = false
       if (args.full) cmd.full = true
@@ -1090,6 +1105,8 @@ const BROWSER_ACTIONS: ReadonlySet<string> = new Set([
   'screenshot',
   'back',
   'reload',
+  'tabs',
+  'tab',
 ])
 
 /** The browser pane to drive when none is named: the one in this pane's workspace. */
@@ -1122,6 +1139,11 @@ function printBrowser(action: string, data: unknown): void {
     const list = (data as Array<{ url: string; file: string; state: string; byAgent: boolean }> | undefined) ?? []
     if (!list.length) w('(no downloads)')
     for (const x of list) w(`${x.state}: ${x.file || '(you choose where, in the Save dialog)'}  <- ${x.url}`)
+  } else if (action === 'tabs' || (action === 'tab' && d.tabs)) {
+    for (const t of (d.tabs as Array<{ index: number; url: string; title: string; active: boolean }> | undefined) ?? []) {
+      w(`${t.active ? '*' : ' '}${t.index}  ${t.title || '(no title)'}  ${t.url}`)
+    }
+    if (d.note) w(`(${d.note})`)
   } else if (d.dialog) {
     const dlg = d.dialog as { type: string; message: string }
     w(`the page opened a ${dlg.type} dialog: "${dlg.message}"\nanswer it: iaw browser dialog --accept (or --dismiss; --text T for a prompt)`)
@@ -1135,6 +1157,7 @@ function printBrowser(action: string, data: unknown): void {
   } else {
     w((d.url ? `ok ${d.url}` : 'ok') + (d.note ? ` (${d.note})` : ''))
   }
+  if (d.tab) w(`the link opened a new tab: ${d.tab}`)
   if (d.popup) {
     w(`the page opened a popup window: ${d.popup}\nact on it with --popup (e.g. iaw browser snapshot --popup); iaw browser close --popup closes it`)
   }

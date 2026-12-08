@@ -45,6 +45,9 @@ import { writeFile, mkdir, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
+import { IPC } from '../shared/ipc'
+import type { BrowserTabOp, BrowserTabsReply } from '../shared/browserTabs'
+import { newTabRequests } from './browserGuard'
 import {
   finder,
   hasScript,
@@ -83,6 +86,8 @@ export interface BrowserCommand {
     | 'reload'
     | 'close'
     | 'downloads'
+    | 'tabs'
+    | 'tab'
   url?: string
   ref?: string
   selector?: string
@@ -113,6 +118,9 @@ export interface BrowserCommand {
   full?: boolean
   /** Act on the newest popup window the pane's page opened, not the pane. */
   popup?: boolean
+  /** `tab`: what to do, and to which tab (from 1). */
+  tabOp?: Exclude<BrowserTabOp, 'list'>
+  index?: number
   /** `type` key by key (true) or all at once (false); unset, it picks (see `type`). */
   keys?: boolean
 }
@@ -477,6 +485,8 @@ export class BrowserDriver {
   private readonly lastAct = new Map<number, number>()
   private readonly downloads = new Map<number, Download[]>()
   private readonly sessions = new WeakSet<Session>()
+  private tabSeq = 0
+  private readonly tabWaiters = new Map<number, { host: WebContents; resolve: (r: BrowserTabsReply) => void }>()
 
   /**
    * The renderer saying which page belongs to a browser pane. Only a guest of
@@ -561,6 +571,61 @@ export class BrowserDriver {
     })
   }
 
+  /**
+   * The pane's tabs, which only its window knows: asked over IPC and answered
+   * by the pane (see `forAgent` in `browserPane.ts`). A tab put on show is
+   * waited for until it is the page commands act on.
+   */
+  private async tabs(paneId: string, cmd: BrowserCommand): Promise<BrowserResult> {
+    const guest = this.panes.get(paneId)
+    if (!guest || guest.isDestroyed()) return { ok: false, error: 'that browser pane has not shown a page yet' }
+    const host = guest.hostWebContents
+    if (!host || host.isDestroyed()) return { ok: false, error: 'that browser pane has no window' }
+    const op: BrowserTabOp | undefined = cmd.action === 'tabs' ? 'list' : cmd.tabOp
+    if (!op) return { ok: false, error: 'tab needs --new [URL], --select N or --close N (iaw browser tabs lists them)' }
+    if ((op === 'select' || op === 'close') && !(Number.isInteger(cmd.index) && cmd.index! > 0)) return { ok: false, error: `tab --${op} needs a tab number, from 1` }
+    const id = ++this.tabSeq
+    const reply = await new Promise<BrowserTabsReply | null>((resolve) => {
+      const timer = setTimeout(() => {
+        this.tabWaiters.delete(id)
+        resolve(null)
+      }, 3000)
+      this.tabWaiters.set(id, {
+        host,
+        resolve: (r) => {
+          clearTimeout(timer)
+          this.tabWaiters.delete(id)
+          resolve(r)
+        },
+      })
+      host.send(IPC.onBrowserTabs, { id, paneId, op, url: cmd.url, index: cmd.index })
+    })
+    if (!reply) return { ok: false, error: 'the window did not answer (restart the app if it predates browser tabs)' }
+    if (!reply.ok) return { ok: false, error: reply.error }
+    const shown = reply.tabs.find((t) => t.active)
+    if (op !== 'list' && shown && this.panes.get(paneId) === guest && (op === 'new' || guest.getURL() !== shown.url)) {
+      if (!(await this.rebound(paneId, guest, 5000))) return { ok: true, data: { tabs: reply.tabs, note: 'the tab on show has not loaded yet; commands act on it once it has' } }
+    }
+    return { ok: true, data: { tabs: reply.tabs } }
+  }
+
+  /** The window answering `tabs`; only the window that was asked is heard. */
+  tabsReply(sender: WebContents, reply: unknown): void {
+    const r = reply as BrowserTabsReply | null
+    if (!r || typeof r !== 'object' || typeof r.id !== 'number') return
+    const waiter = this.tabWaiters.get(r.id)
+    if (waiter && waiter.host === sender) waiter.resolve(r)
+  }
+
+  /** Until the pane's page is no longer `was` (a tab came on show); false after `ms`. */
+  private async rebound(paneId: string, was: WebContents, ms: number): Promise<boolean> {
+    for (let waited = 0; waited < ms; waited += 50) {
+      if (this.panes.get(paneId) !== was) return true
+      await sleep(50)
+    }
+    return false
+  }
+
   private livePopups(root: number): WebContents[] {
     return (this.popups.get(root) ?? []).filter((w) => !w.isDestroyed())
   }
@@ -575,6 +640,7 @@ export class BrowserDriver {
   }
 
   async run(paneId: string, cmd: BrowserCommand): Promise<BrowserResult> {
+    if (cmd.action === 'tabs' || cmd.action === 'tab') return this.tabs(paneId, cmd)
     const wc = this.target(paneId, cmd)
     if ('error' in wc) return { ok: false, error: wc.error }
     const root = this.rootOf.get(wc.id) ?? wc.id
@@ -586,6 +652,12 @@ export class BrowserDriver {
     }
     this.lastAct.set(root, Date.now())
     const popupsBefore = this.livePopups(root).length
+    // A link the command followed that opens a new tab (see `tabs`).
+    let newTab: string | null = null
+    const onNewTab = (guestId: number, url: string): void => {
+      if (guestId === wc.id) newTab = url
+    }
+    newTabRequests.on('tab', onNewTab)
     const proto = this.protocol(wc)
     const attached = await proto.ensure()
     // Whatever the command does, a dialog the page opens meanwhile stops it
@@ -601,6 +673,12 @@ export class BrowserDriver {
         : await work
       work.catch(() => undefined)
       // A popup the command made the page open: say so, and how to reach it.
+      if (result.ok && newTab && !cmd.popup) {
+        const now = await this.rebound(paneId, wc, 5000)
+        const data = (result.data && typeof result.data === 'object' && !Array.isArray(result.data) ? result.data : {}) as Record<string, unknown>
+        const note = now ? 'it opened in a new tab, which commands now act on (iaw browser tabs lists them)' : 'it asked for a new tab, which has not loaded yet'
+        return { ok: true, data: { ...data, tab: newTab, note } }
+      }
       const popups = this.livePopups(root)
       if (result.ok && popups.length > popupsBefore) {
         const data = (result.data && typeof result.data === 'object' && !Array.isArray(result.data) ? result.data : {}) as Record<string, unknown>
@@ -613,6 +691,7 @@ export class BrowserDriver {
       if (wc.isDestroyed()) return { ok: true, data: { note: 'the window closed' } }
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     } finally {
+      newTabRequests.off('tab', onNewTab)
       opened?.cancel()
       if (attached) proto.done()
       this.lastAct.set(root, Date.now())

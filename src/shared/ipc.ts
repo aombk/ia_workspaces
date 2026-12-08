@@ -223,6 +223,9 @@ export const IPC = {
   onBreaks: 'breaks:changed',
   /** Main to a window: a page in one of its browser panes asked for a new tab. */
   onBrowserNewTab: 'browser:new-tab',
+  /** Main to a window and back: an agent's `iaw browser tabs` / `tab` (see `shared/browserTabs.ts`). */
+  onBrowserTabs: 'browser:tabs',
+  browserTabsReply: 'browser:tabs-reply',
 } as const
 
 export type MenuAction =

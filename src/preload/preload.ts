@@ -6,6 +6,7 @@ import type { PowerLockState } from '../shared/powerLock'
 import type { PullRequestStatus } from '../shared/pullRequest'
 import type { BreakOutcome, BreakPosture, BreakRecord, BreakState } from '../shared/moveBreaks'
 import type { SshHost } from '../shared/ssh'
+import type { BrowserTabsReply, BrowserTabsRequest } from '../shared/browserTabs'
 import type { WslAction } from '../shared/wsl'
 import type {
   AppWindowKind,
@@ -348,6 +349,7 @@ const api = {
   },
 
   browserBind: (paneId: string, guestId: number): void => ipcRenderer.send(IPC.browserBind, paneId, guestId),
+  browserTabsReply: (reply: BrowserTabsReply): void => ipcRenderer.send(IPC.browserTabsReply, reply),
 
   agent: {
     answer: (paneId: string, choiceId?: string): Promise<{ ok: boolean; error?: string; label?: string }> =>
@@ -458,6 +460,7 @@ const api = {
     breaks: (cb: (state: BreakState) => void) => subscribe(IPC.onBreaks, cb),
     browserNewTab: (cb: (p: { guestId: number; url: string; background: boolean }) => void) =>
       subscribe(IPC.onBrowserNewTab, cb),
+    browserTabs: (cb: (req: BrowserTabsRequest) => void) => subscribe(IPC.onBrowserTabs, cb),
   },
 }
 
