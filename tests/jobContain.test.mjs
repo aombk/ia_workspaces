@@ -58,7 +58,9 @@ const cache = path.join(out, 'cache')
 
 await check('ending the contained host ends the orphan it left behind', async () => {
   const h = host()
-  const contained = await containInJob(h.pid, cache)
+  // The first build is the C# compiler, which a cold CI runner can take more
+  // than the host's own budget over; that case has its own check below.
+  const contained = await containInJob(h.pid, cache, 60_000)
   assert.equal(contained.ok, true, contained.error)
   console.log(`    (contained in ${contained.ms} ms, helper built)`)
   const g = await grandchildOf(h)
@@ -99,6 +101,38 @@ await check('the helper is built once: the next start loads it', async () => {
   assert.equal(contained.ok, true, contained.error)
   console.log(`    (contained in ${contained.ms} ms from the cached helper)`)
   h.kill()
+})
+
+await check('a broken cached helper is thrown away, not a reason to stay uncontained', async () => {
+  const broken = path.join(out, 'broken')
+  fs.mkdirSync(broken, { recursive: true })
+  const dll = fs.readdirSync(cache).find((f) => f.endsWith('.dll'))
+  fs.writeFileSync(path.join(broken, dll), 'MZ cut short')
+  const h = host()
+  const contained = await containInJob(h.pid, broken)
+  h.kill()
+  assert.equal(contained.ok, true, contained.error)
+  assert.ok(!fs.existsSync(path.join(broken, dll)), 'the broken file is gone, so the next start builds it again')
+})
+
+await check('too slow to build: that start goes without, and the helper is built for the next', async () => {
+  const slow = path.join(out, 'slow')
+  const h = host()
+  const contained = await containInJob(h.pid, slow, 1)
+  h.kill()
+  assert.equal(contained.ok, false)
+  assert.match(contained.error, /timed out.*building the helper/)
+  let built = false
+  for (let i = 0; i < 120 && !built; i++) {
+    await sleep(500)
+    built = fs.existsSync(slow) && fs.readdirSync(slow).some((f) => f.endsWith('.dll'))
+  }
+  assert.ok(built, 'the build carried on by itself')
+  await sleep(500)
+  const next = host()
+  const again = await containInJob(next.pid, slow)
+  next.kill()
+  assert.equal(again.ok, true, again.error)
 })
 
 await check('a process that is not there is reported, not thrown', async () => {

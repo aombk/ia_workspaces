@@ -27,8 +27,8 @@
  * uncontained, and says so in the log. It must never be the reason shells do
  * not start.
  */
-import { execFile } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { execFile, spawn } from 'node:child_process'
+import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 
 /** Changes with the C# below, so a cached helper from an older build is rebuilt. */
@@ -87,14 +87,26 @@ public static class IawJob${HELPER_VERSION} {
 }
 `
 
-/** PowerShell that loads (building once) the helper and contains `pid`. */
-function script(pid: number, dll: string): string {
+/**
+ * PowerShell that loads (building once) the helper and contains `pid`; with no
+ * pid, it only builds and caches the helper.
+ */
+function script(pid: number | null, dll: string): string {
   const quoted = (s: string) => `'${s.replace(/'/g, "''")}'`
+  if (pid === null) {
+    return [
+      `$ErrorActionPreference = 'Stop'`,
+      `$src = @'\n${SOURCE}\n'@`,
+      `Add-Type -TypeDefinition $src -OutputAssembly ${quoted(dll)}`,
+    ].join('\n')
+  }
   return [
     `$ErrorActionPreference = 'Stop'`,
     `$dll = ${quoted(dll)}`,
     `$src = @'\n${SOURCE}\n'@`,
-    `if (Test-Path -LiteralPath $dll) { Add-Type -LiteralPath $dll }`,
+    // A cached helper that will not load (cut short while it was written) is
+    // thrown away and built again in memory, rather than failing every start.
+    `if (Test-Path -LiteralPath $dll) { try { Add-Type -LiteralPath $dll } catch { Remove-Item -LiteralPath $dll -ErrorAction SilentlyContinue; Add-Type -TypeDefinition $src } }`,
     `else { try { Add-Type -TypeDefinition $src -OutputAssembly $dll; Add-Type -LiteralPath $dll } catch { Add-Type -TypeDefinition $src } }`,
     `[Console]::Out.Write([IawJob${HELPER_VERSION}]::Contain(${pid}))`,
   ].join('\n')
@@ -108,10 +120,37 @@ export interface ContainResult {
 }
 
 /**
+ * How long the host waits to be contained before it starts without. It must stay
+ * well under the app's 8 s wait for the host to answer, or the app gives up on
+ * it and runs its shells in-process instead.
+ */
+const CONTAIN_TIMEOUT_MS = 6000
+
+/**
+ * The C# compiler on a cold machine can take longer than the host can wait (a
+ * fresh CI runner measured over 6 s). That start goes uncontained, and the
+ * build carries on on its own so that the next one loads the cached helper in
+ * half a second.
+ */
+function buildInBackground(dll: string): void {
+  try {
+    const encoded = Buffer.from(script(null, dll), 'utf16le').toString('base64')
+    // Not `detached`: a PowerShell with no console at all never finished the
+    // build (measured). The host does not wait for it either way.
+    spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
+      stdio: 'ignore',
+      windowsHide: true,
+    }).unref()
+  } catch {
+    /* best effort, like the rest */
+  }
+}
+
+/**
  * Contains `pid` (normally this process) in a kill-on-close job. Resolves, never
  * rejects; gives up after `timeoutMs` and reports why.
  */
-export function containInJob(pid: number, cacheDir: string, timeoutMs = 6000): Promise<ContainResult> {
+export function containInJob(pid: number, cacheDir: string, timeoutMs?: number): Promise<ContainResult> {
   const started = Date.now()
   if (process.platform !== 'win32') return Promise.resolve({ ok: false, error: 'not Windows', ms: 0 })
   try {
@@ -123,15 +162,21 @@ export function containInJob(pid: number, cacheDir: string, timeoutMs = 6000): P
   // Passed encoded, not as a -Command argument: Windows command-line quoting
   // and a here-string full of C# do not mix.
   const encoded = Buffer.from(script(pid, dll), 'utf16le').toString('base64')
+  const limit = timeoutMs ?? CONTAIN_TIMEOUT_MS
+  const cached = existsSync(dll)
   return new Promise((resolve) => {
     execFile(
       'powershell.exe',
       ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
-      { timeout: timeoutMs, windowsHide: true },
+      { timeout: limit, windowsHide: true },
       (err, stdout, stderr) => {
         const ms = Date.now() - started
         const out = String(stdout).trim()
         if (out === 'ok') resolve({ ok: true, ms })
+        else if (err?.killed) {
+          if (!cached) buildInBackground(dll)
+          resolve({ ok: false, error: `timed out after ${limit} ms${cached ? '' : '; building the helper for next time'}`, ms })
+        }
         else resolve({ ok: false, error: out || String(stderr).trim().split('\n')[0] || err?.message || 'no answer', ms })
       }
     )

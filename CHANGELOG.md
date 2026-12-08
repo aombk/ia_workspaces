@@ -33,7 +33,9 @@ All notable changes to this project.
   leaves behind, now runs inside one Windows job object owned by the session
   host. Quitting the app still leaves it all running; ending the host now ends
   all of it, instead of leaving orphans with no owner. Takes effect the next
-  time the host starts; nothing about your workspaces changes.
+  time the host starts; nothing about your workspaces changes. (The very first
+  start compiles a small helper; on a slow machine that start may go without,
+  and every later one has it.)
 - **A flood of output no longer freezes the window.** `cat` of a large log, or
   a build printing at full speed, used to queue more than the terminal could
   draw until the whole window stopped responding. A pane that falls behind now
