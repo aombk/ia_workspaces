@@ -173,7 +173,7 @@ export class BrowserPane implements AuxPane {
         this.address.blur()
       } else if (e.key === 'Escape') {
         this.hideSuggestions()
-      } else if (e.key === 'Delete' && e.shiftKey && this.suggested >= 0) {
+      } else if (e.key === 'Delete' && e.shiftKey && this.suggested >= 0 && this.suggestions[this.suggested].visits) {
         // As in Chrome: Shift+Delete forgets the one you are on.
         forgetVisit(this.suggestions[this.suggested].url)
         this.showSuggestions()
@@ -191,7 +191,7 @@ export class BrowserPane implements AuxPane {
     this.address.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         this.hideSuggestions()
-        this.navigate(this.address.value)
+        this.navigate(addressOrSearch(this.address.value))
         this.address.blur()
       } else if (e.key === 'Escape') {
         this.address.value = this.current.view.currentUrl()
@@ -385,6 +385,10 @@ export class BrowserPane implements AuxPane {
 
   private showSuggestions(): void {
     this.suggestions = suggest(loadHistory(), this.address.value, Date.now())
+    // Words that are not an address are a search, and the list says so on
+    // its first row, so Enter never sends what you typed anywhere unseen.
+    const text = this.address.value.trim()
+    if (text && !normalise(text)) this.suggestions.unshift({ url: searchUrl(text), title: `Search ${SEARCH_NAME} for “${text}”`, visits: 0, last: 0 })
     this.suggested = -1
     if (!this.suggestions.length) return this.hideSuggestions()
     // Under the address field, as wide as it.
@@ -409,6 +413,7 @@ export class BrowserPane implements AuxPane {
         forget.className = 'browser-suggestion-forget'
         forget.textContent = '×'
         forget.title = 'Remove from history (Shift+Delete)'
+        if (!s.visits) forget.hidden = true
         forget.addEventListener('click', (e) => {
           e.stopPropagation()
           forgetVisit(s.url)
@@ -972,14 +977,30 @@ function navButton(glyph: string, title: string, onClick: () => void): HTMLButto
   return button
 }
 
+/** The search engine for words typed in the address bar: one that does not track who asked. */
+export const SEARCH_NAME = 'DuckDuckGo'
+export function searchUrl(text: string): string {
+  return `https://duckduckgo.com/?q=${encodeURIComponent(text.trim())}`
+}
+
+/**
+ * What Enter in the address bar goes to: the address, or, for words that are
+ * not one, a search for them. Only typing does this; a link, an agent and a
+ * saved tab still get `normalise` and nothing else.
+ */
+export function addressOrSearch(raw: string): string {
+  const text = raw.trim()
+  return normalise(text) || (text ? searchUrl(text) : '')
+}
+
 /**
  * Turns what someone typed into something to navigate to.
  *
  * A bare `localhost:5173` is the overwhelmingly common input here and is not a
  * URL — it parses as the `localhost:` scheme with `5173` as its path. Anything
  * with a dot or a colon is treated as an address and given `http://`; the rest
- * is not guessed at, because silently turning a typo into a web search is how a
- * browser leaks what you typed to a search engine.
+ * is not an address. (Typed in the address bar, it is a search: see
+ * `addressOrSearch`, and the suggestion row that shows it before Enter.)
  *
  * `file:` and `data:` are refused. A pane that can be pointed at the local disk
  * or at arbitrary inline markup is a different security proposition from one

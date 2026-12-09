@@ -53,7 +53,7 @@ const { isPhantomExit, classifyReapIdentity, mayReap } = await import(
   `file://${out}/phantomExit.js`
 )
 const { buildTree, flattenPanes } = await import(`file://${out}/controlSurface.js`)
-const { normalise, tabAfterClose, dropIndex, pageMenuEntries, downloadMeta, formatBytes } = await import(`file://${out}/browserPane.js`)
+const { normalise, addressOrSearch, tabAfterClose, dropIndex, pageMenuEntries, downloadMeta, formatBytes } = await import(`file://${out}/browserPane.js`)
 const { stepZoom } = await import(`file://${out}/auxPane.js`)
 const { addVisit, suggest, HISTORY_MAX } = await import(`file://${out}/browserHistory.js`)
 const {
@@ -856,6 +856,14 @@ console.log('Browser address bar')
     for (let i = 0; i < HISTORY_MAX + 5; i++) addVisit(list, `https://x.dev/${i}`, now + i)
     assert.equal(list.length, HISTORY_MAX)
     assert.ok(!list.some((e) => e.url === 'https://x.dev/0'), 'the oldest goes')
+  })
+
+  check('words typed in the address bar are a search; an address is not', () => {
+    assert.equal(addressOrSearch('localhost:5173'), 'http://localhost:5173')
+    assert.equal(addressOrSearch('example.com'), 'http://example.com')
+    assert.equal(addressOrSearch('  electron webview tabs  '), 'https://duckduckgo.com/?q=electron%20webview%20tabs')
+    assert.equal(addressOrSearch('a&b=c'), 'https://duckduckgo.com/?q=a%26b%3Dc')
+    assert.equal(addressOrSearch('   '), '')
   })
 
   check('closing a browser tab shows the one after it, or the last', () => {

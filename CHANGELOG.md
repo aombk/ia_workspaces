@@ -20,8 +20,10 @@ All notable changes to this project.
 - **Suggestions from history in the browser pane's address bar** as you
   type: the pages you went to, matched on the address and the title, most
   visited first. Arrow keys and Enter, or a click; Shift+Delete or `×`
-  forgets one. The history stays on this computer and nothing you type is
-  sent anywhere.
+  forgets one. The history stays on this computer. Words that are not an
+  address are a **DuckDuckGo search** on Enter, and the list's first row
+  says so before you press it; an address, a link or an agent's page never
+  turns into a search.
 - **A downloads list in the browser pane.** `⤓` appears in the address bar
   once something downloads, and the list opens by itself for a new one:
   progress, Cancel, and Open or Show in folder when it is done. A program
