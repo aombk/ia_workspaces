@@ -17,6 +17,11 @@ All notable changes to this project.
   `tab --new [URL]`, `--select N` and `--close N` manage them, and a click
   that opens a new tab says so and carries on in it.
   Drag a tab along the strip to reorder.
+- **Suggestions from history in the browser pane's address bar** as you
+  type: the pages you went to, matched on the address and the title, most
+  visited first. Arrow keys and Enter, or a click; Shift+Delete or `×`
+  forgets one. The history stays on this computer and nothing you type is
+  sent anywhere.
 - **A downloads list in the browser pane.** `⤓` appears in the address bar
   once something downloads, and the list opens by itself for a new one:
   progress, Cancel, and Open or Show in folder when it is done. A program

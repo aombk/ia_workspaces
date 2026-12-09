@@ -22,6 +22,7 @@ await build({
     phantomExit: 'src/main/phantomExit.ts',
     controlSurface: 'src/main/controlSurface.ts',
     browserPane: 'src/renderer/browserPane.ts',
+    browserHistory: 'src/renderer/browserHistory.ts',
     // The zoom ladder moved here when every pane learned to use it.
     auxPane: 'src/renderer/auxPane.ts',
     platform: 'src/shared/platform.ts',
@@ -54,6 +55,7 @@ const { isPhantomExit, classifyReapIdentity, mayReap } = await import(
 const { buildTree, flattenPanes } = await import(`file://${out}/controlSurface.js`)
 const { normalise, tabAfterClose, dropIndex, pageMenuEntries, downloadMeta, formatBytes } = await import(`file://${out}/browserPane.js`)
 const { stepZoom } = await import(`file://${out}/auxPane.js`)
+const { addVisit, suggest, HISTORY_MAX } = await import(`file://${out}/browserHistory.js`)
 const {
   withBinDir,
   ipcAddress,
@@ -834,6 +836,26 @@ console.log('Browser address bar')
     assert.equal(dropIndex(mids, 400, 0), 3, 'all the way right')
     assert.equal(dropIndex(mids, 10, 3), 0, 'all the way left')
     assert.equal(dropIndex(mids, 240, 2), 2, 'over itself')
+  })
+
+  check('address bar suggestions come from history, best first', () => {
+    const now = 1e12
+    const list = []
+    addVisit(list, 'https://github.com/aombk/ia_workspaces', now - 1000)
+    addVisit(list, 'https://github.com/aombk/ia_workspaces', now - 500)
+    addVisit(list, 'https://docs.github.com/en/actions', now - 100)
+    addVisit(list, 'https://www.example.com/', now - 100)
+    addVisit(list, 'file:///C:/secret.txt', now)
+    list[1].title = 'GitHub Actions documentation'
+    assert.equal(list.length, 3, 'a file: page is not remembered')
+    assert.equal(list[0].visits, 2, 'a second visit counts, not a second row')
+    assert.deepEqual(suggest(list, 'git', now).map((e) => e.url)[0], 'https://github.com/aombk/ia_workspaces', 'the address that starts with it first')
+    assert.deepEqual(suggest(list, 'actions docs', now).map((e) => e.url), ['https://docs.github.com/en/actions'], 'every word, in the address or the title')
+    assert.deepEqual(suggest(list, 'example', now).map((e) => e.url), ['https://www.example.com/'], 'www. is not needed')
+    assert.deepEqual(suggest(list, '   ', now), [])
+    for (let i = 0; i < HISTORY_MAX + 5; i++) addVisit(list, `https://x.dev/${i}`, now + i)
+    assert.equal(list.length, HISTORY_MAX)
+    assert.ok(!list.some((e) => e.url === 'https://x.dev/0'), 'the oldest goes')
   })
 
   check('closing a browser tab shows the one after it, or the last', () => {

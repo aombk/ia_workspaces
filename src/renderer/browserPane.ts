@@ -24,6 +24,7 @@
 import { backend } from '../backend'
 import { DomBrowserView, type BrowserEdit, type BrowserMenuParams, type BrowserShortcut } from './browserView'
 import { hideContextMenu, showContextMenu, type MenuEntry } from './ui/contextMenu'
+import { forgetVisit, loadHistory, recordTitle, recordVisit, suggest, type HistoryEntry } from './browserHistory'
 import { stepZoom, ZOOM_DEFAULT, type AuxPane, type PaneZoom } from './auxPane'
 import { isRunnable, type BrowserDownloadInfo, type BrowserTabInfo, type BrowserTabsReply, type BrowserTabsRequest } from '../shared/browserTabs'
 
@@ -113,6 +114,11 @@ export class BrowserPane implements AuxPane {
   private readonly downloadsList: HTMLDivElement
   /** Newest first. */
   private downloads: BrowserDownloadInfo[] = []
+  /** Suggestions from history under the address bar while you type. */
+  private readonly suggestBox: HTMLDivElement
+  private suggestions: HistoryEntry[] = []
+  /** The one the arrow keys are on; -1 for none, when Enter goes where you typed. */
+  private suggested = -1
 
   constructor(
     readonly paneId: string,
@@ -151,12 +157,40 @@ export class BrowserPane implements AuxPane {
       this.editing = true
       this.address.select()
     })
+    this.address.addEventListener('input', () => this.showSuggestions())
+    // Ahead of the handler below, which navigates on Enter: the arrow keys,
+    // Enter on a suggestion and Escape belong to the suggestions while open.
+    this.address.addEventListener('keydown', (e) => {
+      if (this.suggestBox.hidden) return
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const n = this.suggestions.length
+        this.suggested = e.key === 'ArrowDown' ? (this.suggested + 1) % n : this.suggested <= 0 ? n - 1 : this.suggested - 1
+        this.paintSuggestions()
+      } else if (e.key === 'Enter' && this.suggested >= 0) {
+        const url = this.suggestions[this.suggested].url
+        this.hideSuggestions()
+        this.navigate(url)
+        this.address.blur()
+      } else if (e.key === 'Escape') {
+        this.hideSuggestions()
+      } else if (e.key === 'Delete' && e.shiftKey && this.suggested >= 0) {
+        // As in Chrome: Shift+Delete forgets the one you are on.
+        forgetVisit(this.suggestions[this.suggested].url)
+        this.showSuggestions()
+      } else {
+        return
+      }
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    })
     this.address.addEventListener('blur', () => {
+      this.hideSuggestions()
       this.editing = false
       this.address.value = this.current.view.currentUrl() || this.current.url
     })
     this.address.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
+        this.hideSuggestions()
         this.navigate(this.address.value)
         this.address.blur()
       } else if (e.key === 'Escape') {
@@ -168,6 +202,14 @@ export class BrowserPane implements AuxPane {
       e.stopPropagation()
     })
     bar.appendChild(this.address)
+
+    this.suggestBox = document.createElement('div')
+    this.suggestBox.className = 'browser-suggest'
+    this.suggestBox.hidden = true
+    // A press here must not blur the address bar first, which would hide the
+    // list before its click arrived.
+    this.suggestBox.addEventListener('mousedown', (e) => e.preventDefault())
+    bar.appendChild(this.suggestBox)
 
     // Only there when the page is not at 100%, like a browser's own indicator,
     // and clicking it puts things back — which is what you want after zooming
@@ -341,6 +383,53 @@ export class BrowserPane implements AuxPane {
     this.renderDownloads()
   }
 
+  private showSuggestions(): void {
+    this.suggestions = suggest(loadHistory(), this.address.value, Date.now())
+    this.suggested = -1
+    if (!this.suggestions.length) return this.hideSuggestions()
+    // Under the address field, as wide as it.
+    this.suggestBox.style.left = `${this.address.offsetLeft}px`
+    this.suggestBox.style.width = `${this.address.offsetWidth}px`
+    this.suggestBox.hidden = false
+    this.paintSuggestions()
+  }
+
+  private paintSuggestions(): void {
+    this.suggestBox.replaceChildren(
+      ...this.suggestions.map((s, i) => {
+        const row = document.createElement('div')
+        row.className = 'browser-suggestion' + (i === this.suggested ? ' selected' : '')
+        const title = document.createElement('span')
+        title.className = 'browser-suggestion-title'
+        title.textContent = s.title || s.url
+        const url = document.createElement('span')
+        url.className = 'browser-suggestion-url'
+        url.textContent = s.title ? s.url : ''
+        const forget = document.createElement('button')
+        forget.className = 'browser-suggestion-forget'
+        forget.textContent = '×'
+        forget.title = 'Remove from history (Shift+Delete)'
+        forget.addEventListener('click', (e) => {
+          e.stopPropagation()
+          forgetVisit(s.url)
+          this.showSuggestions()
+        })
+        row.append(title, url, forget)
+        row.addEventListener('click', () => {
+          this.hideSuggestions()
+          this.navigate(s.url)
+          this.address.blur()
+        })
+        return row
+      })
+    )
+  }
+
+  private hideSuggestions(): void {
+    this.suggestBox.hidden = true
+    this.suggested = -1
+  }
+
   private toggleDownloads(): void {
     this.downloadsPanel.hidden = !this.downloadsPanel.hidden
   }
@@ -510,6 +599,7 @@ export class BrowserPane implements AuxPane {
     // Hooks before the view, which can call them while it is being made.
     const hooks = {
       onNavigate: (next: string) => {
+        if (next !== tab.url) recordVisit(next)
         tab.url = next
         tab.label.textContent = tab.title || hostOf(next)
         if (tab === this.current) {
@@ -529,6 +619,7 @@ export class BrowserPane implements AuxPane {
         if (tab === this.current) this.setStatus(message)
       },
       onTitle: (title: string) => {
+        recordTitle(tab.view.currentUrl() || tab.url, title)
         tab.title = title
         tab.label.textContent = title
         tab.button.title = title
