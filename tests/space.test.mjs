@@ -289,6 +289,16 @@ console.log('Folder sizes')
     const french = '1\u202f234\u202f567 octets de données sont stockés dans 456\u202f789 octets.'
     assert.deepEqual(S.parseCompactSummary(french), { data: 1234567, stored: 456789 })
     assert.equal(S.parseCompactSummary('nothing useful'), null)
+    // Measured on this repository: a folder whose name is two numbers, the
+    // first larger than any total, read as the totals gave "2 B on disk".
+    const listing =
+      ' Listing C:\\work\\db\\migrations\\20260911120000_push_e2e_keys\\\r\n' +
+      ' Listing C:\\work\\fixtures\\\r\n\r\n' +
+      'Of 53856 files within 5962 directories\r\n' +
+      '0 are compressed and 53856 are not compressed.\r\n' +
+      '27.964.289.443 total bytes of data are stored in 27.964.289.443 bytes.\r\n' +
+      'The compression ratio is 1,0 to 1.\r\n'
+    assert.deepEqual(S.parseCompactSummary(listing), { data: 27964289443, stored: 27964289443 })
   })
 }
 

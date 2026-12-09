@@ -307,7 +307,12 @@ export function compressor(): SpaceCompressor {
  */
 export function parseCompactSummary(text: string): { data: number; stored: number } | null {
   let best: { data: number; stored: number } | null = null
-  for (const line of text.split(/\r?\n/)) {
+  // Only the summary at the end, and never a line naming a folder: `/s` lists
+  // every folder it enters, and one called `20260911120000_push_e2e_keys` is
+  // two numbers, the first huge. Read as the totals, it made a 26 GB project
+  // "2 B on disk, 100% saved by compression".
+  const lines = text.split(/\r?\n/).filter((l) => l.trim() && !/[\\/]/.test(l))
+  for (const line of lines.slice(-6)) {
     const numbers = (line.match(/\d[\d,.\u00a0\u202f' ]*\d|\d/g) ?? []).map((n) => Number(n.replace(/\D/g, '')))
     if (numbers.length !== 2) continue
     const [data, stored] = numbers
