@@ -8429,6 +8429,11 @@ html.translucent .titlebar {
   color: var(--text);
 }
 
+.browser-tab.dragging {
+  opacity: 0.75;
+  cursor: grabbing;
+}
+
 .browser-tab.loading .browser-tab-label {
   opacity: 0.6;
 }

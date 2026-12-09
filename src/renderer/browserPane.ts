@@ -577,6 +577,7 @@ export class BrowserPane implements AuxPane {
     button.addEventListener('auxclick', (e) => {
       if (e.button === 1) this.closeTab(this.tabs.indexOf(tab))
     })
+    button.addEventListener('pointerdown', (e) => this.dragTab(tab, e))
 
     this.tabs.splice(at, 0, tab)
     this.strip.insertBefore(button, this.strip.children[at] ?? null)
@@ -584,6 +585,53 @@ export class BrowserPane implements AuxPane {
     this.strip.hidden = this.tabs.length < 2
     this.element.dataset.ownTabs = this.tabs.length < 2 ? 'new' : 'all'
     return tab
+  }
+
+  /**
+   * Dragging a tab along the strip to reorder it. It moves as the pointer
+   * passes the middle of its neighbour, and it is put on show as it starts
+   * to move, as in a browser.
+   */
+  private dragTab(tab: Tab, down: PointerEvent): void {
+    if (down.button !== 0 || (down.target as HTMLElement).classList.contains('browser-tab-close')) return
+    const startX = down.clientX
+    let dragging = false
+    const move = (e: PointerEvent): void => {
+      if (!dragging && Math.abs(e.clientX - startX) < 5) return
+      if (!dragging) {
+        dragging = true
+        tab.button.classList.add('dragging')
+        tab.button.setPointerCapture(down.pointerId)
+        // The tab being dragged is the one you are looking at, as in a browser.
+        if (tab !== this.current) this.select(this.tabs.indexOf(tab))
+      }
+      const from = this.tabs.indexOf(tab)
+      const mids = this.tabs.map((t) => {
+        const r = t.button.getBoundingClientRect()
+        return r.left + r.width / 2
+      })
+      const to = dropIndex(mids, e.clientX, from)
+      if (to !== from) this.moveTab(from, to)
+    }
+    const up = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      tab.button.classList.remove('dragging')
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+
+  /** Moves a tab to another place in the strip; the one on show stays on show. */
+  private moveTab(from: number, to: number): void {
+    const shown = this.current
+    const [tab] = this.tabs.splice(from, 1)
+    this.tabs.splice(to, 0, tab)
+    this.strip.insertBefore(tab.button, this.tabs[to + 1]?.button ?? null)
+    this.active = this.tabs.indexOf(shown)
+    this.saveTabs()
   }
 
   private closeTab(index: number): void {
@@ -659,6 +707,18 @@ export class BrowserPane implements AuxPane {
     this.back.disabled = !history.back
     this.forward.disabled = !history.forward
   }
+}
+
+/**
+ * Where a dragged tab belongs, given the middles of the tabs as they now
+ * stand (its own included) and the pointer: past a neighbour's middle, it
+ * takes that neighbour's place. Exported for the tests.
+ */
+export function dropIndex(mids: number[], x: number, from: number): number {
+  let to = from
+  while (to > 0 && x < mids[to - 1]) to--
+  while (to < mids.length - 1 && x > mids[to + 1]) to++
+  return to
 }
 
 /** Which tab is on show after closing one: the one after it, or the last. */

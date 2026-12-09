@@ -16,6 +16,7 @@ All notable changes to this project.
   using `iaw browser` act on the tab on show; `iaw browser tabs` lists them,
   `tab --new [URL]`, `--select N` and `--close N` manage them, and a click
   that opens a new tab says so and carries on in it.
+  Drag a tab along the strip to reorder.
 - **A downloads list in the browser pane.** `⤓` appears in the address bar
   once something downloads, and the list opens by itself for a new one:
   progress, Cancel, and Open or Show in folder when it is done. A program

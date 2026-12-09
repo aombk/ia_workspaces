@@ -52,7 +52,7 @@ const { isPhantomExit, classifyReapIdentity, mayReap } = await import(
   `file://${out}/phantomExit.js`
 )
 const { buildTree, flattenPanes } = await import(`file://${out}/controlSurface.js`)
-const { normalise, tabAfterClose, pageMenuEntries, downloadMeta, formatBytes } = await import(`file://${out}/browserPane.js`)
+const { normalise, tabAfterClose, dropIndex, pageMenuEntries, downloadMeta, formatBytes } = await import(`file://${out}/browserPane.js`)
 const { stepZoom } = await import(`file://${out}/auxPane.js`)
 const {
   withBinDir,
@@ -825,6 +825,15 @@ console.log('Browser address bar')
   check('a real URL is left alone', () => {
     assert.equal(normalise('https://example.com/a?b=c'), 'https://example.com/a?b=c')
     assert.equal(normalise('  http://x.dev  '), 'http://x.dev')
+  })
+
+  check('a dragged tab takes a neighbour's place once past its middle', () => {
+    const mids = [50, 150, 250, 350]
+    assert.equal(dropIndex(mids, 140, 0), 0, 'not past the next one yet')
+    assert.equal(dropIndex(mids, 160, 0), 1)
+    assert.equal(dropIndex(mids, 400, 0), 3, 'all the way right')
+    assert.equal(dropIndex(mids, 10, 3), 0, 'all the way left')
+    assert.equal(dropIndex(mids, 240, 2), 2, 'over itself')
   })
 
   check('closing a browser tab shows the one after it, or the last', () => {
