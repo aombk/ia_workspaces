@@ -547,6 +547,8 @@ async function captureOutOfSight(guest: WebContents, width: number, height: numb
     width,
     height,
     useContentSize: true,
+    // Or Windows trims it to the screen's working area (measured: 1080 came out 1050).
+    enableLargerThanScreen: true,
     webPreferences: { offscreen: true, session: guest.session, sandbox: true, contextIsolation: true, nodeIntegration: false },
   })
   try {
@@ -556,6 +558,7 @@ async function captureOutOfSight(guest: WebContents, width: number, height: numb
       if (!isWebUrl(next)) e.preventDefault()
     })
     page.audioMuted = true
+    twin.setContentSize(width, height)
     await Promise.race([page.loadURL(url).catch(() => undefined), sleep(20_000)])
     // A moment for late images and fonts, then the spot the pane was at.
     await sleep(600)
