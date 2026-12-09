@@ -24,6 +24,7 @@
 import { backend } from '../backend'
 import { DomBrowserView, type BrowserEdit, type BrowserMenuParams, type BrowserShortcut } from './browserView'
 import { hideContextMenu, showContextMenu, type MenuEntry } from './ui/contextMenu'
+import { DEVICES, type BrowserEmulationInfo, type DevicePreset } from '../shared/devices'
 import { forgetVisit, loadHistory, recordTitle, recordVisit, suggest, type HistoryEntry } from './browserHistory'
 import { stepZoom, ZOOM_DEFAULT, type AuxPane, type PaneZoom } from './auxPane'
 import { isRunnable, type BrowserDownloadInfo, type BrowserTabInfo, type BrowserTabsReply, type BrowserTabsRequest } from '../shared/browserTabs'
@@ -61,6 +62,15 @@ function listenForDownloads(): void {
   })
 }
 
+let listeningEmulation = false
+function listenForEmulation(): void {
+  if (listeningEmulation) return
+  listeningEmulation = true
+  backend().onBrowserEmulation?.((e) => {
+    for (const pane of panes.values()) if (pane.hasGuest(e.guestId)) pane.onEmulation(e)
+  })
+}
+
 /** Most kept in a pane's list; the oldest finished ones go. */
 const MAX_DOWNLOADS = 50
 
@@ -86,6 +96,10 @@ interface Tab {
   status: string
   button: HTMLButtonElement
   label: HTMLSpanElement
+  /** Laid out as a device by this pane (main has been asked). */
+  emulated?: boolean
+  /** Laid out as a device by an agent: what it said. */
+  agentDevice?: BrowserEmulationInfo | null
 }
 
 export class BrowserPane implements AuxPane {
@@ -114,6 +128,13 @@ export class BrowserPane implements AuxPane {
   private readonly downloadsList: HTMLDivElement
   /** Newest first. */
   private downloads: BrowserDownloadInfo[] = []
+  /** The device the pane shows its pages as; null for the pane's own size. */
+  private device: DevicePreset | null = null
+  /** The zoom you had before a device that needed the page zoomed out to fit. */
+  private userZoom: number | null = null
+  private readonly deviceButton: HTMLButtonElement
+  private readonly deviceBadge: HTMLButtonElement
+  private deviceTimer: ReturnType<typeof setTimeout> | null = null
   /** Suggestions from history under the address bar while you type. */
   private readonly suggestBox: HTMLDivElement
   private suggestions: HistoryEntry[] = []
@@ -221,7 +242,16 @@ export class BrowserPane implements AuxPane {
     this.zoomBadge.addEventListener('click', () => this.setZoom(ZOOM_DEFAULT))
     bar.appendChild(this.zoomBadge)
 
+    // Which device the page is seen as, when it is not the pane's own size.
+    this.deviceBadge = document.createElement('button')
+    this.deviceBadge.className = 'browser-zoom browser-device-badge'
+    this.deviceBadge.hidden = true
+    this.deviceBadge.addEventListener('click', () => this.resetDevice())
+    bar.appendChild(this.deviceBadge)
+
     bar.appendChild(navButton('⌕', 'Find in page (Ctrl+F)', () => this.openFind()))
+    this.deviceButton = navButton('▯', 'See the page as a phone, tablet, laptop or desktop', () => this.deviceMenu())
+    bar.appendChild(this.deviceButton)
     bar.appendChild(navButton('+', 'New tab (Ctrl+T)', () => this.newTab()))
 
     this.downloadsButton = navButton('⤓', 'Downloads', () => this.toggleDownloads())
@@ -316,6 +346,13 @@ export class BrowserPane implements AuxPane {
     panes.set(paneId, this)
     answerAgents()
     listenForDownloads()
+    listenForEmulation()
+    // A device layout is sized to the pane: done again when the pane resizes.
+    new ResizeObserver(() => {
+      if (!this.device) return
+      if (this.deviceTimer) clearTimeout(this.deviceTimer)
+      this.deviceTimer = setTimeout(() => this.applyDevice(), 150)
+    }).observe(this.views)
 
     const start = urls.map(normalise).filter(Boolean).slice(0, MAX_TABS)
     if (!start.length) start.push(normalise(home) || DEFAULT_URL)
@@ -433,6 +470,95 @@ export class BrowserPane implements AuxPane {
   private hideSuggestions(): void {
     this.suggestBox.hidden = true
     this.suggested = -1
+  }
+
+  private deviceMenu(): void {
+    const r = this.deviceButton.getBoundingClientRect()
+    const agent = this.current.agentDevice
+    showContextMenu(r.left, r.bottom + 4, [
+      { label: "This pane's size", checked: !this.device && !agent, onClick: () => this.resetDevice() },
+      'separator',
+      ...DEVICES.map((d) => ({
+        label: d.label,
+        shortcut: `${d.width} × ${d.height}`,
+        checked: this.device?.name === d.name,
+        onClick: () => this.setDevice(d),
+      })),
+    ])
+  }
+
+  private setDevice(d: DevicePreset | null): void {
+    this.device = d
+    this.applyDevice()
+  }
+
+  /** Back to the pane's own size, whoever set the device. */
+  private resetDevice(): void {
+    for (const tab of this.tabs) {
+      const id = tab.view.webContentsId()
+      if (tab.agentDevice && id !== null) backend().browserEmulate?.(id, null)
+      tab.agentDevice = null
+    }
+    this.setDevice(null)
+  }
+
+  /**
+   * Lays every tab out as the pane's device. One no wider than the pane is
+   * emulated at its width and the pane's height, so all of it scrolls into
+   * view; a computer wider than the pane is shown whole by zooming the page
+   * out instead, since an emulated size the pane cannot show would be cut
+   * off (and a scaled one loses the agent's clicks: measured).
+   */
+  private applyDevice(): void {
+    const d = this.device
+    const w = this.views.clientWidth
+    const h = this.views.clientHeight
+    if (d && (w < 50 || h < 50)) return // out of sight: done when it is shown
+    const zoomOut = !!d && !d.mobile && d.width > w
+    for (const tab of this.tabs) {
+      const id = tab.view.webContentsId()
+      if (id === null || tab.agentDevice) continue
+      if (d && !zoomOut) {
+        backend().browserEmulate?.(id, { width: d.width, height: Math.max(200, Math.min(h, 4000)), mobile: d.mobile, label: d.label })
+        tab.emulated = true
+      } else if (tab.emulated) {
+        backend().browserEmulate?.(id, null)
+        tab.emulated = false
+      }
+    }
+    // The page's edges, drawn: the pane's own size, or the device's width.
+    const framed = !!d && !zoomOut && d.width < w
+    this.views.classList.toggle('device', framed)
+    if (framed) this.views.style.setProperty('--device-width', `${d!.width}px`)
+    if (d) {
+      if (this.userZoom === null) this.userZoom = this.zoomFactor
+      this.applyZoom(zoomOut ? w / d.width : ZOOM_DEFAULT)
+    } else if (this.userZoom !== null) {
+      this.applyZoom(this.userZoom)
+      this.userZoom = null
+    }
+    this.showDevice()
+  }
+
+  /** An agent laid one of this pane's pages out as a device, or stopped. */
+  onEmulation(e: BrowserEmulationInfo): void {
+    const tab = this.tabs.find((t) => t.view.webContentsId() === e.guestId)
+    if (!tab) return
+    if (e.byAgent) tab.agentDevice = e.width === null ? null : e
+    else if (e.width === null) tab.agentDevice = null
+    this.showDevice()
+  }
+
+  private showDevice(): void {
+    const agent = this.current?.agentDevice
+    const d = this.device
+    let text = ''
+    if (agent) text = `${agent.label ?? `${agent.width} × ${agent.height}`} · agent`
+    else if (d) text = this.userZoom !== null && this.zoomFactor !== ZOOM_DEFAULT ? `${d.label} · ${Math.round(this.zoomFactor * 100)}%` : d.label
+    this.deviceBadge.hidden = !text
+    this.deviceBadge.textContent = text
+    this.deviceBadge.title = agent ? 'An agent is seeing this page as that device; click for the pane size again' : 'Seen as that device; click for the pane size again'
+    this.deviceButton.classList.toggle('active', !!text)
   }
 
   private toggleDownloads(): void {
@@ -646,6 +772,11 @@ export class BrowserPane implements AuxPane {
         if (tab === this.current) this.shortcut(name)
       },
       onContextMenu: (params: BrowserMenuParams) => this.pageMenu(tab, params),
+      // A new tab, or one whose page came back, takes the pane's device.
+      onAttached: () => {
+        tab.emulated = false
+        if (this.device) this.applyDevice()
+      },
       // A click back in the page never reaches this document, where the menu
       // listens for one, so the page says so instead.
       onPress: () => {
@@ -762,6 +893,7 @@ export class BrowserPane implements AuxPane {
     this.element.title = tab.title
     this.setStatus(tab.status)
     this.refreshNav()
+    this.showDevice()
   }
 
   private saveTabs(): void {
@@ -786,10 +918,19 @@ export class BrowserPane implements AuxPane {
     for (const tab of this.tabs) tab.view.stopFind()
   }
 
+  /** Zoom you asked for: it ends a device layout, which sets its own. */
   private setZoom(factor: number): void {
+    if (this.device) {
+      this.device = null
+      this.applyDevice()
+    }
+    this.applyZoom(factor)
+  }
+
+  private applyZoom(factor: number): void {
     this.zoomFactor = factor
     for (const tab of this.tabs) tab.view.setZoom(factor)
-    this.zoomBadge.hidden = factor === ZOOM_DEFAULT
+    this.zoomBadge.hidden = factor === ZOOM_DEFAULT || this.device !== null
     this.zoomBadge.textContent = `${Math.round(factor * 100)}%`
   }
 

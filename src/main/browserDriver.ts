@@ -49,6 +49,8 @@ import { IPC } from '../shared/ipc'
 import type { BrowserTabOp, BrowserTabsReply } from '../shared/browserTabs'
 import { newTabRequests } from './browserGuard'
 import { GifEncoder } from './gifEncoder'
+import { emulate, emulation, reapply } from './browserEmulation'
+import { DEVICES, device } from '../shared/devices'
 import {
   finder,
   hasScript,
@@ -128,6 +130,8 @@ export interface BrowserCommand {
   /** `tab`: what to do, and to which tab (from 1). */
   tabOp?: Exclude<BrowserTabOp, 'list'>
   index?: number
+  /** `viewport`: a device preset (see `shared/devices.ts`). */
+  device?: string
   /** `type` key by key (true) or all at once (false); unset, it picks (see `type`). */
   keys?: boolean
   /** `eval`: the script, run in the page as the console would. */
@@ -607,8 +611,6 @@ export class BrowserDriver {
   private readonly panes = new Map<string, WebContents>()
   private readonly consoles = new Map<number, ConsoleLine[]>()
   private readonly network = new Map<number, NetLine[]>()
-  /** `viewport` sizes in force, by page id, to put back after a sized screenshot. */
-  private readonly viewports = new Map<number, Electron.Parameters>()
   /** `record`, by the pane page's id. */
   private readonly recordings = new Map<number, Recording>()
   private readonly netSessions = new WeakSet<Session>()
@@ -661,7 +663,6 @@ export class BrowserDriver {
     guest.once('destroyed', () => {
       this.consoles.delete(guest.id)
       this.network.delete(guest.id)
-      this.viewports.delete(guest.id)
       this.protocols.delete(guest.id)
       this.rootOf.delete(guest.id)
       const list = this.popups.get(root)
@@ -1062,18 +1063,25 @@ export class BrowserDriver {
       const image = await soon<Electron.NativeImage | null>(wc.capturePage(rect), null, 5000)
       if (!image || image.isEmpty()) return { ok: false, error: 'the page did not draw it; show the pane, then try again' }
       png = image.toPNG()
-    } else if (sized && proto) {
-      // Laid out at that size for the moment of the shot, then put back.
+    } else if ((sized || emulation(wc)) && proto) {
+      // Laid out at that size for the moment of the shot, then put back. A
+      // page seen as a device is shot whole at the device's size, not cut to
+      // the part the pane has room for.
       const view = (await wc.executeJavaScript('({ w: innerWidth, h: innerHeight })', true)) as { w: number; h: number }
-      await proto.send('Emulation.setDeviceMetricsOverride', { width: size(cmd.width, view.w), height: size(cmd.height, view.h), deviceScaleFactor: 1, mobile: false })
+      const em = emulation(wc)
+      await proto.send('Emulation.setDeviceMetricsOverride', {
+        width: size(cmd.width, em?.width ?? view.w),
+        height: size(cmd.height, em?.height ?? view.h),
+        deviceScaleFactor: 1,
+        mobile: em?.mobile ?? false,
+      })
       try {
         await sleep(200)
         png = await capture(wc, proto, !!cmd.full)
       } finally {
         await proto.send('Emulation.clearDeviceMetricsOverride').catch(() => undefined)
         // Clearing that clears a `viewport` too (measured): put it back.
-        const kept = this.viewports.get(wc.id)
-        if (kept) wc.enableDeviceEmulation(kept)
+        reapply(wc)
       }
     } else {
       png = await capture(wc, proto, !!cmd.full)
@@ -1151,26 +1159,21 @@ export class BrowserDriver {
    */
   private async viewport(wc: WebContents, cmd: BrowserCommand): Promise<BrowserResult> {
     if (cmd.reset) {
-      wc.disableDeviceEmulation()
-      this.viewports.delete(wc.id)
+      emulate(wc, null)
+    } else if (cmd.device) {
+      const d = device(cmd.device)
+      if (!d) return { ok: false, error: `no device called ${cmd.device}: ${DEVICES.map((x) => x.name).join(', ')}` }
+      emulate(wc, { width: d.width, height: d.height, mobile: d.mobile, label: d.label, byAgent: true })
     } else {
       const { width, height } = cmd
       const ok = (n: number | undefined) => n !== undefined && Number.isInteger(n) && n >= 200 && n <= 4000
-      if (!ok(width) || !ok(height)) return { ok: false, error: 'viewport needs --width and --height, from 200 to 4000 (or --reset)' }
-      const params: Electron.Parameters = {
-        screenPosition: cmd.mobile ? 'mobile' : 'desktop',
-        screenSize: { width: width!, height: height! },
-        viewPosition: { x: 0, y: 0 },
-        deviceScaleFactor: 0,
-        viewSize: { width: width!, height: height! },
-        scale: 1,
-      }
-      wc.enableDeviceEmulation(params)
-      this.viewports.set(wc.id, params)
+      if (!ok(width) || !ok(height)) return { ok: false, error: `viewport needs --device (${DEVICES.map((x) => x.name).join(', ')}), or --width and --height from 200 to 4000, or --reset` }
+      emulate(wc, { width: width!, height: height!, mobile: !!cmd.mobile, label: null, byAgent: true })
     }
     await sleep(150)
     const size = (await wc.executeJavaScript('({ width: innerWidth, height: innerHeight })', true)) as { width: number; height: number }
-    return { ok: true, data: { viewport: size } }
+    const mobileNote = emulation(wc)?.mobile ? "laid out as a mobile browser, with its user agent from the next load on (iaw browser reload for a site's phone version)" : undefined
+    return { ok: true, data: { viewport: size, note: mobileNote } }
   }
 
   /**

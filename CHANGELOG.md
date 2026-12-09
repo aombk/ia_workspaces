@@ -6,6 +6,14 @@ All notable changes to this project.
 
 ### Added
 
+- **See a page as a phone, tablet, laptop or desktop** from the browser
+  pane's `▯` button. A phone or tablet is laid out at its width in the
+  middle of the pane, as a mobile browser with its user agent; a laptop or
+  desktop wider than the pane is shown whole, zoomed out to fit. A badge in
+  the address bar says which, and a click on it goes back to the pane's own
+  size. Agents get the same with `iaw browser viewport --device phone`
+  (`tablet`, `laptop`, `desktop`), the badge shows that too, and a
+  screenshot of a page seen as a device is taken whole at the device's size.
 - **More for agents driving the browser pane**, the rest of what Claude in
   Chrome offers:
   - `iaw browser eval --js CODE` (or `--file F.js`) runs a script in the

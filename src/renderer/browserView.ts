@@ -33,6 +33,8 @@ export interface BrowserViewHooks {
   onContextMenu(params: BrowserMenuParams): void
   /** A press anywhere in the page (which this document never sees). */
   onPress(): void
+  /** The page has its WebContents (again, after a crash): main can now act on it. */
+  onAttached?(guestId: number): void
 }
 
 /**
@@ -215,6 +217,7 @@ export class DomBrowserView implements BrowserView {
     this.guestId = id
     newTabTargets.set(id, (url, background) => this.hooks.onNewTab(url, background))
     this.bindForAgents()
+    this.hooks.onAttached?.(id)
   }
 
   /** Tells main which page is this pane's, so `iaw browser` can drive it. See `browserDriver.ts`. */

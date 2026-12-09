@@ -292,6 +292,10 @@ export interface Backend {
   onBrowserDownload?(cb: (d: import('../shared/browserTabs').BrowserDownloadInfo) => void): () => void
   /** A button in a browser pane's downloads list. */
   browserDownloadAction?(id: number, action: import('../shared/browserTabs').BrowserDownloadAction): void
+  /** A browser pane's page seen as another device, or as itself again with null (see `main/browserEmulation.ts`). */
+  browserEmulate?(guestId: number, spec: { width: number; height: number; mobile: boolean; label: string | null } | null): void
+  /** Which device a pane's page is being seen as, whoever set it. */
+  onBrowserEmulation?(cb: (e: import('../shared/devices').BrowserEmulationInfo) => void): () => void
   /** The pull request for `branch`, from the GitHub CLI, or null. Cached for minutes. See `main/pullRequest.ts`. */
   gitPullRequest(cwd: string, branch: string): Promise<PullRequestStatus | null>
   /** Directory listing for the file tree, folders first. */

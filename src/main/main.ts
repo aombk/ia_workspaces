@@ -121,6 +121,7 @@ import { primeToolPath } from './toolPath'
 import { refreshPanePath } from './windowsPath'
 import { copyGuestImage, guardBrowserPane } from './browserGuard'
 import { downloadAction } from './browserDownloads'
+import { emulateFromPane } from './browserEmulation'
 import { MAIN_OWNED_FIELDS } from './rendererState'
 import { StateHub } from './stateHub'
 import { AppWindows } from './appWindows'
@@ -1887,6 +1888,9 @@ function bootApp(): void {
       if (typeof paneId === 'string' && typeof guestId === 'number') browserDriver.bind(paneId, guestId, e.sender)
     })
     listen(IPC.browserTabsReply, (e, reply: unknown) => browserDriver.tabsReply(e.sender, reply))
+    listen(IPC.browserEmulate, (e, guestId: unknown, spec: unknown) => {
+      if (typeof guestId === 'number') emulateFromPane(e.sender, guestId, spec)
+    })
     listen(IPC.browserDownloadAction, (e, id: unknown, action: unknown) => {
       if (typeof id === 'number' && (action === 'open' || action === 'show' || action === 'cancel')) downloadAction(e.sender, id, action)
     })

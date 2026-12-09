@@ -229,6 +229,8 @@ export const IPC = {
   browserCopyImage: 'browser:copy-image',
   onBrowserDownload: 'browser:download',
   browserDownloadAction: 'browser:download-action',
+  onBrowserEmulation: 'browser:emulation',
+  browserEmulate: 'browser:emulate',
 } as const
 
 export type MenuAction =

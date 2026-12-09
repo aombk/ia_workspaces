@@ -506,6 +506,8 @@ await check('browser drives the browser pane in this workspace, after asking', a
     assert.deepEqual([browsed.at(-1).failed, browsed.at(-1).pattern], [true, 'api/'])
     assert.equal((await cli('browser', 'viewport', '--width', '390', '--height', '844', '--mobile')).code, 0)
     assert.deepEqual([browsed.at(-1).width, browsed.at(-1).height, browsed.at(-1).mobile], [390, 844, true])
+    assert.equal((await cli('browser', 'viewport', '--device', 'tablet')).code, 0)
+    assert.equal(browsed.at(-1).device, 'tablet')
     assert.equal((await cli('browser', 'record', '--stop', '--out', 'r.gif')).code, 0)
     assert.equal(browsed.at(-1).recordOp, 'stop')
     assert.ok(path.isAbsolute(browsed.at(-1).out))

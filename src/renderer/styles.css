@@ -8455,6 +8455,22 @@ html.translucent .titlebar {
   height: 100%;
 }
 
+/*
+ * A page seen as a phone or tablet: the device's width, in the middle, with
+ * the pane's own colour either side, so its edges show.
+ */
+.browser-views.device {
+  background: var(--bg-sunken, var(--bg));
+}
+
+.browser-views.device > .browser-view {
+  left: 50%;
+  right: auto;
+  width: var(--device-width, 100%);
+  transform: translateX(-50%);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
 .browser-views > .browser-view.background {
   visibility: hidden;
   pointer-events: none;
@@ -8540,6 +8556,10 @@ html.translucent .titlebar {
 }
 
 /* Downloads: a list under the address bar. */
+.browser-btn.active {
+  color: var(--accent);
+}
+
 .browser-downloads-btn.busy {
   color: var(--accent);
 }

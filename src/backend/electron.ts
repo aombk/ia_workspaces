@@ -82,6 +82,8 @@ export function createElectronBackend(): Backend {
     browserCopyImage: (guestId, x, y) => api.browserCopyImage(guestId, x, y),
     onBrowserDownload: (cb) => api.on.browserDownload(cb),
     browserDownloadAction: (id, action) => api.browserDownloadAction(id, action),
+    browserEmulate: (guestId, spec) => api.browserEmulate(guestId, spec),
+    onBrowserEmulation: (cb) => api.on.browserEmulation(cb),
     gitPullRequest: (cwd, branch) => api.gitPullRequest(cwd, branch),
     setTranslucent: (translucent) => api.setTranslucent(translucent),
     readDir: (dir, showHidden) => api.readDir(dir, showHidden),

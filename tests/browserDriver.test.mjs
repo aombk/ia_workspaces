@@ -35,6 +35,8 @@ await build({ entryPoints: { tabs: 'src/shared/browserTabs.ts' }, bundle: true, 
 const { isRunnable } = createRequire(import.meta.url)(path.join(out, 'tabs.js'))
 await build({ entryPoints: { gif: 'src/main/gifEncoder.ts' }, bundle: true, platform: 'node', format: 'cjs', outdir: out })
 const { GifEncoder, lzw, paletteIndex, PALETTE } = createRequire(import.meta.url)(path.join(out, 'gif.js'))
+await build({ entryPoints: { devices: 'src/shared/devices.ts' }, bundle: true, platform: 'node', format: 'cjs', outdir: out })
+const { device, mobileUserAgent } = createRequire(import.meta.url)(path.join(out, 'devices.js'))
 
 /** GIF's LZW backwards, to check the encoder against: the sub-blocks in, the indices out. */
 function unlzw(blocks) {
@@ -106,6 +108,14 @@ check('a recording keeps changed rectangles only, and a still page adds no frame
   assert.deepEqual([...file.subarray(second + 1, second + 9)], [5, 0, 3, 0, 1, 0, 1, 0])
   const gce = file.lastIndexOf(0xf9, second)
   assert.equal(file[gce + 3] | (file[gce + 4] << 8), 100, 'the last frame lasts until the stop: 1 s')
+})
+
+check('devices by name, and the user agent a phone or tablet sends', () => {
+  assert.deepEqual([device('Phone').width, device(' tablet ').mobile, device('desktop').width], [390, true, 1920])
+  assert.equal(device('watch'), undefined)
+  const desk = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Electron/43.0.0 Safari/537.36'
+  assert.equal(mobileUserAgent(desk, true), 'Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36')
+  assert.equal(mobileUserAgent(desk, false), 'Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'a tablet does not say Mobile')
 })
 
 check('a downloaded program is not opened from the list', () => {
