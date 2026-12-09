@@ -490,6 +490,27 @@ await check('browser drives the browser pane in this workspace, after asking', a
     assert.deepEqual([browsed.at(-1).tabOp, browsed.at(-1).index], ['select', 2])
     assert.match((await cli('browser', 'tab', '--close', 'x')).stderr, /--close needs a tab number/)
     assert.equal((await cli('browser', 'tabs')).code, 0)
+    assert.equal((await cli('browser', 'eval', '--js', 'document.title')).code, 0)
+    assert.deepEqual([browsed.at(-1).action, browsed.at(-1).js], ['eval', 'document.title'])
+    const script = path.join(os.tmpdir(), `iaw-eval-${process.pid}.js`)
+    fs.writeFileSync(script, 'location.href\n')
+    try {
+      assert.equal((await cli('browser', 'eval', '--file', script)).code, 0)
+      assert.equal(browsed.at(-1).js, 'location.href\n', 'the script from the file')
+      assert.equal(browsed.at(-1).files, undefined, 'not an upload')
+    } finally {
+      fs.rmSync(script, { force: true })
+    }
+    assert.match((await cli('browser', 'eval')).stderr, /eval needs --js/)
+    assert.equal((await cli('browser', 'network', '--failed', '--pattern', 'api/')).code, 0)
+    assert.deepEqual([browsed.at(-1).failed, browsed.at(-1).pattern], [true, 'api/'])
+    assert.equal((await cli('browser', 'viewport', '--width', '390', '--height', '844', '--mobile')).code, 0)
+    assert.deepEqual([browsed.at(-1).width, browsed.at(-1).height, browsed.at(-1).mobile], [390, 844, true])
+    assert.equal((await cli('browser', 'record', '--stop', '--out', 'r.gif')).code, 0)
+    assert.equal(browsed.at(-1).recordOp, 'stop')
+    assert.ok(path.isAbsolute(browsed.at(-1).out))
+    assert.match((await cli('browser', 'record')).stderr, /record needs --start or --stop/)
+    assert.equal((await cli('browser', 'find', '--text', 'buy')).code, 0)
     assert.match((await cli('browser', 'scroll', '--dy', 'lots')).stderr, /--dy needs a number/)
     assert.match((await cli('browser', 'dance')).stderr, /browser needs an action/)
   } finally {

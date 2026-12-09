@@ -28,11 +28,39 @@ await build({
     },
   ],
 })
-const { parseChord, editCommand, fillScript, freePath, electronKey, keystrokes } = createRequire(import.meta.url)(path.join(out, 'driver.js'))
+const { parseChord, editCommand, fillScript, freePath, electronKey, keystrokes, matcher } = createRequire(import.meta.url)(path.join(out, 'driver.js'))
 await build({ entryPoints: { scripts: 'src/main/browserScripts.ts' }, bundle: true, platform: 'node', format: 'cjs', outdir: out })
 const scripts = createRequire(import.meta.url)(path.join(out, 'scripts.js'))
 await build({ entryPoints: { tabs: 'src/shared/browserTabs.ts' }, bundle: true, platform: 'node', format: 'cjs', outdir: out })
 const { isRunnable } = createRequire(import.meta.url)(path.join(out, 'tabs.js'))
+await build({ entryPoints: { gif: 'src/main/gifEncoder.ts' }, bundle: true, platform: 'node', format: 'cjs', outdir: out })
+const { GifEncoder, lzw, paletteIndex, PALETTE } = createRequire(import.meta.url)(path.join(out, 'gif.js'))
+
+/** GIF's LZW backwards, to check the encoder against: the sub-blocks in, the indices out. */
+function unlzw(blocks) {
+  const min = blocks[0]
+  const bytes = []
+  for (let i = 1; blocks[i]; i += blocks[i] + 1) bytes.push(...blocks.subarray(i + 1, i + 1 + blocks[i]))
+  const clear = 1 << min, eoi = clear + 1
+  let size = min + 1, table = [], prev = null, bit = 0
+  const reset = () => { table = []; for (let i = 0; i < clear; i++) table[i] = [i]; table[clear] = []; table[eoi] = []; size = min + 1; prev = null }
+  reset()
+  const out = []
+  for (;;) {
+    let code = 0
+    for (let b = 0; b < size; b++, bit++) code |= ((bytes[bit >> 3] >> (bit & 7)) & 1) << b
+    if (code === clear) { reset(); continue }
+    if (code === eoi) break
+    let entry
+    if (code < table.length) entry = table[code]
+    else entry = [...table[prev], table[prev][0]]
+    out.push(...entry)
+    if (prev !== null && table.length < 4096) table.push([...table[prev], entry[0]])
+    prev = code
+    if (table.length === 1 << size && size < 12) size++
+  }
+  return out
+}
 
 let passed = 0
 const check = (name, fn) => {
@@ -40,6 +68,45 @@ const check = (name, fn) => {
   passed++
   console.log('  ok', name)
 }
+
+check('a pattern is a case-blind regular expression, or plain text when it is not one', () => {
+  assert.ok(matcher('api/v[0-9]')('https://x.dev/API/v2/users'))
+  assert.ok(!matcher('api/v[0-9]')('https://x.dev/api/vx'))
+  assert.ok(matcher('(unclosed')('a (unclosed paren'), 'not a regular expression: plain text')
+  assert.ok(matcher(undefined)('anything'))
+})
+
+check('GIF LZW decodes back to what went in', () => {
+  const cases = [
+    Uint8Array.from([5]),
+    Uint8Array.from({ length: 1000 }, () => 7),
+    Uint8Array.from({ length: 20000 }, (_, i) => (i * 7919) % 256),
+    Uint8Array.from({ length: 60000 }, (_, i) => (i % 97) ^ (i >> 9)),
+  ]
+  for (const c of cases) assert.deepEqual(unlzw(lzw(c)), [...c], `length ${c.length}`)
+})
+
+check('a recording keeps changed rectangles only, and a still page adds no frames', () => {
+  assert.equal(PALETTE.length, 768)
+  const red = paletteIndex(255, 0, 0)
+  assert.deepEqual([...PALETTE.subarray(red * 3, red * 3 + 3)], [255, 0, 0])
+  const w = 20, h = 10
+  const frame = (paint) => { const b = new Uint8Array(w * h * 4).fill(255); paint(b); return b }
+  const gif = new GifEncoder(w, h)
+  gif.addFrame(frame(() => {}), 0)
+  gif.addFrame(frame(() => {}), 250)
+  assert.equal(gif.frameCount, 1, 'the same picture again is not a frame')
+  gif.addFrame(frame((b) => { const p = (3 * w + 5) * 4; b[p] = 0; b[p + 1] = 0; b[p + 2] = 255 }), 500)
+  assert.equal(gif.frameCount, 2)
+  const file = gif.finish(1500)
+  assert.equal(file.subarray(0, 6).toString(), 'GIF89a')
+  assert.equal(file.at(-1), 0x3b)
+  // The second image: a 1x1 rectangle at (5, 3), shown after 0.5 s.
+  const second = file.lastIndexOf(0x2c, file.length - 2)
+  assert.deepEqual([...file.subarray(second + 1, second + 9)], [5, 0, 3, 0, 1, 0, 1, 0])
+  const gce = file.lastIndexOf(0xf9, second)
+  assert.equal(file[gce + 3] | (file[gce + 4] << 8), 100, 'the last frame lasts until the stop: 1 s')
+})
 
 check('a downloaded program is not opened from the list', () => {
   for (const name of ['setup.exe', 'run.BAT', 'x.ps1', 'a.msi', 'tool.js', 'link.lnk ']) assert.ok(isRunnable(name), name)

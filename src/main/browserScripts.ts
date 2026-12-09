@@ -106,6 +106,15 @@ export const pointScript = (find: string, scroll = true): string =>
   return { x, y, visible: true, lands, blocker: lands ? '' : __iaw.describe(__iaw.at(x, y)) };
 `)
 
+/** The element brought into view, and its box on the frame's screen. */
+export const rectScript = (find: string): string =>
+  wrap(`
+  const el = ${find}; if (!el) return null;
+  el.scrollIntoView({ block: 'center', inline: 'center' });
+  const r = el.getBoundingClientRect();
+  return { x: r.left, y: r.top, width: r.width, height: r.height };
+`)
+
 /** The click a script can do, for an element no mouse can reach. */
 export const scriptClickScript = (find: string): string =>
   wrap(`const el = ${find}; if (!el) return false; el.scrollIntoView({ block: 'center' }); el.focus && el.focus(); el.click(); return true`)

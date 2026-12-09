@@ -6,6 +6,24 @@ All notable changes to this project.
 
 ### Added
 
+- **More for agents driving the browser pane**, the rest of what Claude in
+  Chrome offers:
+  - `iaw browser eval --js CODE` (or `--file F.js`) runs a script in the
+    page the way the DevTools console does: top-level `await`, the last
+    value printed, a promise waited for, an element as its HTML, the page's
+    own error message when it throws.
+  - `iaw browser network [--failed] [--pattern RE]`: the page's requests
+    with their status, or why they failed.
+  - `iaw browser find --text WORDS`: just the snapshot lines that match,
+    with their refs.
+  - `iaw browser viewport --width W --height H [--mobile]` lays the page out
+    at a phone's or a small window's size without changing the pane;
+    `--reset` puts it back.
+  - `iaw browser record --start [--fps N]` / `--stop [--out F.gif]`: an
+    animated GIF of what the page showed meanwhile, to watch or share what
+    was done. Only what changes is stored, so a still page costs nothing.
+  - `iaw browser screenshot --ref N`: just that element, close up.
+  - `console --pattern RE` keeps only matching lines.
 - **Tabs in the browser pane.** `+` in the address bar or Ctrl+T opens one,
   and a link that opens a new tab (or a middle click on a link) now gets a
   tab in the pane instead of replacing the page. Ctrl+W closes, Ctrl+Tab and

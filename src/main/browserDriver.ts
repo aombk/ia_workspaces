@@ -48,12 +48,14 @@ import path from 'node:path'
 import { IPC } from '../shared/ipc'
 import type { BrowserTabOp, BrowserTabsReply } from '../shared/browserTabs'
 import { newTabRequests } from './browserGuard'
+import { GifEncoder } from './gifEncoder'
 import {
   finder,
   hasScript,
   snapshotScript,
   textScript,
   pointScript,
+  rectScript,
   scriptClickScript,
   frameOffsetFromInside,
   childFrameOffsets,
@@ -88,6 +90,11 @@ export interface BrowserCommand {
     | 'downloads'
     | 'tabs'
     | 'tab'
+    | 'eval'
+    | 'network'
+    | 'find'
+    | 'viewport'
+    | 'record'
   url?: string
   ref?: string
   selector?: string
@@ -123,6 +130,20 @@ export interface BrowserCommand {
   index?: number
   /** `type` key by key (true) or all at once (false); unset, it picks (see `type`). */
   keys?: boolean
+  /** `eval`: the script, run in the page as the console would. */
+  js?: string
+  /** `console`, `network`: only lines matching this (a regular expression, any case). */
+  pattern?: string
+  /** `network`: only requests that failed or got a 4xx/5xx. */
+  failed?: boolean
+  /** `viewport`: the page's size in CSS pixels, as a phone or not; `reset` undoes it. */
+  width?: number
+  height?: number
+  mobile?: boolean
+  reset?: boolean
+  /** `record`: start or stop, and frames a second. */
+  recordOp?: 'start' | 'stop'
+  fps?: number
 }
 
 export type BrowserResult = { ok: true; data: unknown } | { ok: false; error: string }
@@ -132,6 +153,42 @@ interface ConsoleLine {
   text: string
   source: string
   at: number
+}
+
+interface NetLine {
+  method: string
+  url: string
+  /** 0 when it failed before an answer. */
+  status: number
+  type: string
+  error?: string
+  cached?: boolean
+  at: number
+}
+
+interface Recording {
+  wc: WebContents
+  gif: GifEncoder | null
+  started: number
+  stopped: number
+  stop: boolean
+  done: Promise<void>
+  frames: number
+}
+
+/**
+ * A pattern from the command line, as a case-blind regular expression; text
+ * that is not one is matched as plain text. Exported for the tests.
+ */
+export function matcher(pattern: string | undefined): (text: string) => boolean {
+  if (!pattern) return () => true
+  try {
+    const re = new RegExp(pattern, 'i')
+    return (text) => re.test(text)
+  } catch {
+    const lower = pattern.toLowerCase()
+    return (text) => text.toLowerCase().includes(lower)
+  }
 }
 
 interface Dialog {
@@ -149,6 +206,13 @@ interface Point {
 }
 
 const MAX_CONSOLE = 300
+const MAX_NETWORK = 500
+const MAX_EVAL_OUT = 20_000
+const EVAL_TIMEOUT_MS = 30_000
+/** A recording stops itself after this long, and is kept for `record --stop`. */
+const RECORD_MAX_MS = 180_000
+/** A recording is scaled down to at most this wide. */
+const RECORD_MAX_WIDTH = 960
 const MAX_TEXT = 100_000
 const MAX_ELEMENTS = 400
 /** `type` goes key by key on its own up to this many characters (see `type`). */
@@ -477,6 +541,10 @@ export function freePath(dir: string, name: string, taken: (p: string) => boolea
 export class BrowserDriver {
   private readonly panes = new Map<string, WebContents>()
   private readonly consoles = new Map<number, ConsoleLine[]>()
+  private readonly network = new Map<number, NetLine[]>()
+  /** `record`, by the pane page's id. */
+  private readonly recordings = new Map<number, Recording>()
+  private readonly netSessions = new WeakSet<Session>()
   private readonly protocols = new Map<number, Protocol>()
   /** Popup windows a pane's page opened (and theirs), oldest first, by the pane page's id. */
   private readonly popups = new Map<number, WebContents[]>()
@@ -513,6 +581,8 @@ export class BrowserDriver {
       this.watch(win.webContents, root)
     })
     this.watchDownloads(guest.session)
+    this.watchNetwork(guest.session)
+    this.network.set(guest.id, [])
     const lines: ConsoleLine[] = []
     this.consoles.set(guest.id, lines)
     guest.on('console-message', (event) => {
@@ -523,6 +593,7 @@ export class BrowserDriver {
     })
     guest.once('destroyed', () => {
       this.consoles.delete(guest.id)
+      this.network.delete(guest.id)
       this.protocols.delete(guest.id)
       this.rootOf.delete(guest.id)
       const list = this.popups.get(root)
@@ -540,6 +611,29 @@ export class BrowserDriver {
     let p = this.protocols.get(wc.id)
     if (!p) this.protocols.set(wc.id, (p = new Protocol(wc)))
     return p
+  }
+
+  /**
+   * Every request a page the driver watches makes, for `network`: what was
+   * asked, and the answer's status or why there was none. Not the bodies.
+   * The session's `webRequest` takes one listener per event, and nothing
+   * else in the app listens on the browser session.
+   */
+  private watchNetwork(ses: Session): void {
+    if (this.netSessions.has(ses)) return
+    this.netSessions.add(ses)
+    const add = (id: number | undefined, line: NetLine): void => {
+      const list = id === undefined ? undefined : this.network.get(id)
+      if (!list) return
+      list.push(line)
+      if (list.length > MAX_NETWORK) list.splice(0, list.length - MAX_NETWORK)
+    }
+    ses.webRequest.onCompleted((d) => {
+      add(d.webContentsId, { method: d.method, url: d.url, status: d.statusCode, type: d.resourceType, cached: d.fromCache || undefined, at: Date.now() })
+    })
+    ses.webRequest.onErrorOccurred((d) => {
+      add(d.webContentsId, { method: d.method, url: d.url, status: 0, type: d.resourceType, error: d.error, at: Date.now() })
+    })
   }
 
   /**
@@ -825,19 +919,203 @@ export class BrowserDriver {
       }
       case 'console': {
         const lines = this.consoles.get(wc.id) ?? []
-        const shown = cmd.errors ? lines.filter((l) => l.level === 'error' || l.level === 'warning') : lines
+        const match = matcher(cmd.pattern)
+        const shown = lines.filter((l) => (!cmd.errors || l.level === 'error' || l.level === 'warning') && match(l.text))
         return { ok: true, data: shown.slice(-100) }
       }
+      case 'network': {
+        const match = matcher(cmd.pattern)
+        const shown = (this.network.get(wc.id) ?? []).filter((l) => (!cmd.failed || l.status === 0 || l.status >= 400) && match(l.url))
+        return { ok: true, data: shown.slice(-100) }
+      }
+      case 'eval':
+        return this.evaluate(wc, proto, cmd)
+      case 'find': {
+        if (!cmd.text) return { ok: false, error: 'find needs --text: words on the element (its label, its text, its role)' }
+        const snap = await this.snapshot(wc)
+        const words = cmd.text.toLowerCase().split(/\s+/).filter(Boolean)
+        const found = snap.elements.filter((line) => words.every((w) => line.toLowerCase().includes(w)))
+        return { ok: true, data: { ...snap, elements: found.slice(0, 40), find: cmd.text } }
+      }
+      case 'viewport':
+        return this.viewport(wc, cmd)
+      case 'record':
+        return this.record(wc, cmd)
       case 'screenshot': {
         const file = cmd.out ? path.resolve(cmd.out) : path.join(os.tmpdir(), 'iaw-browser', `shot-${Date.now()}.png`)
         if (!file.toLowerCase().endsWith('.png')) return { ok: false, error: '--out must be a .png file' }
-        const png = await capture(wc, proto, !!cmd.full)
+        let png: Buffer
+        if (cmd.ref || cmd.selector) {
+          // Just that element, close up, at the screen's full resolution.
+          const at = await this.locate(wc, cmd.ref, cmd.selector, 'screenshot')
+          if ('error' in at) return { ok: false, error: at.error }
+          const r = (await at.frame.executeJavaScript(rectScript(at.find), true)) as { x: number; y: number; width: number; height: number } | null
+          if (!r || r.width < 1 || r.height < 1) return { ok: false, error: 'it has no size on screen' }
+          const off = await this.frameOffset(at.frame)
+          await sleep(100)
+          const zoom = wc.getZoomFactor()
+          const view = (await wc.executeJavaScript('({ w: innerWidth, h: innerHeight })', true)) as { w: number; h: number }
+          const x = Math.max(0, r.x + off.x)
+          const y = Math.max(0, r.y + off.y)
+          const rect = {
+            x: Math.floor(x * zoom),
+            y: Math.floor(y * zoom),
+            width: Math.ceil(Math.min(r.width, view.w - x) * zoom),
+            height: Math.ceil(Math.min(r.height, view.h - y) * zoom),
+          }
+          if (rect.width < 1 || rect.height < 1) return { ok: false, error: 'it is not on screen' }
+          const image = await wc.capturePage(rect)
+          if (image.isEmpty()) return { ok: false, error: 'the browser pane is not on screen; show it, then try again' }
+          png = image.toPNG()
+        } else {
+          png = await capture(wc, proto, !!cmd.full)
+        }
         await mkdir(path.dirname(file), { recursive: true })
         await writeFile(file, png)
         return { ok: true, data: { file } }
       }
     }
     return { ok: false, error: 'unknown browser action' }
+  }
+
+  /**
+   * `eval`: a script in the page, run as the DevTools console runs one: the
+   * last expression's value is the answer, `await` works at the top, a
+   * promise is waited for, and an error comes back as the page's own message.
+   * In the top frame, with the page's own variables. An element comes back as
+   * its HTML, anything else that is not plain data as JSON or its name.
+   */
+  private async evaluate(wc: WebContents, proto: Protocol | null, cmd: BrowserCommand): Promise<BrowserResult> {
+    if (!cmd.js?.trim()) return { ok: false, error: 'eval needs --js CODE (or --file F.js)' }
+    const answer = proto ? this.evaluateByProtocol(proto, cmd.js) : this.evaluateByScript(wc, cmd.js)
+    const r = await Promise.race([answer, sleep(EVAL_TIMEOUT_MS).then(() => ({ error: `no answer within ${EVAL_TIMEOUT_MS / 1000} s` }))])
+    if ('error' in r) return { ok: false, error: r.error }
+    const cut = r.text.length > MAX_EVAL_OUT
+    return { ok: true, data: { value: cut ? r.text.slice(0, MAX_EVAL_OUT) : r.text, note: cut ? `cut to ${MAX_EVAL_OUT} characters of ${r.text.length}` : undefined } }
+  }
+
+  private async evaluateByProtocol(p: Protocol, js: string): Promise<{ text: string } | { error: string }> {
+    type Remote = { type: string; subtype?: string; value?: unknown; unserializableValue?: string; description?: string; objectId?: string }
+    const r = await p.send<{ result: Remote; exceptionDetails?: { text: string; exception?: { description?: string } } }>('Runtime.evaluate', {
+      expression: js,
+      replMode: true,
+      awaitPromise: true,
+      userGesture: true,
+      returnByValue: false,
+    })
+    if (r.exceptionDetails) return { error: (r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split('\n').slice(0, 4).join('\n') }
+    let v = r.result
+    // A promise as the last value (not awaited in the script): its result,
+    // as the console shows once it settles.
+    if (v.subtype === 'promise' && v.objectId) {
+      const settled = await p.send<{ result: Remote; exceptionDetails?: { text: string; exception?: { description?: string } } }>('Runtime.awaitPromise', { promiseObjectId: v.objectId, returnByValue: false })
+      if (settled.exceptionDetails) return { error: `the promise failed: ${settled.exceptionDetails.exception?.description ?? settled.exceptionDetails.text}` }
+      v = settled.result
+    }
+    if (v.type === 'undefined') return { text: 'undefined' }
+    if (v.unserializableValue) return { text: v.unserializableValue }
+    if (!v.objectId) return { text: typeof v.value === 'string' ? v.value : JSON.stringify(v.value) }
+    try {
+      const fn =
+        v.subtype === 'node'
+          ? 'function () { return this.outerHTML !== undefined ? this.outerHTML : this.nodeName + " " + (this.textContent || "").slice(0, 2000) }'
+          : v.type === 'function'
+            ? 'function () { return String(this) }'
+            : 'function () { try { const s = JSON.stringify(this, null, 2); return s === undefined ? String(this) : s } catch (e) { return String(this) } }'
+      const out = await p.send<{ result: Remote }>('Runtime.callFunctionOn', { objectId: v.objectId, functionDeclaration: fn, returnByValue: true })
+      return { text: String(out.result.value ?? v.description ?? '') }
+    } finally {
+      await p.send('Runtime.releaseObject', { objectId: v.objectId }).catch(() => undefined)
+    }
+  }
+
+  /** Without the protocol (another debugger has it): no top-level `await`, plain values only. */
+  private async evaluateByScript(wc: WebContents, js: string): Promise<{ text: string } | { error: string }> {
+    try {
+      const value = await wc.executeJavaScript(js, true)
+      if (value === undefined) return { text: 'undefined' }
+      return { text: typeof value === 'string' ? value : (JSON.stringify(value, null, 2) ?? String(value)) }
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) }
+    }
+  }
+
+  /**
+   * `viewport`: the page laid out at another size, a phone's or a small
+   * window's, without the pane changing; `--reset` puts it back.
+   */
+  private async viewport(wc: WebContents, cmd: BrowserCommand): Promise<BrowserResult> {
+    if (cmd.reset) {
+      wc.disableDeviceEmulation()
+    } else {
+      const { width, height } = cmd
+      const ok = (n: number | undefined) => n !== undefined && Number.isInteger(n) && n >= 200 && n <= 4000
+      if (!ok(width) || !ok(height)) return { ok: false, error: 'viewport needs --width and --height, from 200 to 4000 (or --reset)' }
+      wc.enableDeviceEmulation({
+        screenPosition: cmd.mobile ? 'mobile' : 'desktop',
+        screenSize: { width: width!, height: height! },
+        viewPosition: { x: 0, y: 0 },
+        deviceScaleFactor: 0,
+        viewSize: { width: width!, height: height! },
+        scale: 1,
+      })
+    }
+    await sleep(150)
+    const size = (await wc.executeJavaScript('({ width: innerWidth, height: innerHeight })', true)) as { width: number; height: number }
+    return { ok: true, data: { viewport: size } }
+  }
+
+  /**
+   * `record --start` / `--stop`: what the page shows, as an animated GIF, for
+   * a person to watch what was done. Frames are taken a few times a second
+   * while it runs, whatever does the changing, and a still page adds nothing.
+   */
+  private async record(wc: WebContents, cmd: BrowserCommand): Promise<BrowserResult> {
+    const root = this.rootOf.get(wc.id) ?? wc.id
+    const was = this.recordings.get(root)
+    if (cmd.recordOp === 'start') {
+      if (was && !was.stop) return { ok: false, error: 'already recording; iaw browser record --stop --out F.gif ends it' }
+      const fps = Math.min(10, Math.max(1, Math.round(cmd.fps ?? 4)))
+      const rec: Recording = { wc, gif: null, started: Date.now(), stopped: 0, stop: false, done: Promise.resolve(), frames: 0 }
+      rec.done = this.recordLoop(rec, 1000 / fps)
+      this.recordings.set(root, rec)
+      return { ok: true, data: { note: `recording at ${fps} frames a second; iaw browser record --stop --out F.gif saves it` } }
+    }
+    if (cmd.recordOp !== 'stop') return { ok: false, error: 'record needs --start or --stop' }
+    if (!was) return { ok: false, error: 'nothing is being recorded (iaw browser record --start)' }
+    const file = cmd.out ? path.resolve(cmd.out) : path.join(os.tmpdir(), 'iaw-browser', `recording-${Date.now()}.gif`)
+    if (!file.toLowerCase().endsWith('.gif')) return { ok: false, error: '--out must be a .gif file' }
+    was.stop = true
+    await was.done
+    this.recordings.delete(root)
+    if (!was.gif || !was.gif.frameCount) return { ok: false, error: 'nothing was captured (is the pane on screen?)' }
+    const bytes = was.gif.finish(was.stopped || Date.now())
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, bytes)
+    return { ok: true, data: { file, frames: was.gif.frameCount, seconds: Math.round(((was.stopped || Date.now()) - was.started) / 100) / 10 } }
+  }
+
+  private async recordLoop(rec: Recording, every: number): Promise<void> {
+    while (!rec.stop && !rec.wc.isDestroyed() && Date.now() - rec.started < RECORD_MAX_MS) {
+      const t = Date.now()
+      try {
+        let image = await rec.wc.capturePage()
+        if (!image.isEmpty()) {
+          if (!rec.gif) {
+            const size = image.getSize()
+            const scale = Math.min(1, RECORD_MAX_WIDTH / size.width)
+            rec.gif = new GifEncoder(Math.max(1, Math.round(size.width * scale)), Math.max(1, Math.round(size.height * scale)))
+          }
+          const s = image.getSize()
+          if (s.width !== rec.gif.width || s.height !== rec.gif.height) image = image.resize({ width: rec.gif.width, height: rec.gif.height, quality: 'good' })
+          rec.gif.addFrame(image.toBitmap(), t)
+        }
+      } catch {
+        /* a frame missed; the next one is taken as usual */
+      }
+      await sleep(Math.max(10, every - (Date.now() - t)))
+    }
+    rec.stopped = Date.now()
   }
 
   /** The page's frames, the top one first. */

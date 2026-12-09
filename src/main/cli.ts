@@ -60,8 +60,17 @@ const USAGE = `iaw — talk to the ia_workspaces pane you are running in
                                         wait (--text T | --selector S | --url U
                                         | --ms N) [--gone] [--timeout S],
                                         dialog --accept|--dismiss [--text T],
-                                        console [--errors],
-                                        screenshot [--out F] [--full], back, reload,
+                                        console [--errors] [--pattern RE],
+                                        network [--failed] [--pattern RE],
+                                        eval --js CODE (or --file F.js): run a
+                                        script in the page, print its value,
+                                        find --text WORDS: refs of matching
+                                        elements, viewport --width W --height H
+                                        [--mobile] | --reset,
+                                        record --start [--fps N] |
+                                        --stop [--out F.gif],
+                                        screenshot [--out F] [--full | --ref N],
+                                        back, reload,
                                         downloads, tabs, tab --new [URL] |
                                         --select N | --close N; add --popup to act on a popup
                                         window the page opened (close --popup)
@@ -236,7 +245,7 @@ For anything that takes more than about 30 seconds (renders, encodes, downloads,
   iaw job done   --id ID --quiet      (or: iaw job fail --id ID --reason "why" --quiet)
 Use a unique id per job, pass --total when the count is known, and always end with done or fail (a silent job goes stale after 30 s). Background shells inherit the pane. For a command that prints its own progress, parse it in a loop and call iaw job update. Programs that emit OSC 9;4 progress are drawn automatically. Show progress in the bars, not as chat messages.
 Other panes: iaw list-panes shows them; iaw message --pane ID --text "..." leaves a note for the agent in another pane (the user approves it).
-A browser pane in this workspace can be driven (the user approves it): iaw browser open --url U | snapshot | click --ref N | fill --ref N --text T | type --text T | press --key K | hover/drag/scroll | upload --ref N --file F... | wait --text T | dialog --accept | downloads | tabs, tab --select N | --popup | text | console --errors | screenshot.
+A browser pane in this workspace can be driven (the user approves it): iaw browser open --url U | snapshot | click --ref N | fill --ref N --text T | type --text T | press --key K | hover/drag/scroll | upload --ref N --file F... | wait --text T | dialog --accept | downloads | tabs, tab --select N | --popup | text | console --errors | network | eval --js CODE | find --text T | viewport --width W --height H | record --start/--stop | screenshot [--ref N].
 `
 
 /** How long `ask` waits by default, and the most it will ever wait. */
@@ -859,12 +868,31 @@ function buildRequest(method: Method, args: Args, identity: PaneIdentity): Built
       // Resolved here: the app's working folder is not this shell's.
       if (value('out')) cmd.out = path.resolve(value('out')!)
       if (args.errors) cmd.errors = true
+      if (action === 'eval') {
+        if (value('js')) cmd.js = value('js')
+        else if (value('file')) {
+          try {
+            cmd.js = readFileSync(path.resolve(value('file')!), 'utf8')
+          } catch (err) {
+            return { error: `could not read ${value('file')}: ${err instanceof Error ? err.message : String(err)}` }
+          }
+        } else return { error: 'eval needs --js CODE or --file F.js' }
+      }
+      if (value('pattern')) cmd.pattern = value('pattern')
+      if (args.failed) cmd.failed = true
+      if (args.mobile) cmd.mobile = true
+      if (args.reset) cmd.reset = true
+      if (action === 'record') {
+        if (args.start) cmd.recordOp = 'start'
+        else if (args.stop) cmd.recordOp = 'stop'
+        else return { error: 'record needs --start or --stop' }
+      }
       // Resolved here too, against this shell's folder.
-      if (args.file) cmd.files = args.file.split('\n').filter(Boolean).map((f) => path.resolve(f))
+      if (args.file && action !== 'eval') cmd.files = args.file.split('\n').filter(Boolean).map((f) => path.resolve(f))
       if (args.drop) cmd.drop = true
       if (value('to-ref')) cmd.toRef = value('to-ref')
       if (value('to-selector')) cmd.toSelector = value('to-selector')
-      for (const name of ['dx', 'dy', 'ms', 'timeout'] as const) {
+      for (const name of ['dx', 'dy', 'ms', 'timeout', 'width', 'height', 'fps'] as const) {
         const v = value(name)
         if (v === undefined) continue
         const n = Number(v)
@@ -1107,6 +1135,11 @@ const BROWSER_ACTIONS: ReadonlySet<string> = new Set([
   'reload',
   'tabs',
   'tab',
+  'eval',
+  'network',
+  'find',
+  'viewport',
+  'record',
 ])
 
 /** The browser pane to drive when none is named: the one in this pane's workspace. */
@@ -1124,7 +1157,11 @@ async function browserPaneNear(identity: PaneIdentity): Promise<{ paneId: string
 function printBrowser(action: string, data: unknown): void {
   const d = (data ?? {}) as Record<string, unknown>
   const w = (s: string) => process.stdout.write(s.endsWith('\n') ? s : s + '\n')
-  if (action === 'snapshot') {
+  if (action === 'snapshot' || action === 'find') {
+    if (action === 'find' && !((d.elements as string[] | undefined) ?? []).length) {
+      w(`nothing on the page matches "${d.find ?? ''}" (iaw browser snapshot lists everything)`)
+      return
+    }
     w(`${d.title ?? ''}\n${d.url ?? ''}`)
     for (const line of (d.elements as string[] | undefined) ?? []) w(line)
   } else if (action === 'text') {
@@ -1133,6 +1170,18 @@ function printBrowser(action: string, data: unknown): void {
     const lines = (data as Array<{ level: string; text: string; source: string }> | undefined) ?? []
     if (!lines.length) w('(nothing on the console)')
     for (const l of lines) w(`${l.level}: ${l.text}  (${l.source})`)
+  } else if (action === 'network') {
+    const lines = Array.isArray(data) ? (data as Array<{ method: string; url: string; status: number; type: string; error?: string; cached?: boolean }>) : []
+    if (!lines.length) w('(no requests seen)')
+    for (const l of lines) w(`${l.status || 'FAIL'} ${l.method} ${l.url}  (${l.type}${l.cached ? ', cached' : ''}${l.error ? `, ${l.error}` : ''})`)
+  } else if (action === 'eval') {
+    w(String(d.value ?? ''))
+    if (d.note) w(`(${d.note})`)
+  } else if (action === 'viewport') {
+    const v = (d.viewport ?? {}) as { width?: number; height?: number }
+    w(`ok: the page is ${v.width} x ${v.height}`)
+  } else if (action === 'record' && d.file) {
+    w(`${d.file}  (${d.frames} frames, ${d.seconds} s)`)
   } else if (action === 'screenshot') {
     w(String(d.file ?? ''))
   } else if (action === 'downloads') {
