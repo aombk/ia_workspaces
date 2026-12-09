@@ -350,6 +350,7 @@ const api = {
 
   browserBind: (paneId: string, guestId: number): void => ipcRenderer.send(IPC.browserBind, paneId, guestId),
   browserTabsReply: (reply: BrowserTabsReply): void => ipcRenderer.send(IPC.browserTabsReply, reply),
+  browserCopyImage: (guestId: number, x: number, y: number): void => ipcRenderer.send(IPC.browserCopyImage, guestId, x, y),
 
   agent: {
     answer: (paneId: string, choiceId?: string): Promise<{ ok: boolean; error?: string; label?: string }> =>

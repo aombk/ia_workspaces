@@ -119,7 +119,7 @@ import { EventLog, parseCategories } from './events'
 import { CommandHistory } from './history'
 import { primeToolPath } from './toolPath'
 import { refreshPanePath } from './windowsPath'
-import { guardBrowserPane } from './browserGuard'
+import { copyGuestImage, guardBrowserPane } from './browserGuard'
 import { MAIN_OWNED_FIELDS } from './rendererState'
 import { StateHub } from './stateHub'
 import { AppWindows } from './appWindows'
@@ -1886,6 +1886,9 @@ function bootApp(): void {
       if (typeof paneId === 'string' && typeof guestId === 'number') browserDriver.bind(paneId, guestId, e.sender)
     })
     listen(IPC.browserTabsReply, (e, reply: unknown) => browserDriver.tabsReply(e.sender, reply))
+    listen(IPC.browserCopyImage, (e, guestId: unknown, x: unknown, y: unknown) => {
+      if (typeof guestId === 'number' && typeof x === 'number' && typeof y === 'number') copyGuestImage(e.sender, guestId, x, y)
+    })
     listen(IPC.ptyNewline, (_e, id: unknown) => {
       if (typeof id === 'string') ptys.newline(id)
     })

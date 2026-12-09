@@ -9,7 +9,7 @@
  * no way to see it.
  *
  * The same is true of the browser's own shortcuts (Ctrl+T, Ctrl+W, Ctrl+Tab,
- * Ctrl+F, Ctrl+L): a browser takes them before the page does, and here the
+ * Ctrl+F, Ctrl+L, F12): a browser takes them before the page does, and here the
  * page is all that sees them. They are handed up by name on a second channel.
  *
  * So the guest forwards the gesture and does nothing else. It reports the
@@ -59,10 +59,13 @@ const SHORTCUT = 'iaw:shortcut'
 window.addEventListener(
   'keydown',
   (e) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+    // DevTools: F12, or Ctrl+Shift+I as in Chrome.
+    const devtools = (e.key === 'F12' && !e.ctrlKey && !e.metaKey && !e.altKey) || ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'i')
+    if (!devtools && (!(e.ctrlKey || e.metaKey) || e.altKey)) return
     const key = e.key.toLowerCase()
     let name = ''
-    if (key === 't' && !e.shiftKey) name = 'new-tab'
+    if (devtools) name = 'devtools'
+    else if (key === 't' && !e.shiftKey) name = 'new-tab'
     else if (key === 'w' && !e.shiftKey) name = 'close-tab'
     else if (e.key === 'Tab') name = e.shiftKey ? 'previous-tab' : 'next-tab'
     else if (key === 'l' && !e.shiftKey) name = 'address'
@@ -73,6 +76,20 @@ window.addEventListener(
   },
   { capture: true }
 )
+
+// A press anywhere in the page, which the host cannot see: it closes the
+// pane's right-click menu, as a click outside any menu does. No position,
+// no target, nothing about the page.
+window.addEventListener('pointerdown', () => ipcRenderer.sendToHost('iaw:press'), { capture: true, passive: true })
+
+// Where a right-click was, in the page's own pixels, for placing the pane's
+// menu there. Electron's own report of the point is from the window's
+// corner as the page last knew it, which lags when the pane's layout moves
+// the page (measured: off by the tab strip's height). Only the point, and
+// only for a right-click the page let through.
+window.addEventListener('contextmenu', (e) => {
+  if (!e.defaultPrevented) ipcRenderer.sendToHost('iaw:menu-at', e.clientX, e.clientY)
+})
 
 // Find, unless the page has a find of its own and took the key (a web app's
 // editor does): then it is the page's, as in a real browser.

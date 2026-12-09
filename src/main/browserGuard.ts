@@ -22,7 +22,7 @@
  * for: our one guest preload or none, no Node, isolated, sandboxed, and only
  * web addresses to load.
  */
-import { session, type BrowserWindow, type WebContents, type HandlerDetails, type WindowOpenHandlerResponse } from 'electron'
+import { session, webContents, type BrowserWindow, type WebContents, type HandlerDetails, type WindowOpenHandlerResponse } from 'electron'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { IPC } from '../shared/ipc'
@@ -102,6 +102,17 @@ function guardOpener(contents: WebContents): void {
     }
   })
   contents.on('did-create-window', (popup) => guardOpener(popup.webContents))
+}
+
+/**
+ * The page menu's Copy image. A `<webview>` has no `copyImageAt` of its own,
+ * only its WebContents does, so the window asks here — and only about a
+ * guest of its own.
+ */
+export function copyGuestImage(host: WebContents, guestId: number, x: number, y: number): void {
+  const guest = webContents.fromId(guestId)
+  if (!guest || guest.isDestroyed() || guest.getType() !== 'webview' || guest.hostWebContents !== host) return
+  guest.copyImageAt(Math.round(x), Math.round(y))
 }
 
 /** Exported for the tests: the permission decision on its own. */

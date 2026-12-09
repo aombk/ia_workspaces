@@ -22,7 +22,8 @@
  * tab on show.
  */
 import { backend } from '../backend'
-import { DomBrowserView, type BrowserShortcut } from './browserView'
+import { DomBrowserView, type BrowserEdit, type BrowserMenuParams, type BrowserShortcut } from './browserView'
+import { hideContextMenu, showContextMenu, type MenuEntry } from './ui/contextMenu'
 import { stepZoom, ZOOM_DEFAULT, type AuxPane, type PaneZoom } from './auxPane'
 import type { BrowserTabInfo, BrowserTabsReply, BrowserTabsRequest } from '../shared/browserTabs'
 
@@ -82,6 +83,8 @@ export class BrowserPane implements AuxPane {
   private zoomFactor = ZOOM_DEFAULT
   /** Set while we are writing the address bar, so we do not fight typing. */
   private editing = false
+  /** The page menu was opened, so a press in a page closes it. */
+  private menuOpen = false
 
   constructor(
     readonly paneId: string,
@@ -311,7 +314,44 @@ export class BrowserPane implements AuxPane {
       case 'address':
         this.address.focus()
         return true
+      case 'devtools':
+        this.current.view.toggleDevTools()
+        return true
     }
+  }
+
+  /** The right-click menu for a page, placed where the click was. */
+  private pageMenu(tab: Tab, p: BrowserMenuParams): void {
+    if (tab !== this.current) return
+    const view = tab.view
+    const history = view.history()
+    const openTab = (url: string, background: boolean): void => {
+      const next = normalise(url)
+      if (!next) return
+      const at = this.tabs.indexOf(tab) + 1
+      if (this.addTab(next, at) === null) return
+      if (background) this.saveTabs()
+      else this.select(at)
+    }
+    const entries = pageMenuEntries(p, {
+      back: history.back ? () => view.back() : undefined,
+      forward: history.forward ? () => view.forward() : undefined,
+      reload: () => view.reload(),
+      print: () => view.print(),
+      openTab,
+      openExternal: (url) => void backend().openExternal(url),
+      copyText: (text) => void navigator.clipboard.writeText(text).catch(() => undefined),
+      copyImage: () => view.copyImageAt(p.x, p.y),
+      download: (url) => view.download(url),
+      edit: (command: BrowserEdit) => view.edit(command),
+      find: (text) => {
+        this.findInput.value = text
+        this.openFind()
+      },
+      inspect: () => view.inspect(p.x, p.y),
+    })
+    showContextMenu(p.menuX, p.menuY, entries)
+    this.menuOpen = true
   }
 
   /** A blank-ish new tab at the home page, with the address bar ready to type into. */
@@ -379,6 +419,14 @@ export class BrowserPane implements AuxPane {
       },
       onShortcut: (name: BrowserShortcut) => {
         if (tab === this.current) this.shortcut(name)
+      },
+      onContextMenu: (params: BrowserMenuParams) => this.pageMenu(tab, params),
+      // A click back in the page never reaches this document, where the menu
+      // listens for one, so the page says so instead.
+      onPress: () => {
+        if (!this.menuOpen) return
+        this.menuOpen = false
+        hideContextMenu()
       },
       onFound: (active: number, matches: number) => {
         if (tab === this.current && !this.findBar.hidden) {
@@ -492,8 +540,92 @@ export function tabAfterClose(active: number, closed: number, left: number): num
   return Math.min(closed, left - 1)
 }
 
+/** What the page menu's items do; an action left out is a row left out or greyed. */
+export interface PageMenuActions {
+  back?: () => void
+  forward?: () => void
+  reload: () => void
+  print(): void
+  openTab(url: string, background: boolean): void
+  openExternal(url: string): void
+  copyText(text: string): void
+  copyImage(): void
+  download(url: string): void
+  edit(command: BrowserEdit): void
+  find(text: string): void
+  inspect(): void
+}
+
+/**
+ * The right-click menu for what was under the pointer, as a browser builds it:
+ * a link's rows, an image's, the edit rows for a field or a selection, and
+ * the page's own last. Exported for the tests.
+ */
+export function pageMenuEntries(p: BrowserMenuParams, act: PageMenuActions): MenuEntry[] {
+  const groups: MenuEntry[][] = []
+  const link = normalise(p.linkURL) ? p.linkURL : ''
+  if (link) {
+    groups.push([
+      { label: 'Open link in new tab', onClick: () => act.openTab(link, false) },
+      { label: 'Open link in background tab', onClick: () => act.openTab(link, true) },
+      { label: 'Open link in your browser', onClick: () => act.openExternal(link) },
+      { label: 'Copy link address', onClick: () => act.copyText(link) },
+      { label: 'Save link as…', onClick: () => act.download(link) },
+    ])
+  }
+  const src = normalise(p.srcURL) ? p.srcURL : ''
+  if (p.mediaType === 'image' && src) {
+    groups.push([
+      { label: 'Open image in new tab', onClick: () => act.openTab(src, false) },
+      { label: 'Copy image', onClick: () => act.copyImage() },
+      { label: 'Copy image address', onClick: () => act.copyText(src) },
+      { label: 'Save image as…', onClick: () => act.download(src) },
+    ])
+  } else if ((p.mediaType === 'video' || p.mediaType === 'audio') && src) {
+    const what = p.mediaType
+    groups.push([
+      { label: `Open ${what} in new tab`, onClick: () => act.openTab(src, false) },
+      { label: `Copy ${what} address`, onClick: () => act.copyText(src) },
+      { label: `Save ${what} as…`, onClick: () => act.download(src) },
+    ])
+  }
+  const f = p.editFlags
+  if (p.isEditable) {
+    groups.push(
+      [
+        { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !f.canUndo, onClick: () => act.edit('undo') },
+        { label: 'Redo', shortcut: 'Ctrl+Y', disabled: !f.canRedo, onClick: () => act.edit('redo') },
+      ],
+      [
+        { label: 'Cut', shortcut: 'Ctrl+X', disabled: !f.canCut, onClick: () => act.edit('cut') },
+        { label: 'Copy', shortcut: 'Ctrl+C', disabled: !f.canCopy, onClick: () => act.edit('copy') },
+        { label: 'Paste', shortcut: 'Ctrl+V', disabled: !f.canPaste, onClick: () => act.edit('paste') },
+        { label: 'Select all', shortcut: 'Ctrl+A', disabled: !f.canSelectAll, onClick: () => act.edit('selectAll') },
+      ]
+    )
+  } else if (p.selectionText.trim()) {
+    const text = p.selectionText.trim().replace(/\s+/g, ' ')
+    const shown = text.length > 24 ? `${text.slice(0, 24)}…` : text
+    groups.push([
+      { label: 'Copy', shortcut: 'Ctrl+C', onClick: () => act.edit('copy') },
+      { label: `Find “${shown}” in page`, onClick: () => act.find(text) },
+    ])
+  }
+  if (!link && !src && !p.isEditable && !p.selectionText.trim()) {
+    groups.push([
+      { label: 'Back', disabled: !act.back, onClick: () => act.back?.() },
+      { label: 'Forward', disabled: !act.forward, onClick: () => act.forward?.() },
+      { label: 'Reload', onClick: () => act.reload() },
+      { label: 'Print…', onClick: () => act.print() },
+    ])
+  }
+  groups.push([{ label: 'Inspect', shortcut: 'F12', onClick: () => act.inspect() }])
+  return groups.flatMap((g, i) => (i ? ['separator' as const, ...g] : g))
+}
+
 /** The browser shortcut a key press in the pane's chrome stands for. */
 function shortcutFor(e: KeyboardEvent): BrowserShortcut | null {
+  if (e.key === 'F12' && !e.ctrlKey && !e.metaKey && !e.altKey) return 'devtools'
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return null
   const key = e.key.toLowerCase()
   if (e.key === 'Tab') return e.shiftKey ? 'previous-tab' : 'next-tab'

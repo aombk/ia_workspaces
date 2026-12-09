@@ -226,6 +226,7 @@ export const IPC = {
   /** Main to a window and back: an agent's `iaw browser tabs` / `tab` (see `shared/browserTabs.ts`). */
   onBrowserTabs: 'browser:tabs',
   browserTabsReply: 'browser:tabs-reply',
+  browserCopyImage: 'browser:copy-image',
 } as const
 
 export type MenuAction =

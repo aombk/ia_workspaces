@@ -16,6 +16,11 @@ All notable changes to this project.
   using `iaw browser` act on the tab on show; `iaw browser tabs` lists them,
   `tab --new [URL]`, `--select N` and `--close N` manage them, and a click
   that opens a new tab says so and carries on in it.
+- **A right-click menu in the browser pane**, as a browser has: open a link
+  in a new or background tab or in your own browser, copy or save a link or
+  image, copy an image, cut/copy/paste in a field, find the selected text,
+  back, forward, reload, print, and Inspect. **DevTools** for the page with
+  F12 or Ctrl+Shift+I.
 - **Find in page in the browser pane**: Ctrl+F (or `⌕` in the address bar),
   Enter and Shift+Enter for the next and previous match, Escape to close.
   Ctrl+L goes to the address bar.

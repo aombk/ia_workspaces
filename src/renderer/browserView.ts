@@ -29,11 +29,40 @@ export interface BrowserViewHooks {
   onShortcut(name: BrowserShortcut): void
   /** Where a find in the page got to: match `active` of `matches`. */
   onFound(active: number, matches: number): void
+  /** A right-click in the page, with what was under the pointer. */
+  onContextMenu(params: BrowserMenuParams): void
+  /** A press anywhere in the page (which this document never sees). */
+  onPress(): void
 }
 
+/**
+ * What a right-click in the page landed on: Electron's `context-menu`
+ * params, cut down to what the pane's menu uses. `x` and `y` are Electron's:
+ * from the window's corner as the page last knew where it was, which is
+ * what `copyImageAt` and `inspectElement` take (measured), and not always
+ * where the page is now.
+ */
+export interface BrowserMenuParams {
+  x: number
+  y: number
+  /** Where to draw the menu, in this document's pixels. */
+  menuX: number
+  menuY: number
+  linkURL: string
+  srcURL: string
+  /** `none`, `image`, `video`, `audio`, `canvas`, … */
+  mediaType: string
+  selectionText: string
+  isEditable: boolean
+  editFlags: { canUndo: boolean; canRedo: boolean; canCut: boolean; canCopy: boolean; canPaste: boolean; canSelectAll: boolean }
+}
+
+/** The page's own edit commands, as a browser's menu offers them. */
+export type BrowserEdit = 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll'
+
 /** The browser's own shortcuts, which the page hands up rather than keeps. */
-export type BrowserShortcut = 'new-tab' | 'close-tab' | 'next-tab' | 'previous-tab' | 'find' | 'address'
-const SHORTCUTS: readonly string[] = ['new-tab', 'close-tab', 'next-tab', 'previous-tab', 'find', 'address']
+export type BrowserShortcut = 'new-tab' | 'close-tab' | 'next-tab' | 'previous-tab' | 'find' | 'address' | 'devtools'
+const SHORTCUTS: readonly string[] = ['new-tab', 'close-tab', 'next-tab', 'previous-tab', 'find', 'address', 'devtools']
 
 export interface BrowserView {
   /** Goes in the pane, below the address bar. */
@@ -62,6 +91,17 @@ export interface BrowserView {
   /** Highlights `text` in the page; `next` goes on from the last match. */
   find(text: string, forward: boolean, next: boolean): void
   stopFind(): void
+  /** Runs one of the page's edit commands on whatever has focus in it. */
+  edit(command: BrowserEdit): void
+  /** Copies the image at that point of the page to the clipboard. */
+  copyImageAt(x: number, y: number): void
+  /** DevTools, open on the element at that point. */
+  inspect(x: number, y: number): void
+  toggleDevTools(): void
+  /** Downloads it the way a click on a download link would, Save dialog and all. */
+  download(url: string): void
+  /** The system print dialog, for the page. */
+  print(): void
   dispose(): void
 }
 
@@ -100,6 +140,18 @@ interface WebviewElement extends HTMLElement {
   stop(): void
   getURL(): string
   setZoomFactor(factor: number): void
+  undo(): void
+  redo(): void
+  cut(): void
+  copy(): void
+  paste(): void
+  selectAll(): void
+  inspectElement(x: number, y: number): void
+  openDevTools(): void
+  closeDevTools(): void
+  isDevToolsOpened(): boolean
+  downloadURL(url: string): void
+  print(): void
 }
 
 export class DomBrowserView implements BrowserView {
@@ -145,6 +197,7 @@ export class DomBrowserView implements BrowserView {
     this.view.addEventListener('dom-ready', this.applyZoom)
     this.view.addEventListener('dom-ready', this.onReady)
     this.view.addEventListener('found-in-page', this.onFound)
+    this.view.addEventListener('context-menu', this.onMenu)
     listenForNewTabs()
   }
 
@@ -180,6 +233,36 @@ export class DomBrowserView implements BrowserView {
 
   stopFind(): void {
     this.guarded(() => (this.view as unknown as { stopFindInPage(a: string): void }).stopFindInPage('clearSelection'))
+  }
+
+  /**
+   * The page has to have the focus back first: a click on the menu took it,
+   * and Chromium runs an edit command in the focused page or not at all
+   * (measured: Select all and Cut did nothing).
+   */
+  edit(command: BrowserEdit): void {
+    this.view.focus()
+    this.guarded(() => this.view[command]())
+  }
+
+  copyImageAt(x: number, y: number): void {
+    if (this.guestId !== null) backend().browserCopyImage?.(this.guestId, x, y)
+  }
+
+  inspect(x: number, y: number): void {
+    this.guarded(() => this.view.inspectElement(x, y))
+  }
+
+  toggleDevTools(): void {
+    this.guarded(() => (this.view.isDevToolsOpened() ? this.view.closeDevTools() : this.view.openDevTools()))
+  }
+
+  download(url: string): void {
+    this.guarded(() => this.view.downloadURL(url))
+  }
+
+  print(): void {
+    this.guarded(() => this.view.print())
   }
 
   navigate(url: string): void {
@@ -238,6 +321,7 @@ export class DomBrowserView implements BrowserView {
     this.view.removeEventListener('dom-ready', this.applyZoom)
     this.view.removeEventListener('dom-ready', this.onReady)
     this.view.removeEventListener('found-in-page', this.onFound)
+    this.view.removeEventListener('context-menu', this.onMenu)
     if (this.guestId !== null) newTabTargets.delete(this.guestId)
     this.view.remove()
   }
@@ -285,8 +369,47 @@ export class DomBrowserView implements BrowserView {
     if (r && typeof r.matches === 'number') this.hooks.onFound(r.activeMatchOrdinal ?? 0, r.matches)
   }
 
+  /** The last right-click's point in the page, from the guest preload. */
+  private menuAt: { x: number; y: number; at: number } | null = null
+
+  private readonly onMenu = (event: Event): void => {
+    const p = (event as Event & { params?: Partial<BrowserMenuParams> }).params
+    if (!p) return
+    // The page's own report of the point, when it came with this right-click
+    // (it does not from inside a frame): the page's corner plus that, zoomed.
+    const rect = this.view.getBoundingClientRect()
+    const at = this.menuAt && performance.now() - this.menuAt.at < 1000 ? this.menuAt : null
+    this.menuAt = null
+    const flags = p.editFlags ?? ({} as Partial<BrowserMenuParams['editFlags']>)
+    this.hooks.onContextMenu({
+      x: p.x ?? 0,
+      y: p.y ?? 0,
+      menuX: at ? rect.left + at.x * this.zoom : p.x ?? 0,
+      menuY: at ? rect.top + at.y * this.zoom : p.y ?? 0,
+      linkURL: p.linkURL ?? '',
+      srcURL: p.srcURL ?? '',
+      mediaType: p.mediaType ?? 'none',
+      selectionText: p.selectionText ?? '',
+      isEditable: Boolean(p.isEditable),
+      editFlags: {
+        canUndo: Boolean(flags.canUndo),
+        canRedo: Boolean(flags.canRedo),
+        canCut: Boolean(flags.canCut),
+        canCopy: Boolean(flags.canCopy),
+        canPaste: Boolean(flags.canPaste),
+        canSelectAll: Boolean(flags.canSelectAll),
+      },
+    })
+  }
+
   private readonly onGuestMessage = (event: Event): void => {
     const message = event as Event & { channel?: string; args?: unknown[] }
+    if (message.channel === 'iaw:press') return this.hooks.onPress()
+    if (message.channel === 'iaw:menu-at') {
+      const [x, y] = message.args ?? []
+      if (typeof x === 'number' && typeof y === 'number') this.menuAt = { x, y, at: performance.now() }
+      return
+    }
     if (message.channel === 'iaw:shortcut') {
       const name = message.args?.[0]
       if (typeof name === 'string' && SHORTCUTS.includes(name)) this.hooks.onShortcut(name as BrowserShortcut)

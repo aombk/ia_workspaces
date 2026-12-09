@@ -52,7 +52,7 @@ const { isPhantomExit, classifyReapIdentity, mayReap } = await import(
   `file://${out}/phantomExit.js`
 )
 const { buildTree, flattenPanes } = await import(`file://${out}/controlSurface.js`)
-const { normalise, tabAfterClose } = await import(`file://${out}/browserPane.js`)
+const { normalise, tabAfterClose, pageMenuEntries } = await import(`file://${out}/browserPane.js`)
 const { stepZoom } = await import(`file://${out}/auxPane.js`)
 const {
   withBinDir,
@@ -832,6 +832,25 @@ console.log('Browser address bar')
     assert.equal(tabAfterClose(2, 2, 2), 1, 'the last one closed: the one before')
     assert.equal(tabAfterClose(2, 0, 3), 1, 'one before the shown tab: it keeps showing')
     assert.equal(tabAfterClose(0, 2, 2), 0, 'one after it: nothing moves')
+  })
+
+  check('the page menu offers what was under the pointer', () => {
+    const calls = []
+    const act = new Proxy({}, { get: (_t, k) => (k === 'back' || k === 'forward' ? undefined : (...a) => calls.push([k, ...a])) })
+    const flags = { canUndo: false, canRedo: false, canCut: false, canCopy: true, canPaste: true, canSelectAll: true }
+    const base = { x: 1, y: 2, menuX: 1, menuY: 2, linkURL: '', srcURL: '', mediaType: 'none', selectionText: '', isEditable: false, editFlags: flags }
+    const labels = (p) => pageMenuEntries({ ...base, ...p }, act).map((e) => (e === 'separator' ? '-' : e.label + (e.disabled ? '(off)' : '')))
+    assert.deepEqual(labels({}), ['Back(off)', 'Forward(off)', 'Reload', 'Print…', '-', 'Inspect'])
+    const link = labels({ linkURL: 'https://a.dev/x' })
+    assert.ok(link.includes('Open link in new tab') && link.includes('Copy link address') && !link.includes('Reload'))
+    assert.ok(!labels({ linkURL: 'javascript:alert(1)' }).includes('Open link in new tab'), 'no rows for a link that is not a web address')
+    assert.ok(labels({ mediaType: 'image', srcURL: 'https://a.dev/i.png' }).includes('Copy image'))
+    assert.deepEqual(labels({ isEditable: true }).slice(0, 8), ['Undo(off)', 'Redo(off)', '-', 'Cut(off)', 'Copy', 'Paste', 'Select all', '-'])
+    const sel = pageMenuEntries({ ...base, selectionText: '  hello   world  ' }, act)
+    sel.find((e) => e.label?.startsWith('Find')).onClick()
+    assert.deepEqual(calls.pop(), ['find', 'hello world'])
+    pageMenuEntries({ ...base, linkURL: 'https://a.dev/x' }, act).find((e) => e.label === 'Copy link address').onClick()
+    assert.deepEqual(calls.pop(), ['copyText', 'https://a.dev/x'])
   })
 
   check('file:, data: and javascript: are refused', () => {
