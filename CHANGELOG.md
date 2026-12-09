@@ -23,6 +23,12 @@ All notable changes to this project.
     animated GIF of what the page showed meanwhile, to watch or share what
     was done. Only what changes is stored, so a still page costs nothing.
   - `iaw browser screenshot --ref N`: just that element, close up.
+    `--width W --height H` lays the page out at that size just for the
+    shot, whatever size the pane is. With the pane out of sight (another
+    tab or workspace, the window minimised) a screenshot still works: the
+    page's address is loaded again unseen, with the same sign-ins, and the
+    answer says so. Everything else (reading, clicking, typing, eval) works
+    on the pane's own page out of sight; a recording needs it on screen.
   - `console --pattern RE` keeps only matching lines.
 - **Tabs in the browser pane.** `+` in the address bar or Ctrl+T opens one,
   and a link that opens a new tab (or a middle click on a link) now gets a

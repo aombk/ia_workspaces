@@ -69,7 +69,9 @@ const USAGE = `iaw — talk to the ia_workspaces pane you are running in
                                         [--mobile] | --reset,
                                         record --start [--fps N] |
                                         --stop [--out F.gif],
-                                        screenshot [--out F] [--full | --ref N],
+                                        screenshot [--out F] [--full | --ref N]
+                                        [--width W --height H] (works with the
+                                        pane out of sight too),
                                         back, reload,
                                         downloads, tabs, tab --new [URL] |
                                         --select N | --close N; add --popup to act on a popup
@@ -245,7 +247,7 @@ For anything that takes more than about 30 seconds (renders, encodes, downloads,
   iaw job done   --id ID --quiet      (or: iaw job fail --id ID --reason "why" --quiet)
 Use a unique id per job, pass --total when the count is known, and always end with done or fail (a silent job goes stale after 30 s). Background shells inherit the pane. For a command that prints its own progress, parse it in a loop and call iaw job update. Programs that emit OSC 9;4 progress are drawn automatically. Show progress in the bars, not as chat messages.
 Other panes: iaw list-panes shows them; iaw message --pane ID --text "..." leaves a note for the agent in another pane (the user approves it).
-A browser pane in this workspace can be driven (the user approves it): iaw browser open --url U | snapshot | click --ref N | fill --ref N --text T | type --text T | press --key K | hover/drag/scroll | upload --ref N --file F... | wait --text T | dialog --accept | downloads | tabs, tab --select N | --popup | text | console --errors | network | eval --js CODE | find --text T | viewport --width W --height H | record --start/--stop | screenshot [--ref N].
+A browser pane in this workspace can be driven (the user approves it): iaw browser open --url U | snapshot | click --ref N | fill --ref N --text T | type --text T | press --key K | hover/drag/scroll | upload --ref N --file F... | wait --text T | dialog --accept | downloads | tabs, tab --select N | --popup | text | console --errors | network | eval --js CODE | find --text T | viewport --width W --height H | record --start/--stop | screenshot [--ref N] [--width W --height H]. The pane does not need to be on screen.
 `
 
 /** How long `ask` waits by default, and the most it will ever wait. */
@@ -1184,6 +1186,7 @@ function printBrowser(action: string, data: unknown): void {
     w(`${d.file}  (${d.frames} frames, ${d.seconds} s)`)
   } else if (action === 'screenshot') {
     w(String(d.file ?? ''))
+    if (d.note) w(`(${d.note})`)
   } else if (action === 'downloads') {
     const list = (data as Array<{ url: string; file: string; state: string; byAgent: boolean }> | undefined) ?? []
     if (!list.length) w('(no downloads)')

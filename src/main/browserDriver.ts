@@ -486,16 +486,16 @@ async function capture(guest: WebContents, proto: Protocol | null, full: boolean
         params.captureBeyondViewport = true
         params.clip = { x: 0, y: 0, width: Math.ceil(m.cssContentSize.width), height: Math.min(Math.ceil(m.cssContentSize.height), 16_000), scale: 1 }
       }
-      const shot = await proto.send<{ data: string }>('Page.captureScreenshot', params)
-      const png = Buffer.from(shot.data, 'base64')
+      const shot = await soon<{ data: string } | null>(proto.send<{ data: string }>('Page.captureScreenshot', params), null, 8000)
+      const png = Buffer.from(shot?.data ?? '', 'base64')
       if (png.length) return png
     } catch {
       /* the guest below */
     }
   }
   try {
-    const image = await guest.capturePage()
-    if (!image.isEmpty()) return image.toPNG()
+    const image = await soon<Electron.NativeImage | null>(guest.capturePage(), null, 5000)
+    if (image && !image.isEmpty()) return image.toPNG()
   } catch {
     /* the window below */
   }
@@ -511,6 +511,68 @@ async function capture(guest: WebContents, proto: Protocol | null, full: boolean
   const image = await host.capturePage(box)
   if (image.isEmpty()) throw new Error('the browser pane is not on screen; show it, then try again')
   return image.toPNG()
+}
+
+/**
+ * Whether the pane's page is drawn at all: its window up and not minimised,
+ * and its `<webview>` shown (not on a hidden tab or workspace). A page that
+ * is not drawn cannot be captured.
+ */
+async function onScreen(guest: WebContents): Promise<boolean> {
+  const host = guest.hostWebContents
+  const win = host ? BrowserWindow.fromWebContents(host) : BrowserWindow.fromWebContents(guest)
+  if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return false
+  if (!host) return true
+  const shown = await soon(
+    host.executeJavaScript(
+      `(() => { const v = [...document.querySelectorAll('webview')].find((w) => w.getWebContentsId && w.getWebContentsId() === ${guest.id});
+        return !!v && v.checkVisibility({ visibilityProperty: true }) && v.getBoundingClientRect().width > 0 })()`,
+      true
+    ),
+    false
+  )
+  return shown === true
+}
+
+/**
+ * The page's address loaded again in a window nobody sees (Chromium's
+ * offscreen rendering, which draws without a screen), with the pane's
+ * session, so its sign-ins, and captured at `width` by `height`.
+ */
+async function captureOutOfSight(guest: WebContents, width: number, height: number, full: boolean, scroll: { x: number; y: number }): Promise<Buffer> {
+  const url = guest.getURL()
+  if (!isWebUrl(url)) throw new Error('the pane is not on screen and its page cannot be loaded again; show the pane, then try again')
+  const twin = new BrowserWindow({
+    show: false,
+    width,
+    height,
+    useContentSize: true,
+    webPreferences: { offscreen: true, session: guest.session, sandbox: true, contextIsolation: true, nodeIntegration: false },
+  })
+  try {
+    const page = twin.webContents
+    page.setWindowOpenHandler(() => ({ action: 'deny' }))
+    page.on('will-navigate', (e, next) => {
+      if (!isWebUrl(next)) e.preventDefault()
+    })
+    page.audioMuted = true
+    await Promise.race([page.loadURL(url).catch(() => undefined), sleep(20_000)])
+    // A moment for late images and fonts, then the spot the pane was at.
+    await sleep(600)
+    if (full) {
+      const tall = Number(await soon(page.executeJavaScript('document.documentElement.scrollHeight', true), height))
+      twin.setContentSize(width, Math.min(Math.max(height, tall), 16_000))
+      await sleep(400)
+    } else if (scroll.x || scroll.y) {
+      await soon(page.executeJavaScript(`scrollTo(${Number(scroll.x) || 0}, ${Number(scroll.y) || 0})`, true), undefined)
+      await sleep(200)
+    }
+    const image = await soon<Electron.NativeImage | null>(page.capturePage(), null, 10_000)
+    if (!image || image.isEmpty()) throw new Error('the page did not draw out of sight either; show the pane, then try again')
+    return image.toPNG()
+  } finally {
+    twin.destroy()
+  }
 }
 
 const NO_ELEMENT = 'no such element (take a new snapshot)'
@@ -542,6 +604,8 @@ export class BrowserDriver {
   private readonly panes = new Map<string, WebContents>()
   private readonly consoles = new Map<number, ConsoleLine[]>()
   private readonly network = new Map<number, NetLine[]>()
+  /** `viewport` sizes in force, by page id, to put back after a sized screenshot. */
+  private readonly viewports = new Map<number, Electron.Parameters>()
   /** `record`, by the pane page's id. */
   private readonly recordings = new Map<number, Recording>()
   private readonly netSessions = new WeakSet<Session>()
@@ -594,6 +658,7 @@ export class BrowserDriver {
     guest.once('destroyed', () => {
       this.consoles.delete(guest.id)
       this.network.delete(guest.id)
+      this.viewports.delete(guest.id)
       this.protocols.delete(guest.id)
       this.rootOf.delete(guest.id)
       const list = this.popups.get(root)
@@ -941,41 +1006,78 @@ export class BrowserDriver {
         return this.viewport(wc, cmd)
       case 'record':
         return this.record(wc, cmd)
-      case 'screenshot': {
-        const file = cmd.out ? path.resolve(cmd.out) : path.join(os.tmpdir(), 'iaw-browser', `shot-${Date.now()}.png`)
-        if (!file.toLowerCase().endsWith('.png')) return { ok: false, error: '--out must be a .png file' }
-        let png: Buffer
-        if (cmd.ref || cmd.selector) {
-          // Just that element, close up, at the screen's full resolution.
-          const at = await this.locate(wc, cmd.ref, cmd.selector, 'screenshot')
-          if ('error' in at) return { ok: false, error: at.error }
-          const r = (await at.frame.executeJavaScript(rectScript(at.find), true)) as { x: number; y: number; width: number; height: number } | null
-          if (!r || r.width < 1 || r.height < 1) return { ok: false, error: 'it has no size on screen' }
-          const off = await this.frameOffset(at.frame)
-          await sleep(100)
-          const zoom = wc.getZoomFactor()
-          const view = (await wc.executeJavaScript('({ w: innerWidth, h: innerHeight })', true)) as { w: number; h: number }
-          const x = Math.max(0, r.x + off.x)
-          const y = Math.max(0, r.y + off.y)
-          const rect = {
-            x: Math.floor(x * zoom),
-            y: Math.floor(y * zoom),
-            width: Math.ceil(Math.min(r.width, view.w - x) * zoom),
-            height: Math.ceil(Math.min(r.height, view.h - y) * zoom),
-          }
-          if (rect.width < 1 || rect.height < 1) return { ok: false, error: 'it is not on screen' }
-          const image = await wc.capturePage(rect)
-          if (image.isEmpty()) return { ok: false, error: 'the browser pane is not on screen; show it, then try again' }
-          png = image.toPNG()
-        } else {
-          png = await capture(wc, proto, !!cmd.full)
-        }
-        await mkdir(path.dirname(file), { recursive: true })
-        await writeFile(file, png)
-        return { ok: true, data: { file } }
-      }
+      case 'screenshot':
+        return this.screenshot(wc, proto, cmd)
     }
     return { ok: false, error: 'unknown browser action' }
+  }
+
+  /**
+   * `screenshot`. What the pane shows, at the screen's resolution; or, with
+   * `--width`/`--height`, the page laid out at that size just for the shot.
+   *
+   * A page that is not on screen (its pane is on another tab or workspace,
+   * the window is minimised) draws nothing, and Chromium's capture then never
+   * answers (measured, every way there is). So that page is not asked: the
+   * same address is loaded again out of sight, with the same sign-ins, and
+   * that is what is captured, with a note saying so.
+   */
+  private async screenshot(wc: WebContents, proto: Protocol | null, cmd: BrowserCommand): Promise<BrowserResult> {
+    const file = cmd.out ? path.resolve(cmd.out) : path.join(os.tmpdir(), 'iaw-browser', `shot-${Date.now()}.png`)
+    if (!file.toLowerCase().endsWith('.png')) return { ok: false, error: '--out must be a .png file' }
+    const sized = cmd.width !== undefined || cmd.height !== undefined
+    const size = (n: number | undefined, fallback: number) => (n === undefined ? fallback : n)
+    if (sized && ![cmd.width, cmd.height].every((n) => n === undefined || (Number.isInteger(n) && n >= 200 && n <= 4000))) {
+      return { ok: false, error: '--width and --height go from 200 to 4000' }
+    }
+    let png: Buffer
+    let note: string | undefined
+    if (!(await onScreen(wc))) {
+      if (cmd.ref || cmd.selector) return { ok: false, error: 'the pane is not on screen, and a screenshot of one element needs it to be; take the whole page instead, or show the pane' }
+      const view = (await soon(wc.executeJavaScript('({ w: innerWidth, h: innerHeight, x: scrollX, y: scrollY })', true), null)) as { w: number; h: number; x: number; y: number } | null
+      png = await captureOutOfSight(wc, size(cmd.width, view?.w || 1280), size(cmd.height, view?.h || 800), !!cmd.full, view ?? { x: 0, y: 0 })
+      note = 'the pane is not on screen, so this is its page loaded again out of sight: same address and sign-ins, but not what was typed or opened on it since'
+    } else if (cmd.ref || cmd.selector) {
+      // Just that element, close up, at the screen's full resolution.
+      const at = await this.locate(wc, cmd.ref, cmd.selector, 'screenshot')
+      if ('error' in at) return { ok: false, error: at.error }
+      const r = (await at.frame.executeJavaScript(rectScript(at.find), true)) as { x: number; y: number; width: number; height: number } | null
+      if (!r || r.width < 1 || r.height < 1) return { ok: false, error: 'it has no size on screen' }
+      const off = await this.frameOffset(at.frame)
+      await sleep(100)
+      const zoom = wc.getZoomFactor()
+      const view = (await wc.executeJavaScript('({ w: innerWidth, h: innerHeight })', true)) as { w: number; h: number }
+      const x = Math.max(0, r.x + off.x)
+      const y = Math.max(0, r.y + off.y)
+      const rect = {
+        x: Math.floor(x * zoom),
+        y: Math.floor(y * zoom),
+        width: Math.ceil(Math.min(r.width, view.w - x) * zoom),
+        height: Math.ceil(Math.min(r.height, view.h - y) * zoom),
+      }
+      if (rect.width < 1 || rect.height < 1) return { ok: false, error: 'it is not on screen' }
+      const image = await soon<Electron.NativeImage | null>(wc.capturePage(rect), null, 5000)
+      if (!image || image.isEmpty()) return { ok: false, error: 'the page did not draw it; show the pane, then try again' }
+      png = image.toPNG()
+    } else if (sized && proto) {
+      // Laid out at that size for the moment of the shot, then put back.
+      const view = (await wc.executeJavaScript('({ w: innerWidth, h: innerHeight })', true)) as { w: number; h: number }
+      await proto.send('Emulation.setDeviceMetricsOverride', { width: size(cmd.width, view.w), height: size(cmd.height, view.h), deviceScaleFactor: 1, mobile: false })
+      try {
+        await sleep(200)
+        png = await capture(wc, proto, !!cmd.full)
+      } finally {
+        await proto.send('Emulation.clearDeviceMetricsOverride').catch(() => undefined)
+        // Clearing that clears a `viewport` too (measured): put it back.
+        const kept = this.viewports.get(wc.id)
+        if (kept) wc.enableDeviceEmulation(kept)
+      }
+    } else {
+      png = await capture(wc, proto, !!cmd.full)
+    }
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, png)
+    return { ok: true, data: { file, note } }
   }
 
   /**
@@ -1047,18 +1149,21 @@ export class BrowserDriver {
   private async viewport(wc: WebContents, cmd: BrowserCommand): Promise<BrowserResult> {
     if (cmd.reset) {
       wc.disableDeviceEmulation()
+      this.viewports.delete(wc.id)
     } else {
       const { width, height } = cmd
       const ok = (n: number | undefined) => n !== undefined && Number.isInteger(n) && n >= 200 && n <= 4000
       if (!ok(width) || !ok(height)) return { ok: false, error: 'viewport needs --width and --height, from 200 to 4000 (or --reset)' }
-      wc.enableDeviceEmulation({
+      const params: Electron.Parameters = {
         screenPosition: cmd.mobile ? 'mobile' : 'desktop',
         screenSize: { width: width!, height: height! },
         viewPosition: { x: 0, y: 0 },
         deviceScaleFactor: 0,
         viewSize: { width: width!, height: height! },
         scale: 1,
-      })
+      }
+      wc.enableDeviceEmulation(params)
+      this.viewports.set(wc.id, params)
     }
     await sleep(150)
     const size = (await wc.executeJavaScript('({ width: innerWidth, height: innerHeight })', true)) as { width: number; height: number }
@@ -1088,7 +1193,7 @@ export class BrowserDriver {
     was.stop = true
     await was.done
     this.recordings.delete(root)
-    if (!was.gif || !was.gif.frameCount) return { ok: false, error: 'nothing was captured (is the pane on screen?)' }
+    if (!was.gif || !was.gif.frameCount) return { ok: false, error: 'nothing was captured: a recording is of what the pane draws, and it was not on screen' }
     const bytes = was.gif.finish(was.stopped || Date.now())
     await mkdir(path.dirname(file), { recursive: true })
     await writeFile(file, bytes)
@@ -1099,8 +1204,10 @@ export class BrowserDriver {
     while (!rec.stop && !rec.wc.isDestroyed() && Date.now() - rec.started < RECORD_MAX_MS) {
       const t = Date.now()
       try {
-        let image = await rec.wc.capturePage()
-        if (!image.isEmpty()) {
+        // A page off screen draws nothing and its capture never answers, so it is
+        // not asked: the recording simply has no new frame while it is away.
+        let image = (await onScreen(rec.wc)) ? await soon<Electron.NativeImage | null>(rec.wc.capturePage(), null, 2000) : null
+        if (image && !image.isEmpty()) {
           if (!rec.gif) {
             const size = image.getSize()
             const scale = Math.min(1, RECORD_MAX_WIDTH / size.width)
