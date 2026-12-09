@@ -230,6 +230,7 @@ export const IPC = {
   onBrowserDownload: 'browser:download',
   browserDownloadAction: 'browser:download-action',
   onBrowserEmulation: 'browser:emulation',
+  onBrowserWake: 'browser:wake',
   browserEmulate: 'browser:emulate',
 } as const
 

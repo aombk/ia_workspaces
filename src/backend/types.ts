@@ -294,6 +294,8 @@ export interface Backend {
   browserDownloadAction?(id: number, action: import('../shared/browserTabs').BrowserDownloadAction): void
   /** A browser pane's page seen as another device, or as itself again with null (see `main/browserEmulation.ts`). */
   browserEmulate?(guestId: number, spec: { width: number; height: number; mobile: boolean; label: string | null } | null): void
+  /** An agent wants a browser pane whose page was never made (its tab not looked at since the app started). */
+  onBrowserWake?(cb: (paneId: string) => void): () => void
   /** Which device a pane's page is being seen as, whoever set it. */
   onBrowserEmulation?(cb: (e: import('../shared/devices').BrowserEmulationInfo) => void): () => void
   /** The pull request for `branch`, from the GitHub CLI, or null. Cached for minutes. See `main/pullRequest.ts`. */

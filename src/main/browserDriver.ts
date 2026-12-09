@@ -772,6 +772,21 @@ export class BrowserDriver {
     return { ok: true, data: { tabs: reply.tabs } }
   }
 
+  /**
+   * A browser pane on a tab not looked at since the app started has no page
+   * yet: the windows are asked to make it, hidden, and it is waited for.
+   */
+  private async wake(paneId: string): Promise<void> {
+    const have = this.panes.get(paneId)
+    if (have && !have.isDestroyed()) return
+    for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.send(IPC.onBrowserWake, paneId)
+    for (let waited = 0; waited < 10_000; waited += 100) {
+      const now = this.panes.get(paneId)
+      if (now && !now.isDestroyed()) return
+      await sleep(100)
+    }
+  }
+
   /** The window answering `tabs`; only the window that was asked is heard. */
   tabsReply(sender: WebContents, reply: unknown): void {
     const r = reply as BrowserTabsReply | null
@@ -803,6 +818,7 @@ export class BrowserDriver {
   }
 
   async run(paneId: string, cmd: BrowserCommand): Promise<BrowserResult> {
+    await this.wake(paneId)
     if (cmd.action === 'tabs' || cmd.action === 'tab') return this.tabs(paneId, cmd)
     const wc = this.target(paneId, cmd)
     if ('error' in wc) return { ok: false, error: wc.error }
@@ -897,7 +913,9 @@ export class BrowserDriver {
           // A person could not click it either; a script can, and the answer
           // says why it came to that.
           await at.frame.executeJavaScript(scriptClickScript(at.find), true)
-          const why = at.point.visible ? `${at.point.blocker} was in the way` : at.point.blocker
+          // A page off screen finds nothing at any point, so nothing is "in the way".
+          const offScreen = !at.point.blocker || at.point.blocker === 'nothing'
+          const why = offScreen ? 'the pane is not on screen, where a mouse could reach it' : at.point.visible ? `${at.point.blocker} was in the way` : at.point.blocker
           return { ok: true, data: { url: wc.getURL(), note: `clicked by script: ${why}` } }
         }
         // Measured: the first click after the protocol attaches can go

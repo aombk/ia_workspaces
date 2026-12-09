@@ -466,6 +466,7 @@ const api = {
     browserNewTab: (cb: (p: { guestId: number; url: string; background: boolean }) => void) =>
       subscribe(IPC.onBrowserNewTab, cb),
     browserTabs: (cb: (req: BrowserTabsRequest) => void) => subscribe(IPC.onBrowserTabs, cb),
+    browserWake: (cb: (paneId: string) => void) => subscribe(IPC.onBrowserWake, cb),
     browserDownload: (cb: (d: BrowserDownloadInfo) => void) => subscribe(IPC.onBrowserDownload, cb),
     browserEmulation: (cb: (e: BrowserEmulationInfo) => void) => subscribe(IPC.onBrowserEmulation, cb),
   },

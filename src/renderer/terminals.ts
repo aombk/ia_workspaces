@@ -281,6 +281,8 @@ export class TerminalManager {
     // `dragleave` cover the ordinary paths; this covers the rest.
     document.addEventListener('dragend', () => this.clearDropHints())
 
+    backend().onBrowserWake?.((paneId) => this.wakeBrowserPane(paneId))
+
     backend().on.ptyData(({ paneId, data }) => {
       const inst = this.instances.get(paneId)
       if (!inst || inst.disposed) return
@@ -1222,6 +1224,33 @@ export class TerminalManager {
   private filesAt(paneId: string): FilesPane | null {
     const pane = this.aux.get(paneId)
     return pane instanceof FilesPane ? pane : null
+  }
+
+  /**
+   * Makes a browser pane's page exist for an agent, on a tab nobody has
+   * looked at since the app started: a tab's tree is only built when it is
+   * first shown, and until then its browser pane has no page to drive.
+   *
+   * The whole tab is built, hidden, exactly as showing it would, so that
+   * showing it later finds the tree ready and leaves the page where it is (a
+   * `<webview>` moved in the document reloads). Building starts no shells:
+   * those start when the tab is shown, as before.
+   */
+  private wakeBrowserPane(paneId: string): void {
+    for (const workspace of store.workspaces) {
+      for (const tab of workspace.tabs) {
+        if (!tab.panes.some((p) => p.id === paneId && p.kind === 'browser')) continue
+        if (!store.ownsTab(tab) || this.trees.has(tab.id)) return
+        const signature = layoutSignature(tab) + `|rename:${this.renamingPane ?? ''}`
+        this.loneTools = null
+        const built = this.buildNode(tab, tab.layout, [], workspace.id)
+        built.hidden = true
+        this.host.appendChild(built)
+        this.trees.set(tab.id, { element: built, signature, tools: this.loneTools })
+        this.loneTools = null
+        return
+      }
+    }
   }
 
   private buildNode(

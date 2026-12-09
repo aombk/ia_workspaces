@@ -35,7 +35,9 @@ All notable changes to this project.
     shot, whatever size the pane is. With the pane out of sight (another
     tab or workspace, the window minimised) a screenshot still works: the
     page's address is loaded again unseen, with the same sign-ins, and the
-    answer says so. Everything else (reading, clicking, typing, eval) works
+    answer says so. A browser pane on a tab nobody has opened since the app
+    started is made, hidden, when an agent first asks for it.
+    Everything else (reading, clicking, typing, eval) works
     on the pane's own page out of sight; a recording needs it on screen.
   - `console --pattern RE` keeps only matching lines.
 - **Tabs in the browser pane.** `+` in the address bar or Ctrl+T opens one,
