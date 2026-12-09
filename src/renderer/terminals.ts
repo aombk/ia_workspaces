@@ -1031,7 +1031,10 @@ export class TerminalManager {
     // `hidden` rather than removal, which is the whole point. Panes inside a
     // hidden tree measure zero, and `fit` already declines to resize a terminal
     // it cannot measure, so nothing downstream needs to know about this.
-    for (const [id, other] of this.trees) other.element.hidden = id !== tab.id
+    // A tree woken for an agent stays laid out, unseen, until its tab is first
+    // shown: hidden, a page that never had a size would have none.
+    entry.element.classList.remove('woken')
+    for (const [id, other] of this.trees) other.element.hidden = id !== tab.id && !other.element.classList.contains('woken')
 
     // `hidden` stops the painting; this stops the parsing, which is the part
     // that actually costs. Done here rather than inside the loop above because
@@ -1244,7 +1247,10 @@ export class TerminalManager {
         const signature = layoutSignature(tab) + `|rename:${this.renamingPane ?? ''}`
         this.loneTools = null
         const built = this.buildNode(tab, tab.layout, [], workspace.id)
-        built.hidden = true
+        // Laid out at the size it will have, but not seen: a page never given
+        // a size is 0 by 0 (measured), and a site laid out at that is not the
+        // site. It stays so until its tab is shown (see `showTab`).
+        built.classList.add('woken')
         this.host.appendChild(built)
         this.trees.set(tab.id, { element: built, signature, tools: this.loneTools })
         this.loneTools = null

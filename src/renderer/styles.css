@@ -11781,3 +11781,15 @@ body.monitor-dragging .monitor-dock__body {
 .review-viewed { margin-left: auto; color: var(--text-dim); cursor: pointer; }
 .diff-file.viewed .diff-file__name { color: var(--text-faint); }
 .diff-file.viewed .diff-file__name::after { content: ' ✓'; color: var(--text-faint); }
+
+/*
+ * A tab built for an agent before anyone opened it (see `wakeBrowserPane` in
+ * terminals.ts): its full size, so its pages lay out properly, and unseen.
+ */
+.woken {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
