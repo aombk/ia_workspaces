@@ -827,7 +827,7 @@ console.log('Browser address bar')
     assert.equal(normalise('  http://x.dev  '), 'http://x.dev')
   })
 
-  check('a dragged tab takes a neighbour's place once past its middle', () => {
+  check('a dragged tab takes the place of a neighbour once past its middle', () => {
     const mids = [50, 150, 250, 350]
     assert.equal(dropIndex(mids, 140, 0), 0, 'not past the next one yet')
     assert.equal(dropIndex(mids, 160, 0), 1)
