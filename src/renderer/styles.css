@@ -8394,7 +8394,9 @@ html.translucent .titlebar {
 }
 
 .browser-tabs[hidden],
-.browser-find[hidden] {
+.browser-find[hidden],
+.browser-downloads[hidden],
+.browser-btn[hidden] {
   display: none;
 }
 
@@ -8453,6 +8455,103 @@ html.translucent .titlebar {
 .browser-tab-close:hover {
   background: var(--bg);
   color: var(--text);
+}
+
+/* Downloads: a list under the address bar. */
+.browser-downloads-btn.busy {
+  color: var(--accent);
+}
+
+.browser-downloads {
+  flex: none;
+  max-height: 40%;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.browser-downloads-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  color: var(--text-dim);
+}
+
+.browser-downloads-head > span {
+  flex: 1;
+}
+
+.browser-downloads-list {
+  overflow-y: auto;
+  padding: 0 8px 6px;
+}
+
+.browser-download {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.browser-download + .browser-download {
+  border-top: 1px solid var(--border);
+}
+
+.browser-download-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.browser-download-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.browser-download.cancelled .browser-download-name,
+.browser-download.interrupted .browser-download-name {
+  color: var(--text-dim);
+  text-decoration: line-through;
+}
+
+.browser-download-meta {
+  color: var(--text-dim);
+  font-size: calc(11px * var(--ui-text, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+.browser-download-bar {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--done, 0%), var(--border) var(--done, 0%));
+}
+
+.browser-text-btn {
+  flex: none;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  cursor: pointer;
+}
+
+.browser-text-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.browser-text-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* Find in page: a strip under the address bar while it is open. */

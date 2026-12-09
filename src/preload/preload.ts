@@ -6,7 +6,7 @@ import type { PowerLockState } from '../shared/powerLock'
 import type { PullRequestStatus } from '../shared/pullRequest'
 import type { BreakOutcome, BreakPosture, BreakRecord, BreakState } from '../shared/moveBreaks'
 import type { SshHost } from '../shared/ssh'
-import type { BrowserTabsReply, BrowserTabsRequest } from '../shared/browserTabs'
+import type { BrowserDownloadAction, BrowserDownloadInfo, BrowserTabsReply, BrowserTabsRequest } from '../shared/browserTabs'
 import type { WslAction } from '../shared/wsl'
 import type {
   AppWindowKind,
@@ -351,6 +351,7 @@ const api = {
   browserBind: (paneId: string, guestId: number): void => ipcRenderer.send(IPC.browserBind, paneId, guestId),
   browserTabsReply: (reply: BrowserTabsReply): void => ipcRenderer.send(IPC.browserTabsReply, reply),
   browserCopyImage: (guestId: number, x: number, y: number): void => ipcRenderer.send(IPC.browserCopyImage, guestId, x, y),
+  browserDownloadAction: (id: number, action: BrowserDownloadAction): void => ipcRenderer.send(IPC.browserDownloadAction, id, action),
 
   agent: {
     answer: (paneId: string, choiceId?: string): Promise<{ ok: boolean; error?: string; label?: string }> =>
@@ -462,6 +463,7 @@ const api = {
     browserNewTab: (cb: (p: { guestId: number; url: string; background: boolean }) => void) =>
       subscribe(IPC.onBrowserNewTab, cb),
     browserTabs: (cb: (req: BrowserTabsRequest) => void) => subscribe(IPC.onBrowserTabs, cb),
+    browserDownload: (cb: (d: BrowserDownloadInfo) => void) => subscribe(IPC.onBrowserDownload, cb),
   },
 }
 

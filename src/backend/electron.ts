@@ -80,6 +80,8 @@ export function createElectronBackend(): Backend {
     onBrowserTabs: (cb) => api.on.browserTabs(cb),
     browserTabsReply: (reply) => api.browserTabsReply(reply),
     browserCopyImage: (guestId, x, y) => api.browserCopyImage(guestId, x, y),
+    onBrowserDownload: (cb) => api.on.browserDownload(cb),
+    browserDownloadAction: (id, action) => api.browserDownloadAction(id, action),
     gitPullRequest: (cwd, branch) => api.gitPullRequest(cwd, branch),
     setTranslucent: (translucent) => api.setTranslucent(translucent),
     readDir: (dir, showHidden) => api.readDir(dir, showHidden),

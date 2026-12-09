@@ -26,6 +26,7 @@ import { session, webContents, type BrowserWindow, type WebContents, type Handle
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { IPC } from '../shared/ipc'
+import { watchPaneDownloads } from './browserDownloads'
 
 /** `tab` (guestId, url): a pane's page asked for a new tab. The driver listens, to tell the agent. */
 export const newTabRequests = new EventEmitter()
@@ -127,6 +128,7 @@ export function allowBrowserPermission(permission: string): boolean {
  */
 export function guardBrowserPane(win: BrowserWindow, guestPreload: string): void {
   const browser = session.fromPartition(BROWSER_PARTITION)
+  watchPaneDownloads(BROWSER_PARTITION)
   browser.setPermissionRequestHandler((_contents, permission, callback) => {
     callback(allowBrowserPermission(permission))
   })

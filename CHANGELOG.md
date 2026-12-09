@@ -16,6 +16,10 @@ All notable changes to this project.
   using `iaw browser` act on the tab on show; `iaw browser tabs` lists them,
   `tab --new [URL]`, `--select N` and `--close N` manage them, and a click
   that opens a new tab says so and carries on in it.
+- **A downloads list in the browser pane.** `⤓` appears in the address bar
+  once something downloads, and the list opens by itself for a new one:
+  progress, Cancel, and Open or Show in folder when it is done. A program
+  (`.exe`, `.msi`, a script…) gets Show in folder only.
 - **A right-click menu in the browser pane**, as a browser has: open a link
   in a new or background tab or in your own browser, copy or save a link or
   image, copy an image, cut/copy/paste in a field, find the selected text,

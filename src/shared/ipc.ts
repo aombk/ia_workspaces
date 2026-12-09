@@ -227,6 +227,8 @@ export const IPC = {
   onBrowserTabs: 'browser:tabs',
   browserTabsReply: 'browser:tabs-reply',
   browserCopyImage: 'browser:copy-image',
+  onBrowserDownload: 'browser:download',
+  browserDownloadAction: 'browser:download-action',
 } as const
 
 export type MenuAction =

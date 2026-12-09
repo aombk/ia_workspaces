@@ -25,7 +25,7 @@ import { backend } from '../backend'
 import { DomBrowserView, type BrowserEdit, type BrowserMenuParams, type BrowserShortcut } from './browserView'
 import { hideContextMenu, showContextMenu, type MenuEntry } from './ui/contextMenu'
 import { stepZoom, ZOOM_DEFAULT, type AuxPane, type PaneZoom } from './auxPane'
-import type { BrowserTabInfo, BrowserTabsReply, BrowserTabsRequest } from '../shared/browserTabs'
+import { isRunnable, type BrowserDownloadInfo, type BrowserTabInfo, type BrowserTabsReply, type BrowserTabsRequest } from '../shared/browserTabs'
 
 /** The panes an agent's `iaw browser tabs` can reach, by pane id. */
 const panes = new Map<string, BrowserPane>()
@@ -39,6 +39,29 @@ function answerAgents(): void {
     if (pane) backend().browserTabsReply?.(pane.forAgent(req))
   })
 }
+
+/**
+ * Which pane lists which download, by main's number for it. Remembered, so a
+ * download keeps reaching its pane after the tab it came from is closed.
+ */
+const downloadOwners = new Map<number, BrowserPane>()
+let listeningDownloads = false
+function listenForDownloads(): void {
+  if (listeningDownloads) return
+  listeningDownloads = true
+  backend().onBrowserDownload?.((d) => {
+    let owner = downloadOwners.get(d.id)
+    if (!owner) {
+      for (const pane of panes.values()) if (pane.hasGuest(d.guestId)) owner = pane
+      if (!owner) return
+      downloadOwners.set(d.id, owner)
+    }
+    owner.onDownload(d)
+  })
+}
+
+/** Most kept in a pane's list; the oldest finished ones go. */
+const MAX_DOWNLOADS = 50
 
 /** Where a new browser pane starts. */
 export const DEFAULT_URL = 'https://github.com/aombk/ia_workspaces'
@@ -85,6 +108,11 @@ export class BrowserPane implements AuxPane {
   private editing = false
   /** The page menu was opened, so a press in a page closes it. */
   private menuOpen = false
+  private readonly downloadsButton: HTMLButtonElement
+  private readonly downloadsPanel: HTMLDivElement
+  private readonly downloadsList: HTMLDivElement
+  /** Newest first. */
+  private downloads: BrowserDownloadInfo[] = []
 
   constructor(
     readonly paneId: string,
@@ -154,6 +182,11 @@ export class BrowserPane implements AuxPane {
     bar.appendChild(navButton('⌕', 'Find in page (Ctrl+F)', () => this.openFind()))
     bar.appendChild(navButton('+', 'New tab (Ctrl+T)', () => this.newTab()))
 
+    this.downloadsButton = navButton('⤓', 'Downloads', () => this.toggleDownloads())
+    this.downloadsButton.classList.add('browser-downloads-btn')
+    this.downloadsButton.hidden = true
+    bar.appendChild(this.downloadsButton)
+
     const external = navButton('↗', 'Open in your real browser', () => {
       const current = this.current.view.currentUrl()
       if (current) void backend().openExternal(current)
@@ -194,6 +227,27 @@ export class BrowserPane implements AuxPane {
     )
     this.element.appendChild(this.findBar)
 
+    // Downloads: a list under the address bar, opened by ⤓ or by a new one.
+    this.downloadsPanel = document.createElement('div')
+    this.downloadsPanel.className = 'browser-downloads'
+    this.downloadsPanel.hidden = true
+    const head = document.createElement('div')
+    head.className = 'browser-downloads-head'
+    const heading = document.createElement('span')
+    heading.textContent = 'Downloads'
+    head.append(
+      heading,
+      textButton('Clear', 'Remove the finished ones from the list', () => {
+        this.downloads = this.downloads.filter((d) => d.state === 'progressing')
+        this.renderDownloads()
+      }),
+      navButton('×', 'Close', () => (this.downloadsPanel.hidden = true))
+    )
+    this.downloadsList = document.createElement('div')
+    this.downloadsList.className = 'browser-downloads-list'
+    this.downloadsPanel.append(head, this.downloadsList)
+    this.element.appendChild(this.downloadsPanel)
+
     this.views = document.createElement('div')
     this.views.className = 'browser-views'
     this.element.appendChild(this.views)
@@ -219,6 +273,7 @@ export class BrowserPane implements AuxPane {
 
     panes.set(paneId, this)
     answerAgents()
+    listenForDownloads()
 
     const start = urls.map(normalise).filter(Boolean).slice(0, MAX_TABS)
     if (!start.length) start.push(normalise(home) || DEFAULT_URL)
@@ -247,6 +302,7 @@ export class BrowserPane implements AuxPane {
 
   dispose(): void {
     if (panes.get(this.paneId) === this) panes.delete(this.paneId)
+    for (const [id, owner] of downloadOwners) if (owner === this) downloadOwners.delete(id)
     for (const tab of this.tabs) tab.view.dispose()
     this.element.remove()
   }
@@ -257,6 +313,79 @@ export class BrowserPane implements AuxPane {
     if (!url) return
     this.current.view.navigate(url)
     this.address.value = url
+  }
+
+  /** Whether that page is one of this pane's tabs. */
+  hasGuest(guestId: number): boolean {
+    return this.tabs.some((t) => t.view.webContentsId() === guestId)
+  }
+
+  /**
+   * A download from one of this pane's pages, new or moved on. Listed once it
+   * has somewhere to go: one whose Save dialog was cancelled never shows.
+   */
+  onDownload(d: BrowserDownloadInfo): void {
+    const i = this.downloads.findIndex((x) => x.id === d.id)
+    if (i < 0) {
+      if (!d.file) return
+      this.downloads.unshift(d)
+      const finished = this.downloads.filter((x) => x.state !== 'progressing')
+      if (this.downloads.length > MAX_DOWNLOADS && finished.length) {
+        const drop = finished[finished.length - 1]
+        this.downloads = this.downloads.filter((x) => x !== drop)
+      }
+      this.downloadsPanel.hidden = false
+    } else {
+      this.downloads[i] = d
+    }
+    this.renderDownloads()
+  }
+
+  private toggleDownloads(): void {
+    this.downloadsPanel.hidden = !this.downloadsPanel.hidden
+  }
+
+  private renderDownloads(): void {
+    const busy = this.downloads.some((d) => d.state === 'progressing')
+    this.downloadsButton.hidden = this.downloads.length === 0
+    this.downloadsButton.classList.toggle('busy', busy)
+    this.downloadsButton.title = busy ? 'Downloads (in progress)' : 'Downloads'
+    if (!this.downloads.length) this.downloadsPanel.hidden = true
+    this.downloadsList.replaceChildren(
+      ...this.downloads.map((d) => {
+        const row = document.createElement('div')
+        row.className = 'browser-download' + (d.state === 'completed' ? '' : ` ${d.state}`)
+        const text = document.createElement('div')
+        text.className = 'browser-download-text'
+        const name = document.createElement('span')
+        name.className = 'browser-download-name'
+        name.textContent = d.name
+        name.title = d.file || d.url
+        const meta = document.createElement('span')
+        meta.className = 'browser-download-meta'
+        meta.textContent = downloadMeta(d)
+        text.append(name, meta)
+        row.appendChild(text)
+        if (d.state === 'progressing' && d.total > 0) {
+          const bar = document.createElement('div')
+          bar.className = 'browser-download-bar'
+          bar.style.setProperty('--done', `${Math.min(100, (d.received / d.total) * 100)}%`)
+          text.appendChild(bar)
+        }
+        const act = (action: 'open' | 'show' | 'cancel') => () => backend().browserDownloadAction?.(d.id, action)
+        if (d.state === 'completed') {
+          const open = textButton('Open', 'Open the file', act('open'))
+          if (isRunnable(d.name)) {
+            open.disabled = true
+            open.title = 'A program: start it from its folder if you mean to'
+          }
+          row.append(open, textButton('Show in folder', 'Show the file in its folder', act('show')))
+        } else if (d.state === 'progressing') {
+          row.append(textButton('Cancel', 'Stop this download', act('cancel')))
+        }
+        return row
+      })
+    )
   }
 
   /** An agent's `iaw browser tabs` / `tab`. Counted from 1, as the strip reads. */
@@ -644,6 +773,43 @@ function hostOf(url: string): string {
   } catch {
     return url
   }
+}
+
+/** The line under a download's name: progress, or how it ended. Exported for the tests. */
+export function downloadMeta(d: Pick<BrowserDownloadInfo, 'state' | 'received' | 'total'>): string {
+  switch (d.state) {
+    case 'completed':
+      return formatBytes(d.total || d.received)
+    case 'cancelled':
+      return 'Cancelled'
+    case 'interrupted':
+      return 'Failed'
+    default:
+      return d.total > 0
+        ? `${Math.floor((d.received / d.total) * 100)}% · ${formatBytes(d.received)} of ${formatBytes(d.total)}`
+        : `${formatBytes(d.received)}`
+  }
+}
+
+/** 1023 B, 1.5 KB, 12 MB: one decimal below 10. */
+export function formatBytes(n: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let i = 0
+  let v = n
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024
+    i++
+  }
+  return i === 0 ? `${v} B` : `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`
+}
+
+function textButton(text: string, title: string, onClick: () => void): HTMLButtonElement {
+  const button = document.createElement('button')
+  button.className = 'browser-text-btn'
+  button.textContent = text
+  button.title = title
+  button.addEventListener('click', onClick)
+  return button
 }
 
 function navButton(glyph: string, title: string, onClick: () => void): HTMLButtonElement {

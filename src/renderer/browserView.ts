@@ -100,6 +100,8 @@ export interface BrowserView {
   toggleDevTools(): void
   /** Downloads it the way a click on a download link would, Save dialog and all. */
   download(url: string): void
+  /** Its WebContents id once it has one, which main names it by. */
+  webContentsId(): number | null
   /** The system print dialog, for the page. */
   print(): void
   dispose(): void
@@ -263,6 +265,10 @@ export class DomBrowserView implements BrowserView {
 
   print(): void {
     this.guarded(() => this.view.print())
+  }
+
+  webContentsId(): number | null {
+    return this.guestId
   }
 
   navigate(url: string): void {

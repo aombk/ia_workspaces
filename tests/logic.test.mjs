@@ -52,7 +52,7 @@ const { isPhantomExit, classifyReapIdentity, mayReap } = await import(
   `file://${out}/phantomExit.js`
 )
 const { buildTree, flattenPanes } = await import(`file://${out}/controlSurface.js`)
-const { normalise, tabAfterClose, pageMenuEntries } = await import(`file://${out}/browserPane.js`)
+const { normalise, tabAfterClose, pageMenuEntries, downloadMeta, formatBytes } = await import(`file://${out}/browserPane.js`)
 const { stepZoom } = await import(`file://${out}/auxPane.js`)
 const {
   withBinDir,
@@ -832,6 +832,16 @@ console.log('Browser address bar')
     assert.equal(tabAfterClose(2, 2, 2), 1, 'the last one closed: the one before')
     assert.equal(tabAfterClose(2, 0, 3), 1, 'one before the shown tab: it keeps showing')
     assert.equal(tabAfterClose(0, 2, 2), 0, 'one after it: nothing moves')
+  })
+
+  check('a download says how far it got, or how it ended', () => {
+    assert.equal(formatBytes(1023), '1023 B')
+    assert.equal(formatBytes(1536), '1.5 KB')
+    assert.equal(formatBytes(12 * 1024 * 1024), '12 MB')
+    assert.equal(downloadMeta({ state: 'progressing', received: 512 * 1024, total: 2 * 1024 * 1024 }), '25% · 512 KB of 2.0 MB')
+    assert.equal(downloadMeta({ state: 'progressing', received: 2048, total: 0 }), '2.0 KB')
+    assert.equal(downloadMeta({ state: 'completed', received: 2048, total: 2048 }), '2.0 KB')
+    assert.equal(downloadMeta({ state: 'cancelled', received: 1, total: 9 }), 'Cancelled')
   })
 
   check('the page menu offers what was under the pointer', () => {

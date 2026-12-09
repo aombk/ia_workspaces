@@ -23,7 +23,7 @@ await build({
       name: 'no-electron',
       setup(b) {
         b.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'stub' }))
-        b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const webContents = {}, session = {}, app = {}, BrowserWindow = {}', loader: 'js' }))
+        b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const webContents = {}, session = {}, app = {}, BrowserWindow = {}, shell = {}', loader: 'js' }))
       },
     },
   ],
@@ -31,6 +31,8 @@ await build({
 const { parseChord, editCommand, fillScript, freePath, electronKey, keystrokes } = createRequire(import.meta.url)(path.join(out, 'driver.js'))
 await build({ entryPoints: { scripts: 'src/main/browserScripts.ts' }, bundle: true, platform: 'node', format: 'cjs', outdir: out })
 const scripts = createRequire(import.meta.url)(path.join(out, 'scripts.js'))
+await build({ entryPoints: { tabs: 'src/shared/browserTabs.ts' }, bundle: true, platform: 'node', format: 'cjs', outdir: out })
+const { isRunnable } = createRequire(import.meta.url)(path.join(out, 'tabs.js'))
 
 let passed = 0
 const check = (name, fn) => {
@@ -38,6 +40,11 @@ const check = (name, fn) => {
   passed++
   console.log('  ok', name)
 }
+
+check('a downloaded program is not opened from the list', () => {
+  for (const name of ['setup.exe', 'run.BAT', 'x.ps1', 'a.msi', 'tool.js', 'link.lnk ']) assert.ok(isRunnable(name), name)
+  for (const name of ['photo.png', 'doc.pdf', 'notes.txt', 'archive.zip', 'model.blend', 'exe']) assert.ok(!isRunnable(name), name)
+})
 
 check('single keys stay as they were', () => {
   assert.deepEqual(parseChord('Enter'), { key: 'Enter', modifiers: [] })
