@@ -70,6 +70,7 @@ import { MoveBreaks } from './moveBreaks'
 import { describePane, PhoneNotifier } from './phoneNotifier'
 import { sendNtfy } from '../shared/phoneNotify'
 import { readBreakSettings } from '../shared/moveBreaks'
+import { isFontPath } from '../shared/fonts'
 import {
   readDirectory,
   listByExtension,
@@ -1945,6 +1946,18 @@ function bootApp(): void {
         // A cap, because this one *does* land in the renderer's heap — well
         // above any screenshot, and well below the size at which a mistake
         // becomes a problem. A picture past it simply cannot be marked up.
+        if (statSync(target).size > MAX_MARKUP_BYTES) return null
+        return readBytesSync(target)
+      } catch {
+        return null
+      }
+    })
+
+    // A font file, for the reader pane to draw from its own bytes. Checked by
+    // extension and capped for the same reasons as the picture above.
+    handle(IPC.readFontBytes, (_e, target: string) => {
+      if (typeof target !== 'string' || !isFontPath(target)) return null
+      try {
         if (statSync(target).size > MAX_MARKUP_BYTES) return null
         return readBytesSync(target)
       } catch {

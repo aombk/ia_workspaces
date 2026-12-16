@@ -3730,6 +3730,71 @@ kbd {
   background: var(--bg);
 }
 
+/* A font file: each face's names, its characters, and a line at several sizes.
+   The faces are the file's own, loaded under names of ours (see readerPane). */
+.reader-body.font {
+  color: var(--text);
+}
+
+.font-sample-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: calc(13px * var(--ui-text, 1));
+}
+
+.font-count,
+.font-meta {
+  color: var(--text-dim);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.font-face {
+  padding: 14px 0 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.font-name {
+  margin: 0 0 4px;
+  font-size: calc(15px * var(--ui-text, 1));
+  font-weight: 600;
+}
+
+.font-glyphs {
+  margin-top: 8px;
+  font-size: 22px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.font-size-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.font-size-label {
+  flex: none;
+  width: 24px;
+  text-align: right;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.font-sample {
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Sound and video. Centred rather than stretched: a video scaled past its own
    pixels is worse than one sitting in the middle of the pane, and an audio
    element has a fixed height whatever you tell it. */

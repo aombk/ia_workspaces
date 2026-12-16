@@ -173,6 +173,7 @@ export function createElectronBackend(): Backend {
     findInConversation: (transcript, query) => api.findInConversation(transcript, query),
     saveNotedImage: (from, bytes) => api.saveNotedImage(from, bytes),
     readImageBytes: (path) => api.readImageBytes(path),
+    readFontBytes: (path) => api.readFontBytes(path),
     shareTokens: (dir, entries) => api.shareTokens(dir, entries),
     relay: (dir, entries) => api.relay(dir, entries),
     startFileDrag: (paths) => api.startFileDrag(paths),

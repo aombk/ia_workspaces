@@ -659,6 +659,12 @@ export interface Backend {
    */
   readImageBytes(path: string): Promise<Uint8Array | null>
   /**
+   * A font file's bytes, for the reader pane to load as a font of its own
+   * (see `shared/fonts.ts`). Null for anything that is not a font file, or
+   * past 64 MB.
+   */
+  readFontBytes(path: string): Promise<Uint8Array | null>
+  /**
    * Publishes this machine's per-project totals to a folder shared between your
    * machines, and returns every machine's.
    *

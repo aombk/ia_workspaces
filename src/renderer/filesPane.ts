@@ -23,6 +23,7 @@ import { openWithSystemLabel, revealLabel } from '../shared/fileManager'
 import { formatSize } from '../shared/gitSize'
 import { dirSize, knownDirSize } from './spaceSizes'
 import { isMediaPath, mediaKind } from '../shared/media'
+import { isFontPath } from '../shared/fonts'
 import type { FileEntry, GitStatusMap, Settings } from '../shared/types'
 
 /**
@@ -995,6 +996,9 @@ export class FilesPane {
       }
       if (e.detail >= 2) {
         if (entry.isDir) this.navigate(entry.path)
+        // A font opens here, drawn from the file itself. The system's viewer
+        // shows an installed font of the same name instead of the file.
+        else if (isFontPath(entry.path) && !remoteHostOfPane(this.paneId)) this.hooks.openReader(entry.path)
         else void backend().openInExplorer(entry.path)
         return
       }
@@ -1876,6 +1880,9 @@ export class FilesPane {
                   },
                 ]
               : []),
+            ...(isFontPath(entry.path)
+              ? [{ label: 'View font', onClick: () => this.hooks.openReader(entry.path) }]
+              : []),
             // `Edit` survives the binary, unlike the reader entry below it:
             // `modeForFile` already sends a `.pdf` to the hex view, which never
             // autosaves, so `Edit` on a PDF is the one way in the app to look
@@ -1887,7 +1894,7 @@ export class FilesPane {
             // lands in the very same pane. Two entries that differ only in
             // wording read as two behaviours, and the reader is already spoken
             // for by the one at the top.
-            ...(isDocumentPath(entry.path) || isMediaPath(entry.path)
+            ...(isDocumentPath(entry.path) || isMediaPath(entry.path) || isFontPath(entry.path)
               ? []
               : [{ label: 'Open in reader', onClick: () => this.hooks.openReader(entry.path) }]),
             { label: 'Open in external editor', onClick: () => this.hooks.openInEditor(entry.path) },

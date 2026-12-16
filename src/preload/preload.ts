@@ -279,6 +279,8 @@ const api = {
     ipcRenderer.invoke(IPC.saveNotedImage, from, bytes),
   readImageBytes: (path: string): Promise<Uint8Array | null> =>
     ipcRenderer.invoke(IPC.readImageBytes, path),
+  readFontBytes: (path: string): Promise<Uint8Array | null> =>
+    ipcRenderer.invoke(IPC.readFontBytes, path),
   shareTokens: (dir: string, entries: TokenPublishEntry[]): Promise<SharedTokens> =>
     ipcRenderer.invoke(IPC.shareTokens, dir, entries),
   relay: (dir: string, entries: RelayPublishEntry[]): Promise<Relay> =>
