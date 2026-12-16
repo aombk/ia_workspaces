@@ -249,6 +249,11 @@ All notable changes to this project.
 
 ### Changed
 
+- **A markdown file opens rendered.** Opening a `.md` shows it as a
+  document; the new **Edit** button in the tab switches to typing in it, and
+  **Read** back. The workspace notes and untitled tabs still open ready to
+  type, and a view chosen from the tab's menu is still remembered.
+
 - **Starts in the theme's colours, and a little faster.** A light theme used
   to open dark for a moment at every start and every new window; windows now
   open in the theme's own colours. The app and window code is kept compiled

@@ -203,11 +203,17 @@ const BINARY = new Set([
   'pyc', 'ttf', 'otf', 'woff', 'woff2', 'mp3', 'mp4', 'wav', 'db', 'sqlite',
 ])
 
-/** The view a file opens in when the pane has no remembered choice. */
+/**
+ * The view a file opens in when the pane has no remembered choice.
+ *
+ * A markdown file opens rendered: opening one is usually to read it, and the
+ * tab's Edit button is one click away. No path at all (the workspace's notes,
+ * an untitled tab) is somewhere you came to type, so it stays the live view.
+ */
 export function modeForFile(path: string): EditorMode {
   const ext = extensionOf(path)
   if (!path) return 'markdown'
-  if (MARKDOWN.has(ext)) return 'markdown'
+  if (MARKDOWN.has(ext)) return 'preview'
   if (FOUNTAIN.has(ext)) return 'screenplay'
   if (ext === 'json') return 'json'
   if (TABLES.has(ext)) return 'csv'

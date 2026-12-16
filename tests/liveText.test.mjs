@@ -275,7 +275,9 @@ check('the languages that were asked for are recognised', () => {
 })
 
 check('a file opens in the view its extension implies', () => {
-  assert.equal(modeForFile('C:\\p\\NOTES.md'), 'markdown')
+  assert.equal(modeForFile('C:\\p\\NOTES.md'), 'preview')
+  assert.equal(modeForFile('C:\\p\\README.markdown'), 'preview')
+  assert.equal(modeForFile(''), 'markdown')
   assert.equal(modeForFile('C:\\p\\package.json'), 'json')
   assert.equal(modeForFile('C:\\p\\data.csv'), 'csv')
   assert.equal(modeForFile('C:\\p\\data.tsv'), 'csv')

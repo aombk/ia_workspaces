@@ -162,6 +162,8 @@ export class EditorPane implements AuxPane {
   private readonly autoBtn: HTMLButtonElement
   /** Scenes and cast. Only in a screenplay, where those exist. */
   private readonly outlineBtn: HTMLButtonElement
+  /** Markdown only: between reading it rendered and typing in it. */
+  private readonly editBtn: HTMLButtonElement
   /** The elements of a screenplay, and what each one is for. */
   private readonly insertBtn: HTMLButtonElement
   private mode: EditorMode = 'markdown'
@@ -257,6 +259,11 @@ export class EditorPane implements AuxPane {
 
     this.autoBtn = this.headButton('Autosave', '', () => this.toggleAutosave())
     head.appendChild(this.autoBtn)
+
+    this.editBtn = this.headButton('Edit', '', () =>
+      void this.setMode(this.mode === 'preview' ? 'markdown' : 'preview')
+    )
+    head.appendChild(this.editBtn)
 
     this.outlineBtn = this.headButton(
       'Outline',
@@ -389,7 +396,9 @@ export class EditorPane implements AuxPane {
     window.addEventListener('editor-open', this.onOpenEvent as EventListener)
 
     this.path = this.resolvePath()
-    this.mode = store.pane(paneId)?.editorMode ?? modeForFile(this.path)
+    // Same rule as the tab's menu: no file recorded is the workspace's notes,
+    // which is a place to type, so live markdown rather than rendered.
+    this.mode = store.pane(paneId)?.editorMode ?? modeForFile(store.pane(paneId)?.file || '')
     this.applyMode()
     this.syncChrome()
     void this.load()
@@ -611,7 +620,9 @@ export class EditorPane implements AuxPane {
     if (!chosen) return false
     this.path = chosen
     store.setPaneFile(this.paneId, chosen)
-    this.mode = modeForFile(chosen)
+    // You were typing in it; saving it as a `.md` is no reason to stop.
+    const mode = modeForFile(chosen)
+    this.mode = mode === 'preview' ? 'markdown' : mode
     store.setEditorMode(this.paneId, this.mode)
     this.applyMode()
     this.pathLabel.textContent = chosen
@@ -720,6 +731,9 @@ export class EditorPane implements AuxPane {
     // keeps its shape when the same file is reopened as plain text.
     this.outlineBtn.disabled = blocked || this.mode !== 'screenplay'
     this.insertBtn.disabled = this.outlineBtn.disabled
+    this.editBtn.hidden = this.mode !== 'markdown' && this.mode !== 'preview'
+    this.editBtn.textContent = this.mode === 'preview' ? 'Edit' : 'Read'
+    this.editBtn.title = this.mode === 'preview' ? 'Type in this file' : 'Show it rendered'
     if (this.isText) this.live.setHighlighter(this.highlighter())
     this.grid.setDelimiter(delimiterFor(this.path))
     this.applyView()
