@@ -28,7 +28,8 @@ import { renderMarkdown, toggleTaskLine, folderOf } from './markdown'
 import { encodeDocumentPath, isDocumentPath } from '../shared/docs'
 import { encodeMediaPath, isMediaPath, mediaKind } from '../shared/media'
 import { joinPath } from '../shared/platform'
-import { isFontPath, splitFaces, fontKind, sfntTable, woffTable, parseNames, type FontNames } from '../shared/fonts'
+import { isFontPath } from '../shared/fonts'
+import { FontView } from './fontView'
 import { showToast } from './ui/toast'
 import type { AuxPane } from './auxPane'
 
@@ -46,35 +47,6 @@ export interface ReaderPaneHooks {
 }
 
 const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
-
-/** Every face loaded in this window gets a family name of its own. */
-let fontLoads = 0
-
-const FONT_SAMPLE = 'The quick brown fox jumps over the lazy dog'
-const FONT_SIZES = [12, 16, 24, 36, 48, 72]
-const FONT_GLYPHS = [
-  'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
-  'abcdefghijklmnopqrstuvwxyz',
-  '0123456789 !?&@#%*()[]{}/\\<>+=-_.,:;\'"',
-  'ÀÉÎÕÜ àéîõü ßæøåç ÆØÅ € £ ¥ © ® ™ — – … « » “ ” ‘ ’',
-]
-
-/** The `name` table of a face, wherever its format keeps it. Null for WOFF2. */
-async function namesOf(face: Uint8Array): Promise<FontNames | null> {
-  const kind = fontKind(face)
-  if (kind === 'sfnt') {
-    const table = sfntTable(face, 'name')
-    return table ? parseNames(table) : null
-  }
-  if (kind === 'woff') {
-    const table = woffTable(face, 'name')
-    if (!table) return null
-    if (!table.compressed) return parseNames(table.data)
-    const stream = new Blob([table.data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate'))
-    return parseNames(new Uint8Array(await new Response(stream).arrayBuffer()))
-  }
-  return null
-}
 
 /** A file's name without its folder or extension — what `[[links]]` are written as. */
 function fileStem(path: string): string {
@@ -95,8 +67,8 @@ export class ReaderPane implements AuxPane {
   private documentLoads = 0
   /** The live player, when this file is sound or video. See `teardownMedia`. */
   private media: HTMLMediaElement | null = null
-  /** Faces this pane added to the document, to take out again. */
-  private fonts: FontFace[] = []
+  /** The font view, when this file is a font. */
+  private fontView: FontView | null = null
 
   constructor(
     readonly paneId: string,
@@ -266,7 +238,7 @@ export class ReaderPane implements AuxPane {
     }
 
     if (isFontPath(this.path)) {
-      await this.showFont(token)
+      this.showFont()
       return
     }
 
@@ -509,120 +481,20 @@ export class ReaderPane implements AuxPane {
   }
 
   /**
-   * A font file, drawn from its own bytes.
-   *
-   * Each face is loaded under a family name of ours (`iaw-font-N`) and drawn
-   * only by that name, so an installed font with the same name can never
-   * stand in for it: what is on screen is the file. Synthesis is off, so a
-   * face the file lacks is not faked by slanting or thickening another. A
-   * character the font has no glyph for still falls back to a system font, as
-   * anywhere in a browser.
+   * A font file, drawn from its own bytes. See `fontView.ts`.
    */
-  private async showFont(token: number): Promise<void> {
+  private showFont(): void {
     this.teardownMedia()
     this.teardownDocument()
-    this.teardownFonts()
     this.body.classList.remove('markdown', 'document', 'media')
-    const fail = (message: string) => {
-      if (this.disposed || token !== this.loadToken) return
-      this.body.replaceChildren()
-      const problem = document.createElement('div')
-      problem.className = 'reader-error'
-      problem.textContent = message
-      this.body.appendChild(problem)
-    }
-    const bytes = await backend().readFontBytes(this.path)
-    if (this.disposed || token !== this.loadToken) return
-    if (!bytes) return fail('This font file could not be read (it may be missing, or past 64 MB).')
-    const raw = new Uint8Array(bytes)
-    if (!fontKind(raw)) return fail('This is not a font file this pane can read.')
-
-    const faces: { face: FontFace; family: string; names: FontNames | null }[] = []
-    for (const data of splitFaces(raw)) {
-      const family = `iaw-font-${++fontLoads}`
-      const face = new FontFace(family, data.slice().buffer as ArrayBuffer)
-      try {
-        await face.load()
-      } catch {
-        continue
-      }
-      document.fonts.add(face)
-      this.fonts.push(face)
-      faces.push({ face, family, names: await namesOf(data).catch(() => null) })
-    }
-    if (this.disposed || token !== this.loadToken) return this.teardownFonts()
-    if (!faces.length) return fail('The engine would not load this font: the file is damaged, or a format it does not take.')
-
-    this.body.replaceChildren()
-    this.body.classList.add('font')
-    const sampleInput = document.createElement('input')
-    sampleInput.className = 'font-sample-input'
-    sampleInput.value = FONT_SAMPLE
-    sampleInput.placeholder = 'Type to try it out'
-    sampleInput.spellcheck = false
-    this.body.appendChild(sampleInput)
-    const samples: HTMLElement[] = []
-
-    if (faces.length > 1) {
-      const count = document.createElement('div')
-      count.className = 'font-count'
-      count.textContent = `${faces.length} faces in this file`
-      this.body.appendChild(count)
-    }
-
-    faces.forEach(({ family, names }, i) => {
-      const block = document.createElement('section')
-      block.className = 'font-face'
-      const title = document.createElement('h2')
-      title.className = 'font-name'
-      title.textContent = names?.full || [names?.family, names?.style].filter(Boolean).join(' ') || `Face ${i + 1}`
-      block.appendChild(title)
-      const meta = [names?.family && `Family: ${names.family}`, names?.style && `Style: ${names.style}`, names?.version, names?.designer && `By ${names.designer}`]
-        .filter(Boolean)
-        .join(' · ')
-      if (meta) {
-        const line = document.createElement('div')
-        line.className = 'font-meta'
-        line.textContent = meta
-        block.appendChild(line)
-      }
-      const inFace = (el: HTMLElement) => {
-        el.style.fontFamily = `"${family}"`
-        el.style.fontSynthesis = 'none'
-        return el
-      }
-      for (const text of FONT_GLYPHS) {
-        const glyphs = inFace(document.createElement('div'))
-        glyphs.className = 'font-glyphs'
-        glyphs.textContent = text
-        block.appendChild(glyphs)
-      }
-      for (const size of FONT_SIZES) {
-        const row = document.createElement('div')
-        row.className = 'font-size-row'
-        const label = document.createElement('span')
-        label.className = 'font-size-label'
-        label.textContent = String(size)
-        const sample = inFace(document.createElement('span'))
-        sample.className = 'font-sample'
-        sample.style.fontSize = `${size}px`
-        sample.textContent = FONT_SAMPLE
-        samples.push(sample)
-        row.append(label, sample)
-        block.appendChild(row)
-      }
-      this.body.appendChild(block)
-    })
-
-    sampleInput.addEventListener('input', () => {
-      for (const sample of samples) sample.textContent = sampleInput.value || FONT_SAMPLE
-    })
+    if (!this.fontView) this.fontView = new FontView()
+    this.body.replaceChildren(this.fontView.element)
+    void this.fontView.show(this.path, true)
   }
 
   private teardownFonts(): void {
-    for (const face of this.fonts) document.fonts.delete(face)
-    this.fonts = []
-    this.body.classList.remove('font')
+    this.fontView?.reset()
+    this.fontView = null
   }
 
   /**

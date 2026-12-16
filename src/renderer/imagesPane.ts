@@ -37,6 +37,8 @@ import {
   type Layout,
 } from '../shared/images'
 import type { BoardPlacement } from '../shared/types'
+import { isFontPath } from '../shared/fonts'
+import { FontView } from './fontView'
 
 /**
  * Each takes the gallery's own pane id, because the answer belongs to the
@@ -90,6 +92,9 @@ export class ImagesPane implements AuxPane {
   private readonly status: HTMLSpanElement
   private readonly canvas: HTMLDivElement
   private readonly single: HTMLDivElement
+  /** A font selected in the tree, shown from the file itself. See `fontView.ts`. */
+  private readonly fontBox: HTMLDivElement
+  private readonly fontView = new FontView()
   private readonly singleImg: HTMLImageElement
   private readonly singleBar: HTMLDivElement
   private readonly singleName: HTMLSpanElement
@@ -210,6 +215,12 @@ export class ImagesPane implements AuxPane {
     this.singleImg.className = 'images-single-img'
     this.single.appendChild(this.singleImg)
     this.element.appendChild(this.single)
+
+    this.fontBox = document.createElement('div')
+    this.fontBox.className = 'images-font'
+    this.fontBox.hidden = true
+    this.fontBox.appendChild(this.fontView.element)
+    this.element.appendChild(this.fontBox)
 
     // Focusable so the viewer can have keys of its own. -1 keeps it out of the
     // tab order: this is a pane, not a form control.
@@ -517,7 +528,8 @@ export class ImagesPane implements AuxPane {
     }
     return {
       folder: this.hooks.treeFolder(this.paneId),
-      single: selection.path && isImagePath(selection.path) ? selection.path : '',
+      // A font is previewed too: selected, it is shown from its own bytes.
+      single: selection.path && (isImagePath(selection.path) || isFontPath(selection.path)) ? selection.path : '',
     }
   }
 
@@ -627,6 +639,18 @@ export class ImagesPane implements AuxPane {
     // Otherwise `resolve()` has already reduced the selection to '' or an
     // image path — never a folder.
     const single = this.maximized || this.shownSelection
+    if (single && isFontPath(single)) {
+      this.canvas.hidden = true
+      this.single.hidden = true
+      this.fontBox.hidden = false
+      void this.fontView.show(single)
+      this.status.textContent = fileName(single)
+      return
+    }
+    if (!this.fontBox.hidden) {
+      this.fontBox.hidden = true
+      this.fontView.reset()
+    }
     if (single) {
       this.renderSingle(single)
       return
@@ -1308,6 +1332,7 @@ export class ImagesPane implements AuxPane {
     // photographs is a lot of memory to leave lying around.
     for (const img of this.canvas.querySelectorAll('img')) img.removeAttribute('src')
     this.singleImg.removeAttribute('src')
+    this.fontView.reset()
     this.cells.clear()
     this.draggable.clear()
   }

@@ -8,7 +8,8 @@ All notable changes to this project.
 
 - **Font files open in the app, showing the file itself.** Double-click a
   `.ttf`, `.otf`, `.ttc`, `.woff` or `.woff2` in the files pane (or **View font**
-  from its menu): each face is listed with its names, its characters and a
+  from its menu), or select one with an images pane open to preview it
+  there: each face is listed with its names, its characters and a
   line at six sizes you can retype. The faces are loaded from the file under
   names of the app's own, so an installed font with the same name can never
   be shown in its place, as the system font viewer does; every face of a

@@ -3732,8 +3732,15 @@ kbd {
 
 /* A font file: each face's names, its characters, and a line at several sizes.
    The faces are the file's own, loaded under names of ours (see readerPane). */
-.reader-body.font {
+.font-view {
   color: var(--text);
+}
+
+.images-font {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px;
 }
 
 .font-sample-input {
