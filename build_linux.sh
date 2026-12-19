@@ -87,7 +87,7 @@ node build.mjs || fail "bundle failed"
 
 if [[ $DO_ELECTRON -eq 1 ]]; then
   echo "[*] packaging (AppImage + unpacked tree)"
-  npx electron-builder --linux || fail "packaging failed"
+  npx electron-builder --linux --publish never || fail "packaging failed"
 fi
 
 # The Rust host, then the Go one. Each builds the renderer itself through its
