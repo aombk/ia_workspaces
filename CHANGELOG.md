@@ -20,6 +20,9 @@ All notable changes to this project.
   - Installing also sets `daemon_auto_start = false` in Codex's `config.toml`.
     Codex otherwise runs every conversation in one shared program, which cannot
     tell which pane it is reporting for. Removing the integration takes it out.
+- **Agents are told about more of what they can do here:** show you a file or
+  page beside the chat, ask with buttons, put a status on the workspace's row,
+  and read another pane.
 - **Undo what one prompt changed.** In a git project, the files are copied
   before each prompt. **Undo…** beside the turn summary, or on the pane's
   right-click menu, lists the files a prompt changed, whatever changed them, and
