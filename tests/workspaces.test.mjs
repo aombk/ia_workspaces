@@ -29,6 +29,7 @@ await build({
     markdown: 'src/renderer/markdown.ts',
     wsl: 'src/shared/wsl.ts',
     types: 'src/shared/types.ts',
+    icons: 'src/shared/workspaceIcons.ts',
   },
   bundle: true,
   platform: 'node',
@@ -1409,6 +1410,19 @@ await check('an ssh host survives a save and load', async () => {
   assert.equal(restored?.sshHost, 'build01', 'the workspace keeps its host')
   const pane = restored.tabs.flatMap((t) => t.panes).find((p) => p.sshHost === 'other-box')
   assert.equal(pane?.shell, 'ssh', 'and so does a pane that chose its own')
+})
+
+await check('icon ids are unique and saveable, and search finds by name, then by other words', async () => {
+  const { WORKSPACE_ICONS, findIcons, readWorkspaceIcon } = await import(`file://${out}/icons.js`)
+  assert.equal(new Set(WORKSPACE_ICONS.map((i) => i.id)).size, WORKSPACE_ICONS.length)
+  for (const i of WORKSPACE_ICONS) {
+    assert.equal(readWorkspaceIcon(i.id), i.id)
+    assert.match(i.d, /^M[-\d.]/, i.id)
+  }
+  assert.equal(findIcons('').length, WORKSPACE_ICONS.length)
+  assert.equal(findIcons('guitar')[0].id, 'guitar')
+  assert.ok(findIcons('game').slice(0, 2).some((i) => i.id === 'game'))
+  assert.equal(findIcons('zzzz').length, 0)
 })
 
 await check('a workspace icon is kept on disk and in a saved file, and a bad one is dropped', async () => {

@@ -2,7 +2,7 @@ import { backend } from '../../backend'
 import { revealLabel } from '../../shared/fileManager'
 import { store, type SidebarRow } from '../state'
 import { NESTING_GLYPHS, WORKSPACE_COLORS, type Workspace } from '../../shared/types'
-import { WORKSPACE_ICONS } from '../../shared/workspaceIcons'
+import { findIcons } from '../../shared/workspaceIcons'
 import { dressDot, iconSvg } from './workspaceIcon'
 import { showContextMenu, type MenuEntry } from './contextMenu'
 import { promptDialog } from './confirm'
@@ -1120,9 +1120,9 @@ function openWorkspaceMenu(x: number, y: number, workspaceId: string): void {
         {
           kind: 'icons',
           color: workspace.color,
-          icons: [
-            { id: '', label: 'Plain dot', draw: plainDot },
-            ...WORKSPACE_ICONS.map((icon) => ({ id: icon.id, label: icon.label, draw: () => iconSvg(icon) })),
+          find: (query) => [
+            ...(query ? [] : [{ id: '', label: 'Plain dot', group: 'Common', draw: plainDot }]),
+            ...findIcons(query).map((icon) => ({ ...icon, draw: () => iconSvg(icon) })),
           ],
           selected: workspace.icon ?? '',
           onPick: (icon) => store.setWorkspaceIcon(workspaceId, icon || undefined),

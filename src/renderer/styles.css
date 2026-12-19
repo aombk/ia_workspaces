@@ -1246,9 +1246,29 @@ kbd {
 
 .context-menu .icon-grid {
   display: grid;
-  grid-template-columns: repeat(7, 28px);
+  grid-template-columns: repeat(10, 28px);
   gap: 2px;
   padding: 4px;
+  max-height: min(380px, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.context-menu .icon-group {
+  grid-column: 1 / -1;
+  padding: 6px 4px 2px;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-dim);
+}
+
+.context-menu .icon-search {
+  display: block;
+  width: calc(100% - 8px);
+  height: 26px;
+  margin: 4px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  font-size: calc(12px * var(--ui-text, 1));
 }
 
 .context-menu .icon-choice {

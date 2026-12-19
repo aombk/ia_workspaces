@@ -1,19 +1,26 @@
 /**
  * The icons a workspace can wear in the sidebar instead of its dot.
  *
- * Drawn here as outlines on a 24 by 24 grid rather than taken from an icon
- * font or from emoji: they are painted in the workspace's own colour, which an
- * emoji cannot be, and they look the same on every machine. Ids are what is
- * saved, so an id never changes meaning; a new icon is a new entry.
+ * Outlines on a 24 by 24 grid rather than an icon font or emoji: they are
+ * painted in the workspace's own colour, which an emoji cannot be, and they
+ * look the same on every machine. Ids are what is saved, so an id never
+ * changes meaning; a new icon is a new entry. The common ones are drawn here;
+ * the rest, in `workspaceIconSet.ts`, are picked from Lucide.
  */
+import { ICON_SET } from './workspaceIconSet'
+
 export interface WorkspaceIcon {
   id: string
   label: string
   /** SVG path data, stroked and not filled. */
   d: string
+  /** The heading it sits under in the picker. */
+  group?: string
+  /** Other words the picker's search finds it by. */
+  words?: string
 }
 
-export const WORKSPACE_ICONS: readonly WorkspaceIcon[] = [
+const COMMON: readonly WorkspaceIcon[] = [
   { id: 'folder', label: 'Folder', d: 'M3 6h6l2 3h10v10H3z' },
   { id: 'code', label: 'Code', d: 'M8 6l-6 6 6 6M16 6l6 6-6 6' },
   { id: 'terminal', label: 'Terminal', d: 'M4 6l6 6-6 6M12 19h8' },
@@ -43,9 +50,29 @@ export const WORKSPACE_ICONS: readonly WorkspaceIcon[] = [
   { id: 'cloud', label: 'Cloud', d: 'M7 19a5 5 0 0 1-.5-10a6 6 0 0 1 11.5 1a4.5 4.5 0 0 1-.5 9z' },
 ]
 
+export const WORKSPACE_ICONS: readonly WorkspaceIcon[] = [
+  ...COMMON.map((icon) => ({ ...icon, group: 'Common' })),
+  ...ICON_SET.filter((icon) => !COMMON.some((c) => c.id === icon.id)),
+]
+
+/** Icons matching every word typed, by name first. All of them for nothing. */
+export function findIcons(query: string): readonly WorkspaceIcon[] {
+  const words = query.toLowerCase().split(/[\s-]+/).filter(Boolean)
+  if (!words.length) return WORKSPACE_ICONS
+  const name = (icon: WorkspaceIcon) => `${icon.label} ${icon.id}`.toLowerCase()
+  const hits = WORKSPACE_ICONS.filter((icon) => {
+    const all = `${name(icon)} ${icon.words ?? ''} ${icon.group ?? ''}`.toLowerCase()
+    return words.every((w) => all.includes(w))
+  })
+  const byName = (icon: WorkspaceIcon) => (words.every((w) => name(icon).includes(w)) ? 0 : 1)
+  return [...hits].sort((a, b) => byName(a) - byName(b))
+}
+
+const BY_ID = new Map(WORKSPACE_ICONS.map((icon) => [icon.id, icon]))
+
 /** Null for no icon, and for one this build does not have: both draw the dot. */
 export function workspaceIcon(id: string | undefined): WorkspaceIcon | null {
-  return WORKSPACE_ICONS.find((icon) => icon.id === id) ?? null
+  return (id && BY_ID.get(id)) || null
 }
 
 /**

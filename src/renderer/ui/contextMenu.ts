@@ -49,11 +49,20 @@ export interface SwatchRow {
   onPick(color: string): void
 }
 
-/** A grid of small pictures to pick one of, in `color`. */
+export interface IconChoice {
+  id: string
+  label: string
+  /** A heading is drawn where this changes from one icon to the next. */
+  group?: string
+  draw(): Element
+}
+
+/** A scrolling grid of small pictures to pick one of, in `color`, with a search box. */
 export interface IconGrid {
   kind: 'icons'
   color: string
-  icons: readonly { id: string; label: string; draw(): Element }[]
+  /** What to show for what is typed; everything for ''. */
+  find(query: string): readonly IconChoice[]
   selected: string
   onPick(id: string): void
 }
@@ -142,22 +151,7 @@ function fill(menu: HTMLDivElement, entries: MenuEntry[], depth: number): void {
     }
 
     if ('kind' in entry && entry.kind === 'icons') {
-      const grid = document.createElement('div')
-      grid.className = 'icon-grid'
-      grid.style.setProperty('--workspace-color', entry.color)
-      for (const icon of entry.icons) {
-        const button = document.createElement('button')
-        button.className = 'icon-choice' + (icon.id === entry.selected ? ' selected' : '')
-        button.title = icon.label
-        button.setAttribute('aria-label', icon.label)
-        button.appendChild(icon.draw())
-        button.addEventListener('click', () => {
-          entry.onPick(icon.id)
-          hideContextMenu()
-        })
-        grid.appendChild(button)
-      }
-      menu.appendChild(grid)
+      iconPicker(menu, entry)
       continue
     }
 
@@ -245,6 +239,65 @@ function fill(menu: HTMLDivElement, entries: MenuEntry[], depth: number): void {
 
     menu.appendChild(button)
   }
+}
+
+function iconPicker(menu: HTMLDivElement, entry: IconGrid): void {
+  const search = document.createElement('input')
+  search.className = 'icon-search'
+  search.placeholder = 'Search icons'
+  search.spellcheck = false
+  const grid = document.createElement('div')
+  grid.className = 'icon-grid'
+  grid.style.setProperty('--workspace-color', entry.color)
+  const pick = (id: string) => {
+    entry.onPick(id)
+    hideContextMenu()
+  }
+  let shown: readonly IconChoice[] = []
+  const draw = () => {
+    const query = search.value.trim()
+    shown = entry.find(query)
+    grid.replaceChildren()
+    grid.scrollTop = 0
+    let group: string | undefined
+    for (const icon of shown) {
+      // Headings belong to the whole list; results are in order of match.
+      if (!query && icon.group && icon.group !== group) {
+        group = icon.group
+        const heading = document.createElement('div')
+        heading.className = 'icon-group'
+        heading.textContent = group
+        grid.appendChild(heading)
+      }
+      const button = document.createElement('button')
+      button.className = 'icon-choice' + (icon.id === entry.selected ? ' selected' : '')
+      button.title = icon.label
+      button.setAttribute('aria-label', icon.label)
+      button.appendChild(icon.draw())
+      button.addEventListener('click', () => pick(icon.id))
+      grid.appendChild(button)
+    }
+    if (!shown.length) {
+      const none = document.createElement('div')
+      none.className = 'icon-group'
+      none.textContent = 'No icon by that name'
+      grid.appendChild(none)
+    }
+  }
+  search.addEventListener('input', draw)
+  search.addEventListener('keydown', (e) => {
+    // The app's own shortcuts are not for what is typed here.
+    e.stopPropagation()
+    if (e.key === 'Escape') hideContextMenu()
+    else if (e.key === 'Enter' && search.value.trim() && shown.length) pick(shown[0].id)
+  })
+  draw()
+  menu.append(search, grid)
+  // Once the menu is in place: the search box is there to be typed in.
+  requestAnimationFrame(() => {
+    search.focus({ preventScroll: true })
+    grid.querySelector('.selected')?.scrollIntoView({ block: 'nearest' })
+  })
 }
 
 /** Opens a submenu beside its parent item, flipping left when there is no room. */
