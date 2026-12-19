@@ -11,8 +11,9 @@ All notable changes to this project.
 
 ### Fixed
 
-- On Linux and macOS the app could close by itself when a git command finished
-  before reading everything it was given.
+- Undo and the copies before a prompt could fail when a file had become a folder.
+- On Linux and macOS the app could close by itself while shrinking a project's
+  git history.
 
 ## [1.4.0] — 2026-12-19
 

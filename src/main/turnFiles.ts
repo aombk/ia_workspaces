@@ -374,8 +374,10 @@ export class TurnFiles {
         drop.push(p)
       } else take.push(p)
     })
+    // In order, so a name comes before what is inside it. Where a file became a
+    // folder, git refuses the old name once something in the folder is there.
     const add = (list: string[]): Promise<Run> =>
-      this.git(root, ['update-index', '--add', '--remove', '--replace', '-z', '--stdin'], { input: list.join('\0') + '\0' })
+      this.git(root, ['update-index', '--add', '--remove', '--replace', '-z', '--stdin'], { input: list.sort().join('\0') + '\0' })
     if (take.length && !(await add(take)).ok) {
       // One file that cannot be read stops git at once. Find those, leave them out.
       const readable: string[] = []
@@ -503,7 +505,6 @@ function run(cwd: string, args: string[], opts: RunOptions = {}): Promise<Run> {
       { cwd, windowsHide: true, timeout: opts.timeout ?? 120_000, maxBuffer: 128 * 1024 * 1024, env: { ...env, ...opts.env } },
       (error, stdout) => resolve({ ok: !error, out: stdout ?? '' })
     )
-    child.stdin?.on('error', () => undefined)
     // It may be done before it has read this. How it went is its exit code; an
     // unheard 'error' here would take the whole app down.
     child.stdin?.on('error', () => undefined)
