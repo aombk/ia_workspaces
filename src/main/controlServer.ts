@@ -4,6 +4,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { ensurePrivateDir } from '../host/paths'
 import type { PillReport } from '../shared/statusPills'
 import type { BrowserCommand } from './browserDriver'
+import type { ScreenCommand } from './screenControl'
 import os from 'node:os'
 import path from 'node:path'
 import type { PaneSummary, TreeSnapshot } from './controlSurface'
@@ -61,6 +62,7 @@ export type Method =
   | 'message'
   | 'inbox'
   | 'browser'
+  | 'screen'
 
 export interface ControlRequest {
   method: Method
@@ -68,6 +70,8 @@ export interface ControlRequest {
   pill?: PillReport
   /** `browser`: what to do in the browser pane named by `paneId`. See `browserDriver.ts`. */
   browser?: BrowserCommand
+  /** `screen`: what to do on this computer's screen. See `screenControl.ts`. */
+  screen?: ScreenCommand
   /** `inbox`: which hook is asking — a turn ending (`stop`) or a prompt submitted (`prompt`). */
   hook?: string
   paneId?: string

@@ -1098,6 +1098,30 @@ iaw answer-agent --pane <id> --choice <id>   # answer a blocked pane from outsid
 anything else — a pane that is not blocked, or a choice it never offered. The
 same click, made by a script, another machine, or a phone over SSH.
 
+### Using other programs
+
+On Windows, an agent can work in a program that has no command line and is not
+a web page, the way you would: by looking and clicking.
+
+```bash
+iaw screen windows                              # what is open
+iaw screen screenshot --window "Paint"          # prints the picture's path
+iaw screen click --x 410 --y 96                 # pixels of that picture
+iaw screen type --text "hello"
+iaw screen press --key ctrl+s
+```
+
+The first use asks you, and you allow that pane for ten minutes or until the
+app closes. While it works, a panel at the top of the screen says so and has a
+**Stop** button, which also takes the permission back. It sees whatever is on
+screen, so put away anything private first.
+
+What it will not do: act while you are using the mouse or keyboard (it waits,
+and gives up after 15 seconds); click where a different program's window has
+come up since its screenshot; type when another window is in front than the one
+it was using; click or type in ia_workspaces, where the permission question
+itself is; or reach a program running as administrator, which Windows prevents.
+
 ### Watching, rather than asking
 
 Every verb above is an instruction. `events` is the one that observes: panes

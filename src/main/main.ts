@@ -61,6 +61,8 @@ import { claudePeers } from './claudePeers'
 import { currentBranch } from './gitBranch'
 import { PullRequests } from './pullRequest'
 import { BrowserDriver } from './browserDriver'
+import { ScreenControl } from './screenControl'
+import { ScreenPanel } from './screenPanel'
 import * as git from './git'
 import { registerImageScheme, serveImages } from './imageProtocol'
 import { registerDocumentScheme, serveDocuments } from './docProtocol'
@@ -1289,6 +1291,41 @@ function bootApp(): void {
   const approvals = new Map<string, (decision: CrossPaneDecision) => void>()
 
   /**
+   * Panes allowed to use this computer's screen, mouse and keyboard, and until
+   * when. Apart from `trustedPanes`: "may read my other panes" is not "may
+   * click in my other programs".
+   */
+  const screenPanes = new Map<string, number>()
+  const SCREEN_ONCE_MS = 10 * 60_000
+  const screenPanel = new ScreenPanel((paneId) => {
+    screenPanes.delete(paneId)
+    screenPanel.hide()
+    screenControl.stop(paneId)
+  })
+  const ownProgram = path.basename(process.execPath).replace(/\.exe$/i, '').toLowerCase()
+  const screenControl = new ScreenControl({
+    dataDir: SHARED_DATA_DIR,
+    // By name as well as by process: a second copy of the app is also one.
+    // The installed name too, for when the one asking is a copy run from source.
+    isOurs: (w) => w.pid === process.pid || [ownProgram, 'ia_workspaces'].includes(w.app.toLowerCase()),
+    onUse: (paneId) => screenPanel.show(paneId, paneName(paneId)),
+  })
+
+  function paneName(id: string): string {
+    const pane = flattenPanes(buildTree(hub.doc, (p) => ptys.has(p))).find((p) => p.id === id)
+    return pane ? pane.title || pane.cwd || 'an unnamed pane' : 'a pane that no longer exists'
+  }
+
+  /** Asks whether a pane may use the screen, unless it already may. */
+  async function approveScreen(from: string): Promise<boolean> {
+    if ((screenPanes.get(from) ?? 0) > Date.now()) return true
+    const decision = await askApproval(from, from, 'screen')
+    if (decision === 'deny') return false
+    screenPanes.set(from, decision === 'always' ? Infinity : Date.now() + SCREEN_ONCE_MS)
+    return true
+  }
+
+  /**
    * Asks you whether one pane may act on another. See `CROSS_PANE` in
    * `controlServer.ts` for which requests come here.
    *
@@ -1297,28 +1334,28 @@ function bootApp(): void {
    * Unanswered for two minutes reads as no — the request is a program waiting
    * on a person, and a person who did not answer did not agree.
    */
-  function approveCrossPane(from: string, to: string, method: string): Promise<boolean> {
-    if (trustedPanes.has(from)) return Promise.resolve(true)
-    if (!win || win.isDestroyed()) return Promise.resolve(false)
+  async function approveCrossPane(from: string, to: string, method: string): Promise<boolean> {
+    if (trustedPanes.has(from)) return true
+    const decision = await askApproval(from, to, method)
+    if (decision === 'always') trustedPanes.add(from)
+    return decision !== 'deny'
+  }
 
-    const panes = flattenPanes(buildTree(hub.doc, (id) => ptys.has(id)))
-    const describe = (id: string) => {
-      const pane = panes.find((p) => p.id === id)
-      return pane ? pane.title || pane.cwd || 'an unnamed pane' : 'a pane that no longer exists'
-    }
+  function askApproval(from: string, to: string, method: string): Promise<CrossPaneDecision> {
+    if (!win || win.isDestroyed()) return Promise.resolve('deny')
+
     const id = randomUUID()
-    send(IPC.onControlApproval, { id, from: describe(from), to: describe(to), method })
+    send(IPC.onControlApproval, { id, from: paneName(from), to: paneName(to), method })
     // The prompt is in the window, which may be behind something else. A
     // program is waiting on you; say so where you will see it.
     if (process.platform === 'darwin' && !win.isFocused()) app.dock?.bounce('informational')
 
-    return new Promise<boolean>((resolve) => {
+    return new Promise<CrossPaneDecision>((resolve) => {
       const timer = setTimeout(() => settle('deny'), 120_000)
       const settle = (decision: CrossPaneDecision) => {
         clearTimeout(timer)
         approvals.delete(id)
-        if (decision === 'always') trustedPanes.add(from)
-        resolve(decision !== 'deny')
+        resolve(decision)
       }
       approvals.set(id, settle)
     })
@@ -2201,6 +2238,17 @@ function bootApp(): void {
           if (!cmd || typeof cmd !== 'object' || typeof cmd.action !== 'string') return { ok: false, error: 'no browser action' }
           return browserDriver.run(req.paneId!, cmd) as Promise<ControlResponse>
         }
+        case 'screen': {
+          const cmd = req.screen
+          if (!cmd || typeof cmd !== 'object' || typeof cmd.action !== 'string') return { ok: false, error: 'no screen action' }
+          if (process.platform !== 'win32') return { ok: false, error: 'screen control is only on Windows for now' }
+          // The pane that asked, proven by its token; a `--pane` naming another
+          // one must not borrow that pane's permission.
+          const from = ctx.caller
+          return approveScreen(from).then((yes) =>
+            yes ? (screenControl.run(from, cmd) as Promise<ControlResponse>) : { ok: false, error: 'denied: this pane may not use the screen' }
+          )
+        }
         case 'inbox':
           // Only a pane's own: taking another pane's messages would be reading
           // them, and that pane's agent would never see them.
@@ -2534,6 +2582,8 @@ function bootApp(): void {
       powerLock?.dispose()
       moveBreaks?.dispose()
       disposeSystemStats()
+      screenPanel.hide()
+      screenControl.dispose()
       scrollback?.shutdownSync()
       scrollback?.dispose()
       ptys?.release()

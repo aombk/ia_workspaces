@@ -76,6 +76,7 @@ let approveAnswer = false
 const approvals = []
 const notified = []
 const browsed = []
+const screened = []
 
 // The same dispatch main.ts installs, minus the parts that need a live PTY.
 const server = startControlServer('test', (req, ctx) => {
@@ -153,6 +154,9 @@ const server = startControlServer('test', (req, ctx) => {
       const res = mail.queue(req.paneId, { from: ctx.caller, fromLabel: 'builder', text: req.text, at: 1 })
       return 'error' in res ? { ok: false, error: res.error } : { ok: true, data: { waiting: res.count } }
     }
+    case 'screen':
+      screened.push({ caller: ctx.caller, ...req.screen })
+      return { ok: true, data: { window: 'Paint', file: 'C:/s.png', width: 800, height: 600, of: 'Paint' } }
     case 'browser':
       browsed.push({ paneId: req.paneId, ...req.browser })
       return req.browser.action === 'snapshot'
@@ -446,6 +450,24 @@ await check("the hook prints the block that keeps the agent going, once, and not
   assert.equal(prompt.hookSpecificOutput.hookEventName, 'UserPromptSubmit')
   assert.match(prompt.hookSpecificOutput.additionalContext, /one more/)
   approveAnswer = false
+})
+
+console.log('screen')
+
+await check('screen sends what was asked, with numbers as numbers', async () => {
+  const shot = await cli('screen', 'screenshot', '--window', 'Paint', '--out', 's.png')
+  assert.match(shot.stdout, /s\.png\n\(800 x 600, Paint/)
+  assert.equal((await cli('screen', 'click', '--x', '10', '--y', '20.5', '--double', '--button', 'right')).code, 0)
+  assert.equal((await cli('screen', 'drag', '--x', '1', '--y', '2', '--to-x', '3', '--to-y', '4')).code, 0)
+  assert.equal((await cli('screen', 'scroll', '--x', '1', '--y', '2', '--dy', '-3')).code, 0)
+  const [s, c, d, w] = screened
+  assert.equal(s.window, 'Paint')
+  assert.ok(path.isAbsolute(s.out))
+  assert.deepEqual(c, { caller: PANE, action: 'click', double: true, button: 'right', x: 10, y: 20.5 })
+  assert.deepEqual([d.toX, d.toY], [3, 4])
+  assert.equal(w.dy, -3)
+  assert.match((await cli('screen', 'click', '--x', 'left')).stderr, /--x needs a number/)
+  assert.match((await cli('screen', 'dance')).stderr, /screen needs an action/)
 })
 
 console.log('browser')

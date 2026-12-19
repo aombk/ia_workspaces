@@ -10,6 +10,7 @@ import { hookText } from './hookText'
 import { permissionAsk, permissionDecision } from './permissionHook'
 import { hookOutput, type AgentMessage } from './agentMessages'
 import type { BrowserCommand } from './browserDriver'
+import type { ScreenCommand } from './screenControl'
 import type { PaneSummary } from './controlSurface'
 import {
   FRAME_JSON,
@@ -79,6 +80,20 @@ const USAGE = `iaw — talk to the ia_workspaces pane you are running in
                                         window the page opened (close --popup)
                                         (elements in frames and web components
                                         work the same)
+  iaw screen <action>                   use other programs on this computer, by
+                                        screen, mouse and keyboard (Windows; you
+                                        allow the pane first): windows,
+                                        screenshot [--window TITLE | --display N]
+                                        [--out F.png], focus --window TITLE,
+                                        click --x X --y Y [--double]
+                                        [--button right], move --x X --y Y,
+                                        drag --x X --y Y --to-x X --to-y Y,
+                                        scroll --x X --y Y --dy N,
+                                        type --text T [--window TITLE],
+                                        press --key ctrl+s [--window TITLE]
+                                        (X and Y are pixels of the last
+                                        screenshot; it refuses when another
+                                        window has come in the way since)
   iaw message --pane ID --text T        a message for the agent in another pane,
                                         handed over when its turn ends or with
                                         its next prompt; never typed into it
@@ -238,6 +253,7 @@ const VERBS: Method[] = [
   'message',
   'inbox',
   'browser',
+  'screen',
 ]
 
 /** What `iaw agent-context` tells an agent about this terminal. Keep it short: it rides in every session. */
@@ -249,6 +265,7 @@ For anything that takes more than about 30 seconds (renders, encodes, downloads,
 Use a unique id per job, pass --total when the count is known, and always end with done or fail (a silent job goes stale after 30 s). Background shells inherit the pane. For a command that prints its own progress, parse it in a loop and call iaw job update. Programs that emit OSC 9;4 progress are drawn automatically. Show progress in the bars, not as chat messages.
 Other panes: iaw list-panes shows them; iaw message --pane ID --text "..." leaves a note for the agent in another pane (the user approves it).
 A browser pane in this workspace can be driven (the user approves it): iaw browser open --url U | snapshot | click --ref N | fill --ref N --text T | type --text T | press --key K | hover/drag/scroll | upload --ref N --file F... | wait --text T | dialog --accept | downloads | tabs, tab --select N | --popup | text | console --errors | network | eval --js CODE | find --text T | viewport --device phone|tablet|laptop|desktop | record --start/--stop | screenshot [--ref N] [--width W --height H]. The pane does not need to be on screen.
+Other programs on this computer can be used by screen, mouse and keyboard, on Windows (the user approves it; prefer a command line or the browser pane when one will do): iaw screen windows | screenshot --window TITLE, then read the picture | click --x X --y Y (pixels of that screenshot) | type --text T | press --key ctrl+s | scroll, drag, focus. Take a new screenshot after each step to see what happened.
 `
 
 /** How long `ask` waits by default, and the most it will ever wait. */
@@ -369,13 +386,16 @@ export async function runCli(argv: string[], userDataPath: string): Promise<numb
       ? askTimeoutMs(args) + 10_000
       : followMs
         ? followMs + 10_000
-        : crossPane
-          ? 130_000
-          : undefined
+        : verb === 'screen'
+          ? // The question, then a wait for the person's hands to be still.
+            240_000
+          : crossPane
+            ? 130_000
+            : undefined
   // Said only once it is clearly waiting, so an answer already given — "always
   // allow" — prints nothing extra on every later call.
-  const notice = crossPane
-    ? setTimeout(() => process.stderr.write('iaw: waiting for you to allow this in ia_workspaces\u2026\n'), 1000)
+  const notice = crossPane || verb === 'screen'
+    ? setTimeout(() => process.stderr.write(`iaw: waiting for you to allow this in ia_workspaces${verb === 'screen' ? ', or to leave the mouse and keyboard alone' : ''}\u2026\n`), verb === 'screen' ? 8000 : 1000)
     : null
   const res = await send(identity, request.value, deadline)
   if (notice) clearTimeout(notice)
@@ -406,6 +426,10 @@ export async function runCli(argv: string[], userDataPath: string): Promise<numb
 
   if (verb === 'browser') {
     printBrowser(args._ ?? '', res.data)
+    return 0
+  }
+  if (verb === 'screen') {
+    printScreen(args._ ?? '', res.data)
     return 0
   }
   if (verb === 'inbox') {
@@ -928,6 +952,29 @@ function buildRequest(method: Method, args: Args, identity: PaneIdentity): Built
       return { value: { ...base, browser: cmd } }
     }
 
+    case 'screen': {
+      const action = args._ as ScreenCommand['action'] | undefined
+      if (!action || !SCREEN_ACTIONS.has(action)) return { error: `screen needs an action: ${[...SCREEN_ACTIONS].join(', ')}` }
+      const value = (name: string): string | undefined => (args[name] !== undefined && args[name] !== 'true' ? args[name] : undefined)
+      const cmd: ScreenCommand = { action }
+      if (value('window')) cmd.window = value('window')
+      if (value('out')) cmd.out = path.resolve(value('out')!)
+      if (args.text !== undefined) cmd.text = args.text
+      if (value('key')) cmd.key = value('key')
+      if (args.double) cmd.double = true
+      if (args.button !== undefined) {
+        if (args.button !== 'left' && args.button !== 'right' && args.button !== 'middle') return { error: '--button is left, right or middle' }
+        cmd.button = args.button
+      }
+      for (const [flag, field] of [['x', 'x'], ['y', 'y'], ['to-x', 'toX'], ['to-y', 'toY'], ['dx', 'dx'], ['dy', 'dy'], ['display', 'display']] as const) {
+        if (args[flag] === undefined) continue
+        const n = Number(args[flag])
+        if (!Number.isFinite(n)) return { error: `--${flag} needs a number` }
+        cmd[field] = n
+      }
+      return { value: { ...base, screen: cmd } }
+    }
+
     case 'status': {
       const name = args.name && args.name !== 'true' ? args.name : undefined
       if (args._ === 'set') {
@@ -1145,6 +1192,22 @@ const BROWSER_ACTIONS: ReadonlySet<string> = new Set([
   'viewport',
   'record',
 ])
+
+const SCREEN_ACTIONS: ReadonlySet<string> = new Set(['windows', 'focus', 'screenshot', 'click', 'move', 'drag', 'scroll', 'type', 'press'])
+
+function printScreen(action: string, data: unknown): void {
+  const d = (data ?? {}) as Record<string, unknown>
+  const w = (s: string) => process.stdout.write(s + '\n')
+  if (action === 'windows') {
+    const displays = (d.displays ?? []) as Array<{ w: number; h: number; primary: boolean }>
+    displays.forEach((x, i) => w(`display ${i + 1}: ${x.w} x ${x.h}${x.primary ? ' (main)' : ''}`))
+    for (const x of (d.windows ?? []) as Array<{ hwnd: string; title: string; app: string; minimized: boolean; front: boolean }>) {
+      w(`${x.front ? '*' : ' '} ${x.hwnd}  ${x.title}  (${x.app}${x.minimized ? ', minimised' : ''})`)
+    }
+  } else if (action === 'screenshot') {
+    w(`${d.file}\n(${d.width} x ${d.height}, ${d.of}; --x and --y are pixels of this picture)`)
+  } else w(`ok, in "${d.window ?? ''}"`)
+}
 
 /** The browser pane to drive when none is named: the one in this pane's workspace. */
 async function browserPaneNear(identity: PaneIdentity): Promise<{ paneId: string } | { error: string }> {

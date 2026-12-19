@@ -1844,6 +1844,22 @@ const CROSS_PANE_ACTIONS: Record<string, string> = {
  * both panes before answering.
  */
 async function askCrossPane(request: CrossPaneRequest): Promise<void> {
+  if (request.method === 'screen') {
+    const answer = await choiceDialog<CrossPaneDecision>({
+      title: 'Let an agent use this computer?',
+      body:
+        `“${request.from}” wants to see your screen and use the mouse and keyboard in your other programs. ` +
+        'It sees whatever is on screen while it works, so put away anything private.\n\n' +
+        'It waits while you use the mouse or keyboard, it cannot click in ia_workspaces, and a panel at the top of the screen has a Stop button.',
+      choices: [
+        { value: 'deny', label: 'Deny', escape: true },
+        { value: 'once', label: 'Allow for 10 minutes', primary: true },
+        { value: 'always', label: 'Allow until the app closes' },
+      ],
+    })
+    await backend().answerControlApproval(request.id, answer)
+    return
+  }
   const action = CROSS_PANE_ACTIONS[request.method] ?? 'act on'
   const decision = await choiceDialog<CrossPaneDecision>({
     title: 'Allow one pane to act on another?',

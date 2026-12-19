@@ -6,6 +6,12 @@ All notable changes to this project.
 
 ### Added
 
+- **Agents can use other programs on this computer (Windows).** `iaw screen`
+  lists the windows, takes screenshots, and clicks, types, scrolls and drags.
+  A pane asks you first, for ten minutes or until the app closes, and a panel
+  on screen has a **Stop** button. It waits while you use the mouse or
+  keyboard, refuses when a different window has come in the way since its
+  last screenshot, and never clicks or types in ia_workspaces itself.
 - **Icons for workspaces.** Right-click a workspace, **Icon**, and pick one of
   over 460, in groups and with a search box, to show in the sidebar and the overview instead of the dot. It is drawn
   in the workspace's colour and blinks as the dot does when something in there

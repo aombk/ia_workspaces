@@ -2715,7 +2715,7 @@ export interface CrossPaneRequest {
   from: string
   /** The pane it wants to act on. */
   to: string
-  /** The control method: `read-screen`, `send`, `send-key` or `answer-agent`. */
+  /** The control method, such as `read-screen` or `send`; `screen` is about this computer, not a pane. */
   method: string
 }
 
