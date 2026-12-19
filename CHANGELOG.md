@@ -22,7 +22,7 @@ All notable changes to this project.
     tell which pane it is reporting for. Removing the integration takes it out.
 - **Agents are told about more of what they can do here:** show you a file or
   page beside the chat, ask with buttons, put a status on the workspace's row,
-  and read another pane.
+  read or type into another pane, and wait for something to happen in one.
 - **Undo what one prompt changed.** In a git project, the files are copied
   before each prompt. **Undo…** beside the turn summary, or on the pane's
   right-click menu, lists the files a prompt changed, whatever changed them, and
