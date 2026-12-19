@@ -1,15 +1,19 @@
 /**
- * Panes whose Claude stopped at the usage limit.
+ * Panes whose agent stopped at the usage limit.
  *
  * Claude Code waits for the reset and carries on by itself, but only while it
  * is left running. So this is about not getting in its way: the pane says what
  * it is waiting for, its shell is not released meanwhile, and the computer is
  * kept awake for it. When the reset has come and gone and nothing happened, you
  * are told, instead of finding out hours later.
+ *
+ * Codex does not wait. For it the app types "continue" when the limit has reset.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { CLAUDE_WAITS_MS, limitResetIn, type LimitWait } from '../shared/limitReset'
 
+/** How long after the reset Codex is told to carry on: its clock and ours may differ a little. */
+const CODEX_AFTER_MS = 30_000
 /** How long after the reset Claude gets to carry on before you are told it did not. */
 const GRACE_MS = 3 * 60_000
 
@@ -25,6 +29,8 @@ export interface LimitDeps {
   /** False when Claude Code has been told not to carry on by itself. */
   carriesOn(): boolean
   tell(paneId: string, title: string, body: string): void
+  /** Types "continue" into the pane's Codex. False when none is running there. */
+  carryOn(paneId: string): boolean
   now(): number
 }
 
@@ -39,7 +45,7 @@ export class LimitWaits {
   ) {
     try {
       for (const [id, w] of Object.entries(JSON.parse(readFileSync(file, 'utf8')) as Record<string, LimitWait>)) {
-        if (typeof w?.until === 'number') this.waits[id] = { until: w.until, byItself: w.byItself === true }
+        if (typeof w?.until === 'number') this.waits[id] = { until: w.until, byItself: w.byItself === true, ...(w.tool === 'codex' ? { tool: w.tool } : {}) }
       }
     } catch {
       /* none */
@@ -51,6 +57,16 @@ export class LimitWaits {
     const until = limitResetIn(text, this.deps.now()) ?? (await this.deps.fullUntil().catch(() => null))
     if (until === null || until <= this.deps.now()) return
     this.waits[paneId] = { until, byItself: this.deps.carriesOn() && until - this.deps.now() < CLAUDE_WAITS_MS }
+    this.shown.delete(paneId)
+    this.check()
+    this.save()
+  }
+
+  /** Codex's conversation here ended at the limit. */
+  hitCodex(paneId: string, until: number): void {
+    const now = this.deps.now()
+    if (until <= now) return
+    this.waits[paneId] = { until, byItself: until - now < CLAUDE_WAITS_MS, tool: 'codex' }
     this.shown.delete(paneId)
     this.check()
     this.save()
@@ -72,6 +88,14 @@ export class LimitWaits {
       }
       // Something was sent there, by you or by Claude itself.
       if (!this.deps.marked(id)) drop(id)
+      else if (wait.tool === 'codex') {
+        if (now <= wait.until + CODEX_AFTER_MS) continue
+        this.deps.mark(id, null)
+        if (!wait.byItself || !this.deps.carryOn(id)) {
+          this.deps.tell(id, 'The usage limit has reset', 'Type "continue" in this pane when you want Codex to carry on.')
+        }
+        drop(id)
+      }
       else if (now > wait.until + GRACE_MS) {
         this.deps.mark(id, null)
         if (this.deps.spokeAt(id) < wait.until) {

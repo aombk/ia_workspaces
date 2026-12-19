@@ -37,6 +37,7 @@ import type {
   NetworkStats,
   SystemStats,
   TemperatureStats,
+  UsageBucket,
   CryptoReading,
   WeatherReading,
 } from '../shared/types'
@@ -58,7 +59,7 @@ import {
   systemHistory,
   type SystemHistory,
 } from './ui/systemMonitor'
-import { latestUsage, refreshUsageNow, statusPageLink, usageResetLine } from './ui/usageMonitor'
+import { codexUsage, latestUsage, refreshUsageNow, statusPageLink, usageResetLine } from './ui/usageMonitor'
 
 /**
  * How often the pane samples.
@@ -981,6 +982,16 @@ export class MonitorPane implements AuxPane {
    * hours, so there is nothing to be gained by asking twice.
    */
   private claudeCard(): HTMLElement {
+    const card = this.claudeLimits()
+    const codex = codexUsage()
+    if (codex) {
+      card.appendChild(this.note('Codex, as of its last reply on this computer:'))
+      for (const bucket of codex.buckets) card.appendChild(this.usageRow(bucket))
+    }
+    return card
+  }
+
+  private claudeLimits(): HTMLElement {
     const usage = latestUsage()
     const card = this.card('claude', usage?.status === 'ok' ? 'usage limits' : 'usage limits, if they can be read')
     // Top right of the block, on the heading's line: the other half of "why is
@@ -1014,43 +1025,45 @@ export class MonitorPane implements AuxPane {
       return card
     }
 
-    for (const bucket of usage.buckets) {
-      const row = document.createElement('div')
-      row.className = 'monitor-disk'
-
-      const head = document.createElement('div')
-      head.className = 'monitor-disk__head'
-      const name = document.createElement('span')
-      name.className = 'monitor-disk__name'
-      name.textContent = bucket.label
-      head.appendChild(name)
-      const value = document.createElement('span')
-      value.className = 'monitor-disk__value'
-      value.textContent = `${bucket.percent}% used`
-      head.appendChild(value)
-      row.appendChild(head)
-
-      const track = document.createElement('span')
-      track.className = 'monitor-bar'
-      const fill = document.createElement('span')
-      fill.className = 'monitor-bar__fill'
-      fill.style.width = `${Math.min(100, Math.max(0, bucket.percent))}%`
-      track.appendChild(fill)
-      row.appendChild(track)
-
-      // The reset time on its own line, not in a tooltip. "29%" answers half
-      // the question — whether to start something long depends on how long you
-      // have left, and a number you must hover for is a number you do not read.
-      const reset = usageResetLine(bucket.resetsAt)
-      if (reset) {
-        const under = document.createElement('div')
-        under.className = 'monitor-disk__facts'
-        under.textContent = reset
-        row.appendChild(under)
-      }
-      card.appendChild(row)
-    }
+    for (const bucket of usage.buckets) card.appendChild(this.usageRow(bucket))
     return card
+  }
+
+  private usageRow(bucket: UsageBucket): HTMLElement {
+    const row = document.createElement('div')
+    row.className = 'monitor-disk'
+
+    const head = document.createElement('div')
+    head.className = 'monitor-disk__head'
+    const name = document.createElement('span')
+    name.className = 'monitor-disk__name'
+    name.textContent = bucket.label
+    head.appendChild(name)
+    const value = document.createElement('span')
+    value.className = 'monitor-disk__value'
+    value.textContent = `${bucket.percent}% used`
+    head.appendChild(value)
+    row.appendChild(head)
+
+    const track = document.createElement('span')
+    track.className = 'monitor-bar'
+    const fill = document.createElement('span')
+    fill.className = 'monitor-bar__fill'
+    fill.style.width = `${Math.min(100, Math.max(0, bucket.percent))}%`
+    track.appendChild(fill)
+    row.appendChild(track)
+
+    // The reset time on its own line, not in a tooltip. "29%" answers half
+    // the question — whether to start something long depends on how long you
+    // have left, and a number you must hover for is a number you do not read.
+    const reset = bucket.note ?? usageResetLine(bucket.resetsAt)
+    if (reset) {
+      const under = document.createElement('div')
+      under.className = 'monitor-disk__facts'
+      under.textContent = reset
+      row.appendChild(under)
+    }
+    return row
   }
 
   /**

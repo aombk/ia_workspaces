@@ -3247,7 +3247,7 @@ function readApps(raw: unknown): ExternalApp[] | undefined {
 function readAgentSession(raw: unknown): AgentSession | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const { tool, id, at, transcript } = raw as Record<string, unknown>
-  if (tool !== 'claude' || typeof id !== 'string' || typeof at !== 'number') return undefined
+  if ((tool !== 'claude' && tool !== 'codex') || typeof id !== 'string' || typeof at !== 'number') return undefined
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/.test(id)) return undefined
   // A held claim is a conversation this pane may turn out to be having, so the
   // record is only stale when *both* halves are — dropping it on the accepted
@@ -3277,11 +3277,11 @@ function readAgentSession(raw: unknown): AgentSession | undefined {
  */
 function readPendingSession(raw: unknown): AgentSession['pending'] {
   if (!raw || typeof raw !== 'object') return undefined
-  const { id, at, transcript } = raw as Record<string, unknown>
+  const { id, at, transcript, tool } = raw as Record<string, unknown>
   if (typeof id !== 'string' || typeof at !== 'number') return undefined
   if (typeof transcript !== 'string' || !transcript) return undefined
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/.test(id)) return undefined
-  return { id, at, transcript }
+  return { id, at, transcript, ...(tool === 'codex' ? { tool } : {}) }
 }
 
 /**

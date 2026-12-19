@@ -35,7 +35,8 @@
  */
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { readAppended, sessionOf, transcriptFiles, transcriptsRoot } from './transcripts'
+import type { RolloutState } from './codexRollout'
+import { allTranscripts, readAppended, rowsOf, sessionOf } from './transcripts'
 import { priceOf, usageTotals } from './tokenUsage'
 import type { ConversationRecord, AgentTurn, TokenTotals, TurnIndex } from '../shared/types'
 
@@ -83,6 +84,8 @@ interface FileCache {
   reportedCost: number | null
   /** The last reply counted, so its other blocks are not counted again. */
   lastMessageId: string | null
+  /** What a Codex file has said so far that its later lines rely on. */
+  codex?: RolloutState
 }
 
 type Cache = Record<string, FileCache>
@@ -110,12 +113,11 @@ async function scan(dataDir: string): Promise<TurnIndex> {
   cachePath = path.join(dataDir, CACHE_NAME)
   if (!cache) cache = await loadCache(cachePath)
 
-  const root = transcriptsRoot()
   let files: string[]
   try {
-    files = await transcriptFiles(root)
+    files = await allTranscripts()
   } catch {
-    // No `~/.claude/projects` at all: Claude Code has never run here. That is an
+    // No conversations folder at all: neither agent has ever run here. That is an
     // answer, not a failure — and a different one from "we could not look".
     return { status: 'none', turns: [], conversations: [], scannedAt: Date.now() }
   }
@@ -189,15 +191,13 @@ async function readFileInto(file: string): Promise<boolean> {
       // two conversation-level facts name themselves. Everything else — the
       // attachments, the mode changes, the queue bookkeeping — is skipped
       // without being parsed, and on a first scan that is most of the file.
-      if (
-        !line.includes('"output_tokens"') &&
-        !line.includes('"user"') &&
-        !line.includes('"structuredPatch"') &&
-        !line.includes('"ai-title"') &&
-        !line.includes('"cost-state"')
-      )
-        return
-      take(entry, line, own)
+      const matters = (l: string): boolean =>
+        l.includes('"output_tokens"') ||
+        l.includes('"user"') ||
+        l.includes('"structuredPatch"') ||
+        l.includes('"ai-title"') ||
+        l.includes('"cost-state"')
+      for (const row of rowsOf(file, line, (entry.codex ??= {}), matters)) take(entry, row, own)
     },
     () => {
       entry = blank()
@@ -213,14 +213,7 @@ async function readFileInto(file: string): Promise<boolean> {
 }
 
 /** One transcript line, folded into the record it belongs to. */
-function take(entry: FileCache, line: string, own: string): void {
-  let row: any
-  try {
-    row = JSON.parse(line)
-  } catch {
-    return
-  }
-
+function take(entry: FileCache, row: any, own: string): void {
   // Only an *explicitly different* id is refused. Forking a session copies the
   // history into a new file, and the copies keep the id of the conversation they
   // came from — kept, they would list every prompt twice. Absent is accepted: a

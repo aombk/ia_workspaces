@@ -23,10 +23,40 @@ import { createReadStream } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { asClaudeRows, codexFiles, codexSessionOf, rolloutLineMatters, type RolloutState } from './codexRollout'
 
 /** Where Claude Code keeps its transcripts, on every platform it runs on. */
 export function transcriptsRoot(): string {
   return path.join(os.homedir(), '.claude', 'projects')
+}
+
+/**
+ * Every conversation on this computer, Claude Code's and Codex's. Throws when
+ * neither has ever run here.
+ */
+export async function allTranscripts(): Promise<string[]> {
+  const codex = await codexFiles()
+  try {
+    return [...(await transcriptFiles(transcriptsRoot())), ...codex]
+  } catch (err) {
+    if (codex.length) return codex
+    throw err
+  }
+}
+
+/**
+ * One line as Claude Code rows: itself, or what a Codex line amounts to.
+ * `matters` is the reader's own cheap test of a Claude Code line, asked before
+ * the cost of parsing it.
+ */
+export function rowsOf(file: string, line: string, state: RolloutState, matters: (line: string) => boolean): any[] {
+  if (codexSessionOf(file)) return rolloutLineMatters(line) ? asClaudeRows(line, state) : []
+  if (!matters(line)) return []
+  try {
+    return [JSON.parse(line)]
+  } catch {
+    return []
+  }
 }
 
 /** Every `*.jsonl` one level under `projects/`, which is where they all live. */
@@ -117,5 +147,5 @@ export async function readAppended(
 
 /** The conversation a transcript *is*, by its name rather than by its contents. */
 export function sessionOf(file: string): string {
-  return path.basename(file, '.jsonl')
+  return codexSessionOf(file) ?? path.basename(file, '.jsonl')
 }

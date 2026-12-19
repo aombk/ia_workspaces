@@ -805,6 +805,7 @@ function buildRequest(method: Method, args: Args, identity: PaneIdentity): Built
           hookEvent: args.event,
           cwd: args.cwd,
           prompt: args.prompt,
+          tool: args.tool === 'codex' ? 'codex' : undefined,
         },
       }
 

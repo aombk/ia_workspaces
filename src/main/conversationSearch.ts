@@ -8,7 +8,8 @@
  * file is read once and then only for what has been appended since.
  */
 import path from 'node:path'
-import { readAppended, transcriptsRoot, type Scanned } from './transcripts'
+import { codexSessionOf, codexSessionsRoot, type RolloutState } from './codexRollout'
+import { readAppended, rowsOf, transcriptsRoot, type Scanned } from './transcripts'
 import { human } from './turns'
 import {
   appendMessage,
@@ -25,6 +26,7 @@ const KEEP = 6
 
 interface Entry {
   scanned?: Scanned
+  codex: RolloutState
   messages: ConversationMessage[]
   /** The read under way, which a search arriving meanwhile waits on rather than repeats. */
   reading?: Promise<boolean>
@@ -33,20 +35,23 @@ interface Entry {
 const cache = new Map<string, Entry>()
 
 /**
- * Only Claude Code's own transcripts. The path arrives from a window, and a
+ * Only Claude Code's and Codex's own transcripts. The path arrives from a window, and a
  * window asking to read an arbitrary file is not a request this answers.
  */
 function isTranscript(file: string): boolean {
-  const root = path.resolve(transcriptsRoot()) + path.sep
   const full = path.resolve(file)
-  const under = process.platform === 'win32' ? full.toLowerCase().startsWith(root.toLowerCase()) : full.startsWith(root)
-  return under && full.toLowerCase().endsWith('.jsonl')
+  const under = (folder: string): boolean => {
+    const root = path.resolve(folder) + path.sep
+    return process.platform === 'win32' ? full.toLowerCase().startsWith(root.toLowerCase()) : full.startsWith(root)
+  }
+  if (under(codexSessionsRoot())) return codexSessionOf(full) !== null
+  return under(transcriptsRoot()) && full.toLowerCase().endsWith('.jsonl')
 }
 
 export async function searchConversation(file: string, query: string): Promise<ConversationFind | null> {
   if (typeof file !== 'string' || typeof query !== 'string' || !isTranscript(file)) return null
   const key = path.resolve(file)
-  const entry: Entry = cache.get(key) ?? { messages: [] }
+  const entry: Entry = cache.get(key) ?? { messages: [], codex: {} }
   // Most recently asked last, so the oldest is the one let go. In the cache
   // before the read, so a keystroke arriving during it finds this entry.
   cache.delete(key)
@@ -69,17 +74,14 @@ async function refresh(key: string, entry: Entry): Promise<boolean> {
       key,
       entry.scanned,
       (line) => {
-        let row: unknown
-        try {
-          row = JSON.parse(line)
-        } catch {
-          return
+        for (const row of rowsOf(key, line, entry.codex, () => true)) {
+          const message = messageOf(row, human)
+          if (message) appendMessage(entry.messages, message)
         }
-        const message = messageOf(row, human)
-        if (message) appendMessage(entry.messages, message)
       },
       () => {
         entry.messages = []
+        entry.codex = {}
       }
     )
     if (read) entry.scanned = read.scanned

@@ -65,7 +65,7 @@ export class InboxPane implements AuxPane {
     const about = document.createElement('div')
     about.className = 'pane-about'
     about.textContent =
-      'Every Claude Code pane, in any workspace, that has stopped and is waiting on an answer from you. It stays listed until the agent says it is unblocked. Tasks an agent suggests are listed below; nothing starts until you press Start.'
+      'Every Claude Code or Codex pane, in any workspace, that has stopped and is waiting on an answer from you. It stays listed until the agent says it is unblocked. Tasks an agent suggests are listed below; nothing starts until you press Start.'
     this.element.appendChild(about)
 
     this.list = document.createElement('div')
@@ -223,7 +223,7 @@ export class InboxPane implements AuxPane {
     }
     // Over SSH there is a sign-in between the new tab and a prompt to type at.
     if (workspace?.shell !== 'ssh') {
-      button('Start', 'Claude Code in a new tab of this workspace, in the same folder', () => this.hooks.startSuggested(task, 'tab'), true)
+      button('Start', 'The same kind of agent in a new tab of this workspace, in the same folder', () => this.hooks.startSuggested(task, 'tab'), true)
       button('Start in a worktree', 'On a new branch, in a folder of its own, so it cannot get in the way', () => this.hooks.startSuggested(task, 'worktree'))
     }
     if (from) button('Do it here', 'Type it into the agent that suggested it, for you to send', () => this.hooks.startSuggested(task, 'here'))

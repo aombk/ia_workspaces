@@ -100,6 +100,7 @@ export const IPC = {
   wslControl: 'app:wslControl',
   sshHosts: 'app:sshHosts',
   claudeUsage: 'app:claudeUsage',
+  codexUsage: 'app:codexUsage',
   claudeTokens: 'app:claudeTokens',
   claudeTurns: 'app:claudeTurns',
   findInConversation: 'app:findInConversation',

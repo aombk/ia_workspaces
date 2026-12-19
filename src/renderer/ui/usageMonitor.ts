@@ -10,10 +10,14 @@
  * When the numbers are not available it says so rather than showing a zero. The
  * distinction matters most at 0%, which is exactly what "signed out" would look
  * like if it were faked.
+ *
+ * Under them, the same for Codex when it is used here: the ChatGPT plan's
+ * limits, as Codex wrote them down with its last reply. Nothing is asked of
+ * OpenAI for it.
  */
 import { backend } from '../../backend'
 import { store } from '../state'
-import type { UsageReport } from '../../shared/types'
+import type { UsageBucket, UsageReport } from '../../shared/types'
 
 /**
  * How often to ask.
@@ -28,6 +32,7 @@ const RETRY_MS = 45 * 1000
 
 let timer: ReturnType<typeof setTimeout> | null = null
 let latest: UsageReport | null = null
+let codex: UsageReport | null = null
 /**
  * Whether the next read should ask the macOS keychain again.
  *
@@ -52,7 +57,11 @@ export function initUsageMonitor(): void {
   void refresh()
   // The percentages only move when we ask, but the countdown moves on its own.
   // Repainting a minute at a time keeps it honest without another request.
-  setInterval(() => renderUsage(), 60_000)
+  setInterval(() => {
+    renderUsage()
+    void refreshCodex()
+  }, 60_000)
+  void refreshCodex()
   // Coming back to the window is the moment you are most likely to look at it.
   window.addEventListener('focus', () => {
     if (latest?.status !== 'ok') void refresh()
@@ -101,7 +110,32 @@ function statusRow(): HTMLElement {
   return row
 }
 
+/** A file on this computer, so it is read every minute rather than every five. */
+async function refreshCodex(): Promise<void> {
+  if (!store.settings.showUsageMonitor && !store.monitorShows('claude')) return
+  const next = (await backend().codexUsage?.().catch(() => null)) ?? null
+  if (JSON.stringify(next) === JSON.stringify(codex)) return
+  codex = next
+  renderUsage()
+}
+
+/** Codex's limits, or null when it has not run on this computer. */
+export function codexUsage(): UsageReport | null {
+  return codex
+}
+
 export function renderUsage(): void {
+  renderClaude()
+  const host = el()
+  if (host.hidden || !codex) return
+  const name = document.createElement('div')
+  name.className = 'usage-agent'
+  name.textContent = 'Codex'
+  name.title = 'Your ChatGPT plan’s limits, as of Codex’s last reply on this computer'
+  host.append(name, ...codex.buckets.map((b) => usageRow(b, b.label)))
+}
+
+function renderClaude(): void {
   const host = el()
   if (!store.settings.showUsageMonitor) {
     host.hidden = true
@@ -126,44 +160,46 @@ export function renderUsage(): void {
   }
 
   host.className = 'sidebar-usage'
-  for (const bucket of latest.buckets) {
-    const row = document.createElement('div')
-    row.className = `usage-row usage-row--${severity(bucket.percent)}`
-    row.title = `${bucket.label}: ${bucket.percent}% used${resetPhrase(bucket.resetsAt)}`
-
-    const head = document.createElement('div')
-    head.className = 'usage-row__head'
-
-    const label = document.createElement('span')
-    label.className = 'usage-row__label'
-    label.textContent = SHORT[bucket.id] ?? bucket.id
-    head.appendChild(label)
-
-    const value = document.createElement('span')
-    value.className = 'usage-row__value'
-    value.textContent = `${bucket.percent}%`
-    head.appendChild(value)
-    row.appendChild(head)
-
-    const track = document.createElement('span')
-    track.className = 'usage-row__track'
-    const fill = document.createElement('span')
-    fill.className = 'usage-row__fill'
-    fill.style.width = `${Math.min(100, Math.max(0, bucket.percent))}%`
-    track.appendChild(fill)
-    row.appendChild(track)
-
-    // On its own line rather than in the tooltip. "29%" only answers half the
-    // question — whether to start something long depends on how long you have,
-    // and a number you have to hover to see is a number you do not read.
-    const reset = document.createElement('span')
-    reset.className = 'usage-row__reset'
-    reset.textContent = resetLine(bucket.resetsAt)
-    row.appendChild(reset)
-
-    host.appendChild(row)
-  }
+  for (const bucket of latest.buckets) host.appendChild(usageRow(bucket, SHORT[bucket.id] ?? bucket.id))
   host.appendChild(statusRow())
+}
+
+function usageRow(bucket: UsageBucket, name: string): HTMLElement {
+  const row = document.createElement('div')
+  row.className = `usage-row usage-row--${severity(bucket.percent)}`
+  row.title = `${bucket.label}: ${bucket.percent}% used${resetPhrase(bucket.resetsAt)}`
+
+  const head = document.createElement('div')
+  head.className = 'usage-row__head'
+
+  const label = document.createElement('span')
+  label.className = 'usage-row__label'
+  label.textContent = name
+  head.appendChild(label)
+
+  const value = document.createElement('span')
+  value.className = 'usage-row__value'
+  value.textContent = `${bucket.percent}%`
+  head.appendChild(value)
+  row.appendChild(head)
+
+  const track = document.createElement('span')
+  track.className = 'usage-row__track'
+  const fill = document.createElement('span')
+  fill.className = 'usage-row__fill'
+  fill.style.width = `${Math.min(100, Math.max(0, bucket.percent))}%`
+  track.appendChild(fill)
+  row.appendChild(track)
+
+  // On its own line rather than in the tooltip. "29%" only answers half the
+  // question — whether to start something long depends on how long you have,
+  // and a number you have to hover to see is a number you do not read.
+  const reset = document.createElement('span')
+  reset.className = 'usage-row__reset'
+  reset.textContent = bucket.note ?? resetLine(bucket.resetsAt)
+  row.appendChild(reset)
+
+  return row
 }
 
 const SHORT: Record<string, string> = {

@@ -33,6 +33,13 @@ export interface AgentHookSpec {
    */
   commands(iawPath: string): Record<string, string>
   /**
+   * The same commands for Windows, for an agent that does not run hooks with
+   * Git Bash there. Written beside each one as `commandWindows`.
+   */
+  windowsCommands?(iawPath: string): Record<string, string>
+  /** Anything else the agent needs set, done and undone with the hooks. */
+  also?(enabled: boolean): void
+  /**
    * Whether this agent's hook groups carry a `matcher` key.
    *
    * Claude Code has matcher-based events (`SessionStart` fires for startup,
@@ -72,10 +79,12 @@ export interface AgentHookSpec {
  * Deliberately loose about how the shim is spelled: builds have written a bare
  * `iaw`, an absolute POSIX path and a `.cmd`, and turning the integration off
  * has to find all of them. It is tight about the verb, so a user's own script
- * that merely mentions `iaw` somewhere is not swept up.
+ * that merely mentions `iaw` somewhere is not swept up. `report-agent` counts
+ * only as the exact line Codex's `Interrupt` gets, since you may well call it
+ * from a hook of your own.
  */
 export function isOurHook(command: unknown): boolean {
-  return typeof command === 'string' && /(^|[\s"/\\])iaw(\.cmd)?"? (notify|session|permission)\b/.test(command)
+  return typeof command === 'string' && /(^|[\s"/\\])iaw(\.cmd)?"? (notify|session|permission|report-agent --run-depth 0 --unblocked)\b/.test(command)
 }
 
 /** Every verb our hooks invoke. `isOurHook` is looser; this has to be exact. */
@@ -109,13 +118,16 @@ export function mergeHooks(
   const hooks: Record<string, unknown[]> =
     existing && typeof existing === 'object' ? { ...(existing as Record<string, unknown[]>) } : {}
   let added = 0
+  const windows = spec.windowsCommands?.(iawPath) ?? {}
 
   for (const [event, command] of Object.entries(spec.commands(iawPath))) {
     const groups = Array.isArray(hooks[event]) ? [...(hooks[event] as unknown[])] : []
     const wanted = hookShape(command)
     const matcher = spec.matchers?.[event] ?? ''
     const timeout = spec.timeouts?.[event]
-    const handler = timeout ? { type: 'command', command, timeout } : { type: 'command', command }
+    const commandWindows: string | undefined = windows[event]
+    const written = { command, ...(commandWindows ? { commandWindows } : {}), ...(timeout ? { timeout } : {}) }
+    const handler = { type: 'command', ...written }
     const fresh = spec.matcherGroups ? { matcher, hooks: [handler] } : { hooks: [handler] }
 
     // An earlier version of this app may already have written a handler here.
@@ -150,10 +162,14 @@ export function mergeHooks(
         // The timeout is part of the instruction as well: a permission hook
         // cut off at the default 30 seconds is one that stops working quietly.
         const sameTimeout = (h as { timeout?: unknown }).timeout === timeout
-        if (hookShape(current as string) === wanted && sameTimeout) return h
+        const onWindows = (h as { commandWindows?: unknown }).commandWindows
+        const sameWindows = commandWindows
+          ? typeof onWindows === 'string' && hookShape(onWindows) === hookShape(commandWindows)
+          : true
+        if (hookShape(current as string) === wanted && sameTimeout && sameWindows) return h
         stale = true
         touched = true
-        return timeout ? { ...(h as object), command, timeout } : { ...(h as object), command }
+        return { ...(h as object), ...written }
       })
       const ours = next.filter((h) => isOurHook((h as { command?: unknown })?.command))
       const wrongMatcher =
@@ -296,6 +312,7 @@ export function setAgentHooks(
     }
 
     writeFileSync(file, JSON.stringify(config, null, 2) + '\n', 'utf8')
+    spec.also?.(enabled)
     return { ok: true, path: file }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err), path: file }

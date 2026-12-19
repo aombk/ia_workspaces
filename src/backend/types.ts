@@ -636,6 +636,8 @@ export interface Backend {
    * the next read asks again. Nothing else about the call changes.
    */
   claudeUsage(retry?: boolean): Promise<UsageReport>
+  /** The ChatGPT plan's limits as Codex was last told them, or null when it has not run here. */
+  codexUsage?(): Promise<UsageReport | null>
   /**
    * What each project has spent, read from Claude Code's transcripts on disk.
    *

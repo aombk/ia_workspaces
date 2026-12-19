@@ -922,6 +922,8 @@ async function startSuggested(task: SuggestedTask, how: 'tab' | 'worktree' | 'he
   if (!workspace) return
   // Off the list first, so two windows cannot both start it; a worktree is
   // made before that, since git can refuse and the card should then stay.
+  // In the agent that thought of it.
+  const tool = store.pane(task.paneId)?.agentSession?.tool === 'codex' ? ('codex' as const) : undefined
   const take = async (): Promise<boolean> => (await backend().takeSuggestion?.(task.id)) === true
   if (how === 'here') {
     if (await typeIntoPane(task.paneId, `\x1b[200~${task.title}\n\n${task.task}\x1b[201~`)) {
@@ -933,7 +935,7 @@ async function startSuggested(task: SuggestedTask, how: 'tab' | 'worktree' | 'he
   }
   if (how === 'tab') {
     if (!(await take())) return
-    startInNewTab(workspace.id, task.title, { kind: 'prompt', task: task.task })
+    startInNewTab(workspace.id, task.title, { kind: 'prompt', task: task.task, tool })
     actions.selectWorkspace(workspace.id)
     closeInbox()
     return
@@ -946,7 +948,7 @@ async function startSuggested(task: SuggestedTask, how: 'tab' | 'worktree' | 'he
   if (!(await take())) return
   const created = store.addWorkspace(branch, res.path)
   store.setWorkspaceParent(created.id, workspace.id)
-  startInNewTab(created.id, task.title, { kind: 'prompt', task: task.task })
+  startInNewTab(created.id, task.title, { kind: 'prompt', task: task.task, tool })
   void refreshBranch(created.id, res.path)
   closeInbox()
   showToast(`Started on branch ${branch}`, res.path)

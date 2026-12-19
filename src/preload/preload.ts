@@ -273,6 +273,7 @@ const api = {
   wslControl: (action: WslAction, distro?: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke(IPC.wslControl, action, distro),
   sshHosts: (): Promise<SshHost[]> => ipcRenderer.invoke(IPC.sshHosts),
+  codexUsage: (): Promise<UsageReport | null> => ipcRenderer.invoke(IPC.codexUsage),
   claudeUsage: (retry?: boolean): Promise<UsageReport> => ipcRenderer.invoke(IPC.claudeUsage, retry),
   claudeTokens: (): Promise<TokenReport> => ipcRenderer.invoke(IPC.claudeTokens),
   claudeTurns: (): Promise<TurnIndex> => ipcRenderer.invoke(IPC.claudeTurns),

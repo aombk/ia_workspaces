@@ -9,9 +9,9 @@ import type { ShellKind } from './types'
 
 /**
  * What a new pane should run first: a task for the cloud, picking one up, or
- * Claude Code here with a first message (a suggested task, `suggestedTask.ts`).
+ * an agent here with a first message (a suggested task, `suggestedTask.ts`).
  */
-export type CloudStart = { kind: 'task'; task: string } | { kind: 'pickup' } | { kind: 'prompt'; task: string }
+export type CloudStart = { kind: 'task'; task: string } | { kind: 'pickup' } | { kind: 'prompt'; task: string; tool?: 'codex' }
 
 /** Longer than anybody types in a box, shorter than cmd's line. */
 const MAX_TASK = 6000
@@ -31,6 +31,7 @@ export function cloudCommand(start: CloudStart, shell: ShellKind): string | null
   const task = start.task.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\s]+/g, ' ').trim().slice(0, MAX_TASK)
   if (!task) return null
   if (start.kind === 'task') return `claude --cloud ${quoteFor(asWords(task), shell)}`
+  if (start.kind === 'prompt' && start.tool === 'codex') return `codex --no-daemon ${quoteFor(asWords(task), shell)}`
   return `claude ${quoteFor(asWords(task), shell)}`
 }
 

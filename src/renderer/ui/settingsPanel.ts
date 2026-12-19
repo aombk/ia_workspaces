@@ -1006,10 +1006,11 @@ async function render(): Promise<void> {
         passphraseRow()
       ),
       field(
-        'Claude Code usage in the status bar',
+        'Claude Code and Codex usage in the sidebar',
         'How much of your 5-hour session and 7-day limits is used, and when ' +
           'each resets. Read from Anthropic using the sign-in Claude Code ' +
-          'already has; nothing is stored and nothing is sent anywhere else.',
+          'already has; nothing is stored and nothing is sent anywhere else. Codex\u2019s are shown ' +
+          'once it has run here, from what it wrote down with its last reply.',
         toggle(s.showUsageMonitor, (v) => {
           patch({ showUsageMonitor: v })
           refreshUsageNow()
@@ -1070,9 +1071,9 @@ async function render(): Promise<void> {
       ),
       field(
         'Resume agent sessions',
-        'A pane that was in a Claude Code conversation reopens into it, by ' +
-          'running claude --resume at its first prompt. Needs the Claude Code ' +
-          'integration below, which is what reports the session id.',
+        'A pane that was in a Claude Code or Codex conversation reopens into it, by ' +
+          'running claude --resume or codex resume at its first prompt. Needs that ' +
+          'agent\u2019s integration below, which is what reports the session id.',
         toggle(s.resumeAgentSessions, (v) => patch({ resumeAgentSessions: v }))
       ),
       field(
@@ -1345,7 +1346,7 @@ async function render(): Promise<void> {
         'Turn summary under the pane',
         'When an agent finishes, a line along the bottom of its pane says what that turn cost \u2014 ' +
           'the model, the context in use, the files it changed, how long it took. Read from Claude ' +
-          'Code\u2019s own transcripts; nothing is asked of a model to produce it.',
+          'Code\u2019s and Codex\u2019s own transcripts; nothing is asked of a model to produce it.',
         toggle(s.showTurnSummary !== false, (v) => patch({ showTurnSummary: v }))
       ),
       field(

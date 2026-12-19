@@ -1092,12 +1092,20 @@ agent it has been tested against.** What that means in practice:
   it leaves a hook that never runs while Settings says it is installed, which
   for a feature whose entire job is "tell me when the agent needs me" is the
   worst failure available.
-- **Resuming a conversation** in a restored pane is Claude Code only. The
-  recorded session carries `tool: 'claude'` and the line it re-enters with is
-  `claude --resume <id>`, so another tool records nothing and reopens fresh.
+
+  **Codex** also gets undo, resuming and forking, the turn summary, token counts,
+  its plan's limits in the sidebar, and "continue" typed for it when a usage limit
+  resets. Its hooks run in PowerShell on Windows, so each is written with a
+  `commandWindows` line. Installing sets `daemon_auto_start = false` in its
+  `config.toml`, so each Codex is its own program in its own pane; removing takes
+  that line out again. Its permission questions are answered in its pane.
+- **Resuming a conversation** in a restored pane works for Claude Code and Codex.
+  The recorded session says which, and the pane re-enters with
+  `claude --resume <id>` or `codex resume <id>`; another tool records nothing
+  and reopens fresh.
 - Everything else — activity, blocked state, choices, `iaw ask`, notifications
   — is a CLI call with no tool name in it, and should work anywhere. Should:
-  nobody has run it against Codex, Aider, Cursor or the rest, so treat those as
+  nobody has run it against Aider, Cursor or the rest, so treat those as
   unproven rather than supported, and expect to find the edges yourself.
 
 ### Asking, and waiting for the answer

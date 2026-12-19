@@ -38,7 +38,8 @@
  */
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { readAppended, sessionOf, transcriptFiles, transcriptsRoot } from './transcripts'
+import type { RolloutState } from './codexRollout'
+import { allTranscripts, readAppended, rowsOf, sessionOf } from './transcripts'
 import {
   CACHE_MULTIPLIERS,
   priceFor,
@@ -134,6 +135,8 @@ interface FileCache {
    * stopped and the next began.
    */
   lastMessageId: string | null
+  /** What a Codex file has said so far that its later lines rely on. */
+  codex?: RolloutState
 }
 
 type Cache = Record<string, FileCache>
@@ -161,12 +164,11 @@ async function scan(dataDir: string): Promise<TokenReport> {
   cachePath = path.join(dataDir, CACHE_NAME)
   if (!cache) cache = await loadCache(cachePath)
 
-  const root = transcriptsRoot()
   let files: string[]
   try {
-    files = await transcriptFiles(root)
+    files = await allTranscripts()
   } catch {
-    // No `~/.claude/projects` at all: Claude Code has never run here. That is
+    // No conversations folder at all: neither agent has ever run here. That is
     // an answer, not a failure — and a different one from "we could not look".
     return { status: 'none', projects: [], sessions: [], scannedAt: Date.now() }
   }
@@ -215,8 +217,7 @@ async function readFileInto(file: string): Promise<boolean> {
       // Cheap before expensive: most lines in a transcript are user turns and
       // tool results, and `JSON.parse` on all 193 MB of them is the whole cost
       // of the first scan. Only lines that could carry counters are parsed.
-      if (!line.includes('"output_tokens"')) return
-      take(entry, line, own)
+      for (const row of rowsOf(file, line, (entry.codex ??= {}), (l) => l.includes('"output_tokens"'))) take(entry, row, own)
     },
     // Rewritten rather than appended to, so what we counted from it is about a
     // file that no longer exists and would otherwise be counted twice.
@@ -239,14 +240,7 @@ function blank(): FileCache {
 }
 
 /** One transcript line, counted if it is an assistant turn of this conversation. */
-function take(entry: FileCache, line: string, own: string): void {
-  let row: any
-  try {
-    row = JSON.parse(line)
-  } catch {
-    return
-  }
-
+function take(entry: FileCache, row: any, own: string): void {
   const one = usageTotals(row?.message?.usage)
   if (!one) return
 
@@ -351,7 +345,7 @@ function build(files: string[]): TokenReport {
     if (!entry) continue
 
     const session: SessionTokenUsage = {
-      id: path.basename(file, '.jsonl'),
+      id: sessionOf(file),
       cwd: '',
       totals: zero(),
       cost: 0,

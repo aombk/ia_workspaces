@@ -174,6 +174,7 @@ export function createElectronBackend(): Backend {
     wslControl: (action, distro) => api.wslControl(action, distro),
     sshHosts: () => api.sshHosts(),
     claudeUsage: (retry) => api.claudeUsage(retry),
+    codexUsage: () => api.codexUsage(),
     claudeTokens: () => api.claudeTokens(),
     claudeTurns: () => api.claudeTurns(),
     findInConversation: (transcript, query) => api.findInConversation(transcript, query),

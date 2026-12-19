@@ -120,6 +120,7 @@ import { isCliVerb, runCli } from './cli'
 import { Suggestions } from './suggestions'
 import { TurnFiles } from './turnFiles'
 import { LimitWaits } from './limitWaits'
+import { codexLimitAt, readCodexUsage } from './codexRollout'
 import { SecretBox } from './secretBox'
 import { readSecretAsk } from '../shared/secretRequest'
 import { SECRET_WAIT_MS } from './cli'
@@ -1659,6 +1660,7 @@ function bootApp(): void {
       if (retry) forgetKeychainRefusal()
       return readClaudeUsage()
     })
+    handle(IPC.codexUsage, () => readCodexUsage())
     // The offsets it remembers live beside the workspace document, so a restart
     // reads only what has been appended rather than all of the transcripts again.
     handle(IPC.claudeTokens, () => readTokenUsage(SHARED_DATA_DIR))
@@ -2245,9 +2247,33 @@ function bootApp(): void {
       },
       carriesOn: claudeCarriesOn,
       tell: (paneId, title, body) => void ptys.notifyFromCli(paneId, title, body),
+      carryOn: (paneId) => {
+        if (!ptys.codexPanes().some((p) => p.paneId === paneId)) return false
+        ptys.write(paneId, 'continue')
+        // Apart from the text: Codex takes an Enter arriving with it for part of a paste.
+        setTimeout(() => ptys.write(paneId, '\r'), 400)
+        return true
+      },
       now: () => Date.now(),
     })
-    setInterval(() => limits.check(), 30_000).unref()
+    // Codex has no hook for this, so its conversation's last lines are read.
+    const codexLimits = new Map<string, string>()
+    const checkLimits = async (): Promise<void> => {
+      for (const { paneId, transcript } of ptys.codexPanes()) {
+        let size = ''
+        try {
+          size = String(statSync(transcript).size)
+        } catch {
+          continue
+        }
+        if (codexLimits.get(transcript) === size) continue
+        codexLimits.set(transcript, size)
+        const hit = await codexLimitAt(transcript, Date.now()).catch(() => null)
+        if (hit) limits.hitCodex(paneId, hit.until)
+      }
+      limits.check()
+    }
+    setInterval(() => void checkLimits(), 30_000).unref()
 
     control = startControlServer('electron', (req, ctx) => {
       switch (req.method) {
@@ -2259,7 +2285,7 @@ function bootApp(): void {
             ? { ok: true }
             : { ok: false, error: 'unknown pane' }
         case 'session':
-          if (!ptys.recordAgentSession(req.paneId!, req.sessionId ?? '', req.transcriptPath, req.hookEvent)) {
+          if (!ptys.recordAgentSession(req.paneId!, req.sessionId ?? '', req.transcriptPath, req.hookEvent, req.tool === 'codex' ? 'codex' : undefined)) {
             return { ok: false, error: 'unknown pane' }
           }
           if (store.settings.turnCopies && typeof req.cwd === 'string') {

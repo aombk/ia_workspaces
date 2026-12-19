@@ -6,6 +6,20 @@ All notable changes to this project.
 
 ### Added
 
+- **Codex works like Claude Code here.** Install it in Settings → Other agents,
+  then pick **Trust all and continue** when Codex asks about its new hooks.
+  - A pane that was in a Codex conversation reopens into it, can be forked into
+    a split, and is released when idle like a Claude one.
+  - **Undo…**, the turn summary, the prompt list, the token counts and find in
+    the conversation read Codex's conversations too. OpenAI models are counted
+    without a cost.
+  - The ChatGPT plan's limits are shown under Claude's, as of Codex's last reply.
+  - When Codex stops at the usage limit, the pane says until when, and the app
+    types "continue" once it has reset, if that is less than a day away.
+  - A task Codex suggests starts in Codex.
+  - Installing also sets `daemon_auto_start = false` in Codex's `config.toml`.
+    Codex otherwise runs every conversation in one shared program, which cannot
+    tell which pane it is reporting for. Removing the integration takes it out.
 - **Undo what one prompt changed.** In a git project, the files are copied
   before each prompt. **Undo…** beside the turn summary, or on the pane's
   right-click menu, lists the files a prompt changed, whatever changed them, and

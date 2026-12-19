@@ -31,7 +31,7 @@ const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as
 
 function transcript(): string | undefined {
   const pane = store.activePane
-  return pane?.agentSession?.tool === 'claude' ? pane.agentSession.transcript : undefined
+  return pane?.agentSession?.transcript
 }
 
 export function initTerminalFind(manager: TerminalManager): void {
@@ -183,7 +183,7 @@ function drawResults(query: string): void {
     head.className = 'find-hit-head'
     const who = document.createElement('span')
     who.className = `find-hit-who ${hit.who}`
-    who.textContent = hit.who === 'you' ? 'You' : hit.who === 'claude' ? 'Claude' : 'Summary (compacted)'
+    who.textContent = hit.who === 'you' ? 'You' : hit.who === 'claude' ? (store.activePane?.agentSession?.tool === 'codex' ? 'Codex' : 'Claude') : 'Summary (compacted)'
     head.appendChild(who)
     const when = document.createElement('span')
     when.className = 'find-hit-when'

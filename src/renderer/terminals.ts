@@ -1554,11 +1554,11 @@ export class TerminalManager {
       ...(pane.agentSession ? [{ label: 'Undo what a prompt changed…', onClick: () => void openUndo(pane.id) }] : []),
       // For telling one Claude session to talk to the one in this pane.
       ...claudeSessionEntries([pane]),
-      ...(pane.agentSession?.tool === 'claude'
+      ...(pane.agentSession
         ? [
             {
               label: 'Fork conversation into a split',
-              hint: 'Opens a copy of this Claude conversation beside it, to try another direction',
+              hint: 'Opens a copy of this conversation beside it, to try another direction',
               onClick: () => this.forkConversation(tab, pane),
             },
           ]
@@ -2071,11 +2071,12 @@ export class TerminalManager {
     const at = new Date(limit.until)
     const today = at.toDateString() === new Date().toDateString()
     const when = at.toLocaleString([], today ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+    const who = limit.tool === 'codex' ? 'Codex' : 'Claude'
     const text = document.createElement('span')
     text.className = 'pane-blocked__reason'
     text.textContent = limit.byItself
-      ? `Usage limit reached. Claude carries on by itself at ${when}; leave this pane open.`
-      : `Usage limit reached. It resets ${today ? 'at ' : ''}${when}; tell Claude to continue then.`
+      ? `Usage limit reached. ${who} carries on by itself at ${when}; leave this pane open.`
+      : `Usage limit reached. It resets ${today ? 'at ' : ''}${when}; tell ${who} to continue then.`
     text.title = text.textContent
     const close = document.createElement('button')
     close.className = 'pane-blocked__dismiss'
@@ -2590,7 +2591,8 @@ export class TerminalManager {
         resumable: Boolean(store.settings.resumeAgentSessions && store.pane(inst.paneId)?.agentSession),
         indicator: store.paneIndicator(inst.paneId),
         limitUntil: limit?.byItself ? limit.until : undefined,
-        context: turn?.context,
+        // Only Claude Code shortens a long conversation by itself.
+        context: store.pane(inst.paneId)?.agentSession?.tool === 'codex' ? undefined : turn?.context,
         repliedAt: turn?.endedAt ?? undefined,
       }
       if (!mayRelease(candidate, afterMs, now)) continue

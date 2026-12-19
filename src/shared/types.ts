@@ -617,6 +617,9 @@ export interface BoardPlacement {
   w: number
 }
 
+/** The agents whose conversations a pane can pick up again. */
+export type AgentTool = 'claude' | 'codex'
+
 /**
  * A resumable agent conversation, as reported by the agent itself.
  *
@@ -626,7 +629,7 @@ export interface BoardPlacement {
  * collapse them into one.
  */
 export interface AgentSession {
-  tool: 'claude'
+  tool: AgentTool
   id: string
   /** When it was last reported, so a stale id can be aged out. */
   at: number
@@ -667,6 +670,8 @@ export interface AgentSession {
     transcript: string
     /** When it was claimed. Becomes the record's `at` on promotion. */
     at: number
+    /** Absent means Claude Code. */
+    tool?: AgentTool
   }
 }
 
@@ -684,6 +689,8 @@ export interface UsageBucket {
   percent: number
   /** ISO timestamp the window resets at, or null when it is not metered. */
   resetsAt: string | null
+  /** Said in place of the reset time, when that has passed and nothing newer is known. */
+  note?: string
 }
 
 export interface UsageReport {

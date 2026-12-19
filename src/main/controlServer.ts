@@ -85,6 +85,8 @@ export interface ControlRequest {
   transcriptPath?: string
   /** `session`: which hook event reported it, e.g. `UserPromptSubmit`. */
   hookEvent?: string
+  /** `session`: which agent it is, when not Claude Code. */
+  tool?: string
   /** `session`: the folder the agent was started in, and the prompt just sent. */
   cwd?: string
   prompt?: string

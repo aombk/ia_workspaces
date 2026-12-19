@@ -27,6 +27,7 @@ import { panePath } from './windowsPath'
 import type {
   AgentChoice,
   AgentSession,
+  AgentTool,
   PaneAgentState,
   PaneStatus,
   PtyExit,
@@ -1265,7 +1266,8 @@ export class PtyManager {
     paneId: string,
     sessionId: string,
     transcriptPath?: string,
-    hookEvent?: string
+    hookEvent?: string,
+    tool?: AgentTool
   ): boolean {
     const session = this.sessions.get(paneId)
     if (!session || session.exited) return false
@@ -1275,7 +1277,7 @@ export class PtyManager {
 
     const record = acceptSession(
       session.agentSession,
-      { id: sessionId, transcript: transcriptPath, hookEvent },
+      { id: sessionId, transcript: transcriptPath, hookEvent, tool },
       Date.now()
     )
     // Nothing worth keeping. Still an accepted call: the caller is a hook, and
@@ -1285,6 +1287,16 @@ export class PtyManager {
     session.agentSession = record
     this.hooks.onMeta({ paneId, agentSession: record })
     return true
+  }
+
+  /** The panes whose last conversation was Codex's, with a command running in them, and its file. */
+  codexPanes(): { paneId: string; transcript: string }[] {
+    const out: { paneId: string; transcript: string }[] = []
+    for (const s of this.sessions.values()) {
+      const file = s.agentSession?.tool === 'codex' ? (s.agentSession.pending?.transcript ?? s.agentSession.transcript) : undefined
+      if (file && s.running && !s.exited) out.push({ paneId: s.id, transcript: file })
+    }
+    return out
   }
 
   /** Where this pane's agent writes its conversation, if it has said. */

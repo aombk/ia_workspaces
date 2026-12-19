@@ -1,9 +1,11 @@
-/** Claude Code stopped at its usage limit: what is known about when that ends. */
+/** An agent stopped at its usage limit: what is known about when that ends. */
 export interface LimitWait {
   /** When the limit resets, epoch milliseconds. */
   until: number
-  /** Claude Code will carry on then without being told to, as long as it is left running. */
+  /** It will carry on then without you, as long as it is left running. */
   byItself: boolean
+  /** Absent means Claude Code. Codex does not carry on by itself; the app tells it to. */
+  tool?: 'codex'
 }
 
 /** Claude Code does not wait for a reset further off than this. */

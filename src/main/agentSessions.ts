@@ -28,7 +28,7 @@
  * plumbing, and a decision that can be read on its own can be tested on its own.
  */
 import { existsSync } from 'node:fs'
-import { AGENT_SESSION_TTL_MS, type AgentSession } from '../shared/types'
+import { AGENT_SESSION_TTL_MS, type AgentSession, type AgentTool } from '../shared/types'
 
 /**
  * How often a conversation re-reporting the same id is written through.
@@ -47,6 +47,8 @@ export interface SessionReport {
   transcript?: string
   /** The hook that reported it, e.g. `SessionStart`, `UserPromptSubmit`. */
   hookEvent?: string
+  /** Absent means Claude Code. */
+  tool?: AgentTool
 }
 
 /** Whether a file is there. Injected so the decisions can be tested. */
@@ -88,7 +90,7 @@ export function acceptSession(
       // that started a second conversation from resuming the first one for
       // ever. Without a path there is nothing to check, so the old rule stands.
       if (report.transcript && current.pending?.id !== report.id) {
-        return { ...current, pending: { id: report.id, transcript: report.transcript, at: now } }
+        return { ...current, pending: { id: report.id, transcript: report.transcript, at: now, ...(report.tool ? { tool: report.tool } : {}) } }
       }
       return changed(known, current)
     }
@@ -103,7 +105,7 @@ export function acceptSession(
   // Whatever was being held is dropped here: this id is evidence and that one
   // was not, so there is no longer a question for it to answer.
   return {
-    tool: 'claude',
+    tool: report.tool ?? 'claude',
     id: report.id,
     at: now,
     // Kept even when the file is not there yet: this is where Claude Code says
@@ -129,7 +131,7 @@ export function acceptSession(
 function settle(known: AgentSession | undefined, exists: Exists): AgentSession | undefined {
   const claim = known?.pending
   if (!known || !claim || !exists(claim.transcript)) return known
-  return { tool: 'claude', id: claim.id, at: claim.at, transcript: claim.transcript }
+  return { tool: claim.tool ?? 'claude', id: claim.id, at: claim.at, transcript: claim.transcript }
 }
 
 /** The settled record when settling changed it, and nothing to write when not. */
@@ -165,9 +167,14 @@ export function resumeCommand(
   exists: Exists = existsSync
 ): string | null {
   const session = settle(known, exists)
-  if (!session || session.tool !== 'claude') return null
+  if (!session) return null
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/.test(session.id)) return null
   if (now - session.at > AGENT_SESSION_TTL_MS) return null
+  if (session.tool === 'codex') {
+    // Codex packs an older conversation's file, and opens it all the same.
+    if (session.transcript && !exists(session.transcript) && !exists(`${session.transcript}.zst`)) return null
+    return `codex resume ${session.id} --no-daemon`
+  }
   if (session.transcript && !exists(session.transcript)) return null
   return `claude --resume ${session.id}`
 }
@@ -179,5 +186,6 @@ export function resumeCommand(
  */
 export function forkCommand(known: AgentSession | undefined, now: number, exists: Exists = existsSync): string | null {
   const resume = resumeCommand(known, now, exists)
-  return resume && `${resume} --fork-session`
+  if (!resume) return null
+  return resume.startsWith('codex ') ? resume.replace('codex resume', 'codex fork') : `${resume} --fork-session`
 }

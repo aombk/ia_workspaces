@@ -6388,6 +6388,11 @@ thead .csv-cell {
 
 /* Anthropic's status page, at the foot of the limits and in the corner of the
    monitor block. Quiet — it is a way out to a web page, not a reading. */
+.usage-agent {
+  margin-top: 6px;
+  opacity: 0.7;
+}
+
 .usage-status-row {
   display: flex;
   justify-content: flex-end;

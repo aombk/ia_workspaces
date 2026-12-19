@@ -14,6 +14,7 @@
 import os from 'node:os'
 import path from 'node:path'
 import type { AgentHookSpec } from './agentHooks'
+import { codexHome, setOwnProcess } from './codexHome'
 
 /**
  * The command each hook runs, given the absolute path to our shim.
@@ -101,16 +102,61 @@ export const GEMINI: AgentHookSpec = {
 export const CODEX: AgentHookSpec = {
   id: 'codex',
   label: 'Codex CLI',
-  settingsPath: () => path.join(os.homedir(), '.codex', 'hooks.json'),
+  settingsPath: () => path.join(codexHome(), 'hooks.json'),
   matcherGroups: false,
-  commands: (iawPath) =>
-    notifyCommands(iawPath, 'Codex CLI', { waiting: 'PermissionRequest', done: 'Stop' }),
+  commands: (iawPath) => {
+    const iaw = `"${iawPath.replace(/\\/g, '/')}"`
+    return codexHooks((line) => `${iaw} ${line} 2>/dev/null || true`)
+  },
+  // Codex runs hooks on Windows with PowerShell, which has no `/dev/null`, no
+  // `||` in the version Windows ships, and runs a quoted path only after `&`.
+  // The `exit 0` is its `|| true`.
+  windowsCommands: (iawPath) => {
+    // The path we are given is the `sh` script; PowerShell needs the `.cmd` beside it.
+    const shim = iawPath.replace(/\\/g, '/').replace(/(?<!\.cmd)$/, '.cmd')
+    const iaw = `& "${shim.replace(/[`$]/g, '`$&')}"`
+    const hooks = codexHooks((line) => `${iaw} ${line} 2>$null`)
+    return Object.fromEntries(Object.entries(hooks).map(([event, line]) => [event, `${line}; exit 0`]))
+  },
+  also: setOwnProcess,
   note:
+    'Also sets daemon_auto_start = false in Codex’s config.toml, so that each ' +
+    'Codex runs in its own pane and reports for the right one. Close any Codex ' +
+    'that is open and start it again afterwards. ' +
     'Codex checks each hook against a trust entry before running it, so it will ' +
     'ask you to approve this one — run /hooks in Codex once and it is live. We ' +
     'do not write that entry ourselves: the hash format is undocumented and ' +
     'changes between releases, and getting it wrong makes the hook silently ' +
     'never fire while this screen claims it is installed.',
+}
+
+/**
+ * What Codex tells the app, event by event. The same verbs as Claude Code's
+ * (`claudeConfig.ts` says why each is there), with two differences: Codex has
+ * an event for a turn you interrupt, and none for one that stopped at the
+ * usage limit, which is read from the conversation's file instead
+ * (`codexRollout.ts`).
+ *
+ * Codex holds its own question back until a `PermissionRequest` hook returns,
+ * so that one only tells you; it does not wait for an answer from the app.
+ */
+function codexHooks(run: (line: string) => string): Record<string, string> {
+  const all = (...lines: string[]): string => lines.map(run).join('; ')
+  return {
+    SessionStart: all('session --quiet --tool codex', 'agent-context --quiet'),
+    UserPromptSubmit: all(
+      'session --quiet --tool codex',
+      'report-agent --run-start --run-depth 1 --unblocked',
+      'inbox --quiet --hook prompt'
+    ),
+    PermissionRequest: all('notify --quiet --from-hook --block --title "Codex CLI" --body "is waiting for you"'),
+    Interrupt: all('report-agent --run-depth 0 --unblocked'),
+    Stop: all(
+      'notify --quiet --from-hook --title "Codex CLI" --body "finished responding"',
+      'report-agent --run-end --unblocked',
+      'inbox --quiet --hook stop'
+    ),
+  }
 }
 
 /** Everything Settings offers beyond Claude Code, in the order it lists them. */
