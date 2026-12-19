@@ -721,6 +721,11 @@ The **second platform** needs no different command. macOS builds on the Mac that
 can sign and notarize it, and running `npm run release` there finds the release
 already exists and uploads into it rather than creating a second one.
 
+**Linux needs no machine of yours.** Publishing a release makes GitHub build the
+AppImage and the `tar.gz` and attach them, as it does the Windows installer
+(`.github/workflows/`). Both also build on every push to `main`, and the files
+are on the run's page for a week.
+
 ```bash
 npm run release -- --dry-run   # say what it would do, touch nothing
 npm run release -- --draft     # create it unpublished, to look at first

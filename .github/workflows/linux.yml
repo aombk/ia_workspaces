@@ -13,7 +13,7 @@ name: Linux build
 
 on:
   push:
-    branches: [main, linux-build]
+    branches: [main]
   release:
     types: [published]
   workflow_dispatch:
