@@ -21,6 +21,7 @@ import { REPLAY_RESET, stripInteractive } from './replaySafe'
 import { TermModes } from '../host/termModes'
 import type { AskResult } from './controlServer'
 import { acceptSession, forkCommand, resumeCommand } from './agentSessions'
+import { cloudCommand, type CloudStart } from '../shared/cloudTask'
 import { hasQuirk, isWindows, platformKind, withBinDir } from '../shared/platform'
 import { panePath } from './windowsPath'
 import type {
@@ -246,6 +247,7 @@ export class PtyManager {
    * rather than pinned on the shell that is now running there.
    */
   private readonly killed = new Map<string, number>()
+  private readonly starts = new Map<string, CloudStart>()
   /**
    * Spawns still on their way, by pane id.
    *
@@ -627,7 +629,7 @@ export class PtyManager {
       // ourselves. A plain shell reopens at an empty prompt.
       pendingCommand: req.forkSession
         ? forkCommand(req.forkSession, Date.now())
-        : resumeCommand(req.resumeSession, Date.now()),
+        : (this.takeStart(req.paneId, req.shell) ?? resumeCommand(req.resumeSession, Date.now())),
       pendingCommandTimer: null,
       autoCommand: null,
       replaying: false,
@@ -932,6 +934,18 @@ export class PtyManager {
     // only way this side can tell our own line from a typed one.
     session.autoCommand = command
     this.backend?.write(session.id, command + '\r')
+  }
+
+  /** What a pane about to be opened should run first. See `cloudTask.ts`. */
+  startWith(paneId: string, start: CloudStart): void {
+    this.starts.set(paneId, start)
+  }
+
+  /** Once: the pane's next shell is an ordinary one. */
+  private takeStart(paneId: string, shell: SpawnRequest['shell']): string | null {
+    const start = this.starts.get(paneId)
+    this.starts.delete(paneId)
+    return start ? cloudCommand(start, shell) : null
   }
 
   /** Drops a queued resume line and the fallback timer that would send it. */

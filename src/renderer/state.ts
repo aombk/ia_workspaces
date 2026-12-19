@@ -1407,11 +1407,15 @@ class WorkspaceState {
   addTabWith(
     workspaceId: string,
     kind: PaneState['kind'],
-    init: Partial<Omit<PaneState, 'id' | 'kind'>>
+    init: Partial<Omit<PaneState, 'id' | 'kind'>>,
+    /** Told the pane's id before anything can start its shell. */
+    before?: (paneId: string) => void
   ): TerminalTabState | null {
     const w = this.data.workspaces.find((x) => x.id === workspaceId)
     if (!w) return null
-    return this.pushTab(w, { ...this.makePane(w.cwd), kind, ...init })
+    const pane = { ...this.makePane(w.cwd), kind, ...init }
+    before?.(pane.id)
+    return this.pushTab(w, pane)
   }
 
   /** Appends a tab holding one pane, makes it current, and announces it. */

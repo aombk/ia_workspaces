@@ -206,6 +206,7 @@ export function createElectronBackend(): Backend {
     pty: {
       spawn: (req) => api.pty.spawn(req),
       write: (paneId, data) => api.pty.write(paneId, data),
+      startWith: (paneId, start) => api.pty.startWith(paneId, start),
       resize: (paneId, cols, rows) => api.pty.resize(paneId, cols, rows),
       kill: (paneId) => api.pty.kill(paneId),
       sleep: (paneId) => api.pty.sleep(paneId),

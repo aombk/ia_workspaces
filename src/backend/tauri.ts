@@ -113,6 +113,7 @@ export function createTauriBackend(): Backend {
     pty: {
       spawn: (req) => call('pty:spawn', req),
       write: (paneId, data) => call('pty:write', paneId, data),
+      startWith: (paneId, start) => call('pty:startWith', paneId, start),
       resize: (paneId, cols, rows) => call('pty:resize', paneId, cols, rows),
       kill: (paneId) => call('pty:kill', paneId),
       sleep: (paneId) => call('pty:sleep', paneId),

@@ -342,6 +342,8 @@ const api = {
     spawn: (req: SpawnRequest): Promise<{ ok: boolean; error?: string; shell?: string }> =>
       ipcRenderer.invoke(IPC.ptySpawn, req),
     write: (id: string, data: string): Promise<boolean> => ipcRenderer.invoke(IPC.ptyWrite, id, data),
+    startWith: (id: string, start: import('../shared/cloudTask').CloudStart): Promise<void> =>
+      ipcRenderer.invoke(IPC.ptyStartWith, id, start),
     resize: (id: string, cols: number, rows: number): Promise<void> =>
       ipcRenderer.invoke(IPC.ptyResize, id, cols, rows),
     kill: (id: string): Promise<void> => ipcRenderer.invoke(IPC.ptyKill, id),

@@ -119,6 +119,13 @@ release. It turned out to solve problems other people have too, so here it is.
   to remove the worktree too — and if the checkout is dirty git refuses, which
   is reported rather than forced.
 
+- **A task in the cloud.** Right-click a workspace → *Cloud* → *Run in the
+  cloud…*, type what you want done, and a new tab starts a Claude Code session
+  for that project on Anthropic's servers; this computer can be off meanwhile.
+  It works from the copy on GitHub, so the box says first if that copy is
+  missing saves or changes you have here. *Bring a cloud session here…*
+  continues one in a terminal. Needs Claude Code signed in with a Claude plan.
+
 - **A Changes tab** (`Ctrl+Shift+D`) — every uncommitted change in the
   workspace's repository, file list on the left and the diff on the right, with
   the same status markers the file tree uses. Tick the files you want and it

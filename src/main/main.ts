@@ -1912,6 +1912,11 @@ function bootApp(): void {
       return { ok: true }
     })
     handle(IPC.ptyWrite, (_e, id: string, data: string) => ptys.write(id, data))
+    handle(IPC.ptyStartWith, (_e, id: string, start: { kind?: unknown; task?: unknown } | null) => {
+      if (typeof id !== 'string') return
+      if (start?.kind === 'pickup') ptys.startWith(id, { kind: 'pickup' })
+      else if (start?.kind === 'task' && typeof start.task === 'string') ptys.startWith(id, { kind: 'task', task: start.task })
+    })
     handle(IPC.ptyResize, (_e, id: string, cols: number, rows: number) =>
       ptys.resize(id, cols, rows)
     )

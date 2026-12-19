@@ -835,6 +835,8 @@ export interface Backend {
 
   pty: {
     spawn(req: SpawnRequest): Promise<{ ok: boolean; error?: string }>
+    /** What a pane about to be opened types at its first prompt. Say it before the pane exists. */
+    startWith(paneId: string, start: import('../shared/cloudTask').CloudStart): Promise<void>
     /**
      * Sends bytes to a pane's shell. Resolves to whether they reached one.
      *

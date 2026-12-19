@@ -6,6 +6,10 @@ All notable changes to this project.
 
 ### Added
 
+- **Run a task in the cloud.** Right-click a workspace, **Cloud**, **Run in the
+  cloud…**: type the task, and a new tab starts a Claude Code session for that
+  project on Anthropic's servers. It says first what the copy on GitHub is
+  missing. **Bring a cloud session here…** continues one in a terminal.
 - **Agents can use other programs on this computer (Windows).** `iaw screen`
   lists the windows, takes screenshots, and clicks, types, scrolls and drags.
   A pane asks you first, for ten minutes or until the app closes, and a panel

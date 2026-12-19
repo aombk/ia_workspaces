@@ -128,6 +128,7 @@ export const IPC = {
   setTranslucent: 'window:translucent',
   ptySpawn: 'pty:spawn',
   ptyWrite: 'pty:write',
+  ptyStartWith: 'pty:startWith',
   ptyResize: 'pty:resize',
   ptyKill: 'pty:kill',
   ptySleep: 'pty:sleep',

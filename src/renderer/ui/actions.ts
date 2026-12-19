@@ -11,6 +11,10 @@ export interface UiActions {
   loadPreset(workspaceId: string, name: string): void
   /** Creates a git worktree and a workspace sitting in it, nested under this one. */
   newWorktree(workspaceId: string): void
+  /** Asks for a task and starts a Claude Code cloud session on it. See `cloudTask.ts`. */
+  runInCloud(workspaceId: string): void
+  /** Lists the cloud sessions and brings the one picked into a new tab here. */
+  pickUpFromCloud(workspaceId: string): void
   changeWorkspaceFolder(workspaceId: string): void
   removeWorkspace(workspaceId: string): void
 

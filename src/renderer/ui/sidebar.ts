@@ -1104,6 +1104,20 @@ function openWorkspaceMenu(x: number, y: number, workspaceId: string): void {
     { label: 'Rename…', shortcut: 'F2', onClick: () => startRename(workspaceId) },
     { label: 'Change folder…', onClick: () => actions.changeWorkspaceFolder(workspaceId) },
     { label: 'New worktree…', onClick: () => actions.newWorktree(workspaceId) },
+    // Not on an SSH workspace: its repository is on that machine, and so would
+    // the sign-in have to be.
+    ...(workspace.shell !== 'ssh'
+      ? [
+          {
+            label: 'Cloud',
+            submenu: [
+              { label: 'Run in the cloud…', hint: "Claude works on it on Anthropic's servers", onClick: () => actions.runInCloud(workspaceId) },
+              { label: 'Bring a cloud session here…', hint: 'Continue one in a terminal', onClick: () => actions.pickUpFromCloud(workspaceId) },
+              { label: 'Open claude.ai/code', onClick: () => void backend().openExternal('https://claude.ai/code') },
+            ],
+          },
+        ]
+      : []),
     { label: revealLabel(backend().capabilities.platform), onClick: () => actions.openInExplorer(workspace.cwd) },
     // The programs this workspace opens, and whether their windows come and go
     // with it. Absent entirely on a host that cannot place another program's

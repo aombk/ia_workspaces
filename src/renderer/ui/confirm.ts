@@ -11,6 +11,8 @@ export function promptDialog(opts: {
   placeholder?: string
   initial?: string
   confirmLabel?: string
+  /** A taller box for a long answer. Enter still answers; Shift+Enter is a new line. */
+  multiline?: boolean
 }): Promise<string | null> {
   return new Promise((resolve) => {
     const overlay = document.getElementById('overlay') as HTMLElement
@@ -19,7 +21,7 @@ export function promptDialog(opts: {
 
     const panel = document.createElement('div')
     panel.className = 'settings-panel'
-    panel.style.width = 'min(420px, calc(100vw - 48px))'
+    panel.style.width = `min(${opts.multiline ? 560 : 420}px, calc(100vw - 48px))`
     panel.hidden = false
 
     const head = document.createElement('div')
@@ -40,10 +42,16 @@ export function promptDialog(opts: {
     p.textContent = opts.body
     body.appendChild(p)
 
-    const input = document.createElement('input')
+    const input = document.createElement(opts.multiline ? 'textarea' : 'input')
     input.className = 'text-input'
     input.style.width = '100%'
     input.style.marginBottom = '18px'
+    if (input instanceof HTMLTextAreaElement) {
+      input.rows = 5
+      input.style.height = 'auto'
+      input.style.resize = 'vertical'
+      input.style.padding = '8px'
+    }
     input.spellcheck = false
     input.placeholder = opts.placeholder ?? ''
     input.value = opts.initial ?? ''
@@ -80,7 +88,7 @@ export function promptDialog(opts: {
       if (e.key === 'Escape') {
         e.stopPropagation()
         finish(null)
-      } else if (e.key === 'Enter') {
+      } else if (e.key === 'Enter' && !(opts.multiline && e.shiftKey)) {
         e.stopPropagation()
         e.preventDefault()
         // Enter on a Tabbed-to Cancel is a cancel, not whatever is typed.

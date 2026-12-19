@@ -106,6 +106,7 @@ button {
 }
 
 input,
+textarea.text-input,
 select {
   font: inherit;
   color: var(--text);
@@ -117,6 +118,7 @@ select {
 }
 
 input:focus,
+textarea.text-input:focus,
 select:focus {
   border-color: var(--accent);
 }

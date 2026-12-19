@@ -71,6 +71,7 @@ import { initBreaks } from './ui/breakScreen'
 import { initTokenMonitor } from './ui/tokenMonitor'
 import { initTurnMonitor } from './ui/turnMonitor'
 import { typeIntoPane } from './ui/paneInput'
+import { cloudWarning, type CloudStart } from '../shared/cloudTask'
 import { closeTerminalFind, initTerminalFind, openTerminalFind } from './ui/terminalFind'
 import { initSystemStrip, syncSystemStrip } from './ui/systemStrip'
 import { initAwakeStrip } from './ui/awakeStrip'
@@ -892,6 +893,17 @@ function openForWorkspace(workspaceId: string, open: () => void): void {
   void backend().windows?.moveTabs(made, target)
 }
 
+/**
+ * A terminal tab that types one command of ours at its first prompt. The host
+ * is told before the tab exists, so whichever window draws it, its shell
+ * starts knowing.
+ */
+function startInNewTab(workspaceId: string, title: string, start: CloudStart): void {
+  openForWorkspace(workspaceId, () => {
+    store.addTabWith(workspaceId, 'terminal', { customTitle: title }, (paneId) => void backend().pty.startWith(paneId, start))
+  })
+}
+
 /** Guards against a second dialog behind the first when clicks come quickly. */
 let askingWslStart = false
 
@@ -1031,6 +1043,28 @@ const actions: UiActions = {
    * persisted; the folder simply *is* one, which `git worktree list` can always
    * be asked about later.
    */
+  async runInCloud(workspaceId) {
+    const workspace = store.workspaces.find((w) => w.id === workspaceId)
+    if (!workspace) return
+    const repo = await backend().git.repoStatus(workspace.cwd).catch(() => null)
+    const warning = repo ? cloudWarning(repo) : ''
+    const task = await promptDialog({
+      title: `Run in the cloud: ${workspace.name}`,
+      body:
+        "Claude works on this on Anthropic's servers, so this computer can be off meanwhile. It uses your Claude plan. " +
+        'Follow it at claude.ai/code or in the Claude app.' +
+        (warning ? `\n\n${warning}` : ''),
+      placeholder: 'Run the test suite and fix what fails',
+      confirmLabel: 'Start',
+      multiline: true,
+    })
+    if (task) startInNewTab(workspaceId, 'Cloud', { kind: 'task', task })
+  },
+
+  pickUpFromCloud(workspaceId) {
+    startInNewTab(workspaceId, 'From the cloud', { kind: 'pickup' })
+  },
+
   async newWorktree(workspaceId) {
     const workspace = store.workspaces.find((w) => w.id === workspaceId)
     if (!workspace) return
