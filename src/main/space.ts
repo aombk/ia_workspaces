@@ -355,6 +355,9 @@ function exec(
     )
     // Closed even with nothing to say, so a command that reads stdin when it
     // has nothing else to go on finishes instead of waiting for us.
+    // It may be done before it has read this. How it went is its exit code; an
+    // unheard 'error' here would take the whole app down.
+    child.stdin?.on('error', () => undefined)
     child.stdin?.end(opts.input ?? '')
   })
 }

@@ -2,6 +2,18 @@
 
 All notable changes to this project.
 
+## [Unreleased]
+
+### Added
+
+- **Linux builds.** Each release has an AppImage and a `tar.gz` with an install
+  script, built on GitHub.
+
+### Fixed
+
+- On Linux and macOS the app could close by itself when a git command finished
+  before reading everything it was given.
+
 ## [1.4.0] — 2026-12-19
 
 ### Added

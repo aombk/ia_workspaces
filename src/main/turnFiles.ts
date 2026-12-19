@@ -504,6 +504,9 @@ function run(cwd: string, args: string[], opts: RunOptions = {}): Promise<Run> {
       (error, stdout) => resolve({ ok: !error, out: stdout ?? '' })
     )
     child.stdin?.on('error', () => undefined)
+    // It may be done before it has read this. How it went is its exit code; an
+    // unheard 'error' here would take the whole app down.
+    child.stdin?.on('error', () => undefined)
     child.stdin?.end(opts.input ?? '')
   })
 }
