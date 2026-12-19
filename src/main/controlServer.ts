@@ -64,6 +64,7 @@ export type Method =
   | 'browser'
   | 'screen'
   | 'suggest'
+  | 'secret'
 
 export interface ControlRequest {
   method: Method
@@ -84,6 +85,13 @@ export interface ControlRequest {
   transcriptPath?: string
   /** `session`: which hook event reported it, e.g. `UserPromptSubmit`. */
   hookEvent?: string
+  /** `session`: the folder the agent was started in, and the prompt just sent. */
+  cwd?: string
+  prompt?: string
+  /** `notify`: the turn died on this API error, e.g. `rate_limit`. */
+  apiError?: string
+  /** `secret`: the variable it is asking for. `body` is why. */
+  name?: string
   blocked?: string
   unblocked?: boolean
   choices?: AgentChoice[]

@@ -1,3 +1,4 @@
+import type { LimitWait } from './limitReset'
 import type { KeepAwakeMode } from './powerLock'
 import type { WorkspaceOrder, WorkspaceUsage } from './workspaceUsage'
 import type { WorkspacePreset } from './workspacePreset'
@@ -1815,6 +1816,8 @@ export interface Settings {
    * want that line back.
    */
   showTurnSummary: boolean
+  /** Whether the project's files are copied before each prompt, so one can be undone. See `main/turnFiles.ts`. */
+  turnCopies: boolean
   /**
    * The interface theme: app chrome, and the window properties that go with it
    * — transparency, backdrop, corner rounding, workspace markers.
@@ -3154,6 +3157,8 @@ export interface AgentChoice {
 export interface PaneAgentState {
   paneId: string
   state: AgentRunState
+  /** Stopped at the usage limit, and when that ends. Gone when a turn starts. */
+  limit?: LimitWait
   /** True while the agent is parked on a human. */
   awaitingHuman: boolean
   /**
@@ -3245,6 +3250,7 @@ export const DEFAULT_SETTINGS: Settings = {
   customShellArgs: '',
   shellIntegration: true,
   showTurnSummary: true,
+  turnCopies: true,
   notesOnPaste: false,
   imageNoteColor: '#d29922',
   historyScope: 'terminal',

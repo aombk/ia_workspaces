@@ -16,6 +16,7 @@ import { store, paneLabel } from './state'
 import type { AuxPane } from './auxPane'
 import type { PaneAgentState } from '../shared/types'
 import type { SuggestedTask } from '../shared/suggestedTask'
+import type { SecretRequest } from '../shared/secretRequest'
 
 export interface InboxPaneHooks {
   /** Bring the asking pane to the front, the way a notification does. */
@@ -23,6 +24,8 @@ export interface InboxPaneHooks {
   /** Starts it: in a tab of its workspace, in a worktree of its own, or in the agent that suggested it. */
   startSuggested(task: SuggestedTask, how: 'tab' | 'worktree' | 'here'): Promise<void>
   dismissSuggested(task: SuggestedTask): void
+  /** Opens the box to type it in. */
+  enterSecret(ask: SecretRequest): void
 }
 
 /** One row's worth of resolved context, so render() does no lookups. */
@@ -39,6 +42,7 @@ export class InboxPane implements AuxPane {
   private readonly list: HTMLDivElement
   private signature = ''
   private suggested: SuggestedTask[] = []
+  private secrets: SecretRequest[] = []
   private disposed = false
 
   constructor(
@@ -94,6 +98,10 @@ export class InboxPane implements AuxPane {
     this.suggested = tasks
   }
 
+  setSecrets(asks: SecretRequest[]): void {
+    this.secrets = asks
+  }
+
   /**
    * Redraws only when something in the list actually changed.
    *
@@ -111,18 +119,20 @@ export class InboxPane implements AuxPane {
           e.agent.choices.map((c) => c.id + c.label).join(',')
       )
       .concat(this.suggested.map((s) => `${s.id}|${store.workspaces.find((w) => w.id === s.workspaceId)?.name}`))
+      .concat(this.secrets.map((s) => s.id))
       .join('\n')
     if (signature === this.signature) return
     this.signature = signature
 
     this.list.replaceChildren()
-    if (!entries.length && !this.suggested.length) {
+    if (!entries.length && !this.suggested.length && !this.secrets.length) {
       const empty = document.createElement('div')
       empty.className = 'inbox-empty'
       empty.textContent = 'Nothing is waiting on you right now.'
       this.list.appendChild(empty)
       return
     }
+    for (const ask of this.secrets) this.list.appendChild(this.secretRow(ask))
     for (const entry of entries) this.list.appendChild(this.row(entry))
     if (!this.suggested.length) return
     const heading = document.createElement('div')
@@ -130,6 +140,43 @@ export class InboxPane implements AuxPane {
     heading.textContent = 'Suggested tasks'
     this.list.appendChild(heading)
     for (const task of this.suggested) this.list.appendChild(this.suggestedRow(task))
+  }
+
+  private secretRow(ask: SecretRequest): HTMLElement {
+    const workspace = store.workspaceOfPane(ask.paneId)
+    const from = store.pane(ask.paneId)
+    const row = document.createElement('div')
+    row.className = 'inbox-row'
+    row.style.setProperty('--workspace-color', workspace?.color ?? '')
+    const where = document.createElement('button')
+    where.className = 'inbox-where'
+    where.title = 'Go to this pane'
+    const dot = document.createElement('span')
+    dot.className = 'inbox-dot'
+    const name = document.createElement('span')
+    name.className = 'inbox-where__name'
+    name.textContent = [workspace?.name, from && paneLabel(from)].filter(Boolean).join(' · ')
+    where.append(dot, name)
+    where.addEventListener('click', () => workspace && this.hooks.jumpToPane(workspace.id, ask.paneId))
+    const title = document.createElement('div')
+    title.className = 'inbox-reason'
+    title.textContent = `Needs ${ask.name}`
+    const why = document.createElement('div')
+    why.className = 'inbox-task'
+    why.textContent = ask.reason
+    const actions = document.createElement('div')
+    actions.className = 'inbox-actions'
+    const enter = document.createElement('button')
+    enter.className = 'inbox-choice default'
+    enter.textContent = 'Type it in…'
+    enter.addEventListener('click', () => this.hooks.enterSecret(ask))
+    const no = document.createElement('button')
+    no.className = 'inbox-choice'
+    no.textContent = 'Decline'
+    no.addEventListener('click', () => void backend().secrets?.decline(ask.id))
+    actions.append(enter, no)
+    row.append(where, title, why, actions)
+    return row
   }
 
   private suggestedRow(task: SuggestedTask): HTMLElement {

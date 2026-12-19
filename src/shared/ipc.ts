@@ -131,6 +131,13 @@ export const IPC = {
   ptyStartWith: 'pty:startWith',
   suggestionList: 'suggestion:list',
   suggestionTake: 'suggestion:take',
+  turnFilesList: 'turnFiles:list',
+  turnFilesDetail: 'turnFiles:detail',
+  turnFilesDiff: 'turnFiles:diff',
+  turnFilesUndo: 'turnFiles:undo',
+  secretList: 'secret:list',
+  secretSave: 'secret:save',
+  secretDecline: 'secret:decline',
   ptyResize: 'pty:resize',
   ptyKill: 'pty:kill',
   ptySleep: 'pty:sleep',
@@ -220,6 +227,8 @@ export const IPC = {
   /** A pane asking to act on another; the window asks you. */
   onControlApproval: 'control:approval',
   onSuggestions: 'suggestion:changed',
+  onTurnFiles: 'turnFiles:changed',
+  onSecrets: 'secret:changed',
   onState: 'state:rev',
   onWindowsChanged: 'windows:changed',
   /** Another window asked this one to show a workspace, tab or pane. */

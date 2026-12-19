@@ -1,4 +1,5 @@
 import { STALE_REPORT_MS } from '../shared/powerLock'
+import type { LimitWait } from '../shared/limitReset'
 import type { AgentChoice, AgentRunState, PaneAgentState } from '../shared/types'
 
 /**
@@ -61,6 +62,8 @@ export interface AgentReport {
   failed?: boolean
   /** The failure is over without a new turn having started. */
   ok?: boolean
+  /** Stopped at the usage limit until then; null when that is over. */
+  limit?: LimitWait | null
   /** Milliseconds the metadata stays valid. */
   ttl?: number
 }
@@ -77,6 +80,7 @@ interface Record_ {
   tokens?: string
   progress?: number
   failed: boolean
+  limit?: LimitWait
   metaExpiresAt?: number
   lastSeq: number
   updatedAt: number
@@ -198,8 +202,10 @@ export class AgentStateRegistry {
     if (report.runStart) {
       rec.failed = false
       rec.progress = undefined
+      rec.limit = undefined
     }
     if (report.failed) rec.failed = true
+    if (report.limit !== undefined) rec.limit = report.limit ?? undefined
     if (report.ok || report.unblocked) rec.failed = report.ok ? false : rec.failed
 
     if (report.model !== undefined) rec.model = report.model
@@ -442,6 +448,7 @@ export class AgentStateRegistry {
       choices: rec.choices,
       answeredAt: rec.answeredAt,
       updatedAt: rec.updatedAt,
+      limit: rec.limit,
       model: fresh ? rec.model : undefined,
       contextPct: fresh ? rec.contextPct : undefined,
       tokens: fresh ? rec.tokens : undefined,

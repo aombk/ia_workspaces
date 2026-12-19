@@ -7582,6 +7582,121 @@ thead .csv-cell {
   color: var(--text-faint);
 }
 
+.pane-turn__undo {
+  flex: none;
+  pointer-events: auto;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.pane-turn__undo:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* What a prompt changed, and putting it back: prompts, their files, one file. */
+.undo-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, calc(100vw - 48px));
+  height: min(720px, calc(100vh - 64px));
+  overflow: hidden;
+}
+
+.undo-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 260px 300px 1fr;
+}
+
+.undo-body > div {
+  min-width: 0;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+}
+
+.undo-body > div:last-child {
+  border-right: none;
+}
+
+.undo-prompt,
+.undo-file {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  padding: 7px 12px;
+  color: var(--text);
+  font-size: calc(12px * var(--ui-text, 1));
+  text-align: left;
+  cursor: pointer;
+}
+
+.undo-prompt {
+  flex-direction: column;
+  gap: 2px;
+}
+
+.undo-prompt:hover,
+.undo-file:hover {
+  background: var(--bg-hover);
+}
+
+.undo-prompt.active,
+.undo-file.active {
+  background: var(--bg-active);
+}
+
+.undo-prompt__text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.undo-dim {
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+}
+
+.undo-file__name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.undo-file__why {
+  display: block;
+}
+
+.undo-note {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.45;
+}
+
+.undo-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.undo-foot .undo-dim {
+  flex: 1;
+}
+
 /* ------------------------------------------------------------ notifications */
 
 .notif-button {

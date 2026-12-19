@@ -295,6 +295,25 @@ export interface Backend {
   onSuggestions?(
     cb: (s: { items: import('../shared/suggestedTask').SuggestedTask[]; added?: import('../shared/suggestedTask').SuggestedTask }) => void
   ): () => void
+  /** The copies of a project's files from before each prompt (see `main/turnFiles.ts`). */
+  turnFiles?: {
+    list(paneId: string): Promise<import('../shared/turnFiles').TurnCopy[]>
+    detail(id: string): Promise<import('../shared/turnFiles').TurnDetail | null>
+    diff(id: string, file: string): Promise<string>
+    undo(id: string, files: string[]): Promise<import('../shared/turnFiles').UndoResult>
+    /** A prompt of that pane ended, or was undone. */
+    onChange(cb: (paneId: string) => void): () => void
+  }
+  /** Keys and passwords agents are asking for (see `main/secretBox.ts`). */
+  secrets?: {
+    list(): Promise<import('../shared/secretRequest').SecretRequest[]>
+    /** Null when it was handed over, otherwise what went wrong. */
+    save(id: string, value: string): Promise<string | null>
+    decline(id: string): Promise<void>
+    onChange(
+      cb: (s: { items: import('../shared/secretRequest').SecretRequest[]; added?: import('../shared/secretRequest').SecretRequest }) => void
+    ): () => void
+  }
   /** A picture of that part of a page (in the page's pixels), as a file's path. */
   browserPicture?(guestId: number, rect: { x: number; y: number; width: number; height: number }): Promise<string | null>
   /** A download from a browser pane's page started, moved on or ended (see `main/browserDownloads.ts`). */

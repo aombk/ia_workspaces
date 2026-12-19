@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import type { SuggestedTask } from '../shared/suggestedTask'
+import type { TurnCopy, TurnDetail, UndoResult } from '../shared/turnFiles'
+import type { SecretRequest } from '../shared/secretRequest'
 import { IPC } from '../shared/ipc'
 import { platformKind } from '../shared/platform'
 import { encodeImagePath } from '../shared/images'
@@ -359,6 +361,17 @@ const api = {
   browserCopyImage: (guestId: number, x: number, y: number): void => ipcRenderer.send(IPC.browserCopyImage, guestId, x, y),
   suggestions: (): Promise<SuggestedTask[]> => ipcRenderer.invoke(IPC.suggestionList),
   takeSuggestion: (id: string): Promise<boolean> => ipcRenderer.invoke(IPC.suggestionTake, id),
+  turnFiles: {
+    list: (paneId: string): Promise<TurnCopy[]> => ipcRenderer.invoke(IPC.turnFilesList, paneId),
+    detail: (id: string): Promise<TurnDetail | null> => ipcRenderer.invoke(IPC.turnFilesDetail, id),
+    diff: (id: string, file: string): Promise<string> => ipcRenderer.invoke(IPC.turnFilesDiff, id, file),
+    undo: (id: string, files: string[]): Promise<UndoResult> => ipcRenderer.invoke(IPC.turnFilesUndo, id, files),
+  },
+  secrets: {
+    list: (): Promise<SecretRequest[]> => ipcRenderer.invoke(IPC.secretList),
+    save: (id: string, value: string): Promise<string | null> => ipcRenderer.invoke(IPC.secretSave, id, value),
+    decline: (id: string): Promise<void> => ipcRenderer.invoke(IPC.secretDecline, id),
+  },
   browserPicture: (guestId: number, rect: { x: number; y: number; width: number; height: number }): Promise<string | null> => ipcRenderer.invoke(IPC.browserPicture, guestId, rect),
   browserDownloadAction: (id: number, action: BrowserDownloadAction): void => ipcRenderer.send(IPC.browserDownloadAction, id, action),
   browserEmulate: (guestId: number, spec: { width: number; height: number; mobile: boolean; label: string | null } | null): void =>
@@ -458,6 +471,8 @@ const api = {
     paneStatus: (cb: (s: PaneStatus) => void) => subscribe(IPC.onPaneStatus, cb),
     controlApproval: (cb: (r: CrossPaneRequest) => void) => subscribe(IPC.onControlApproval, cb),
     suggestions: (cb: (s: { items: SuggestedTask[]; added?: SuggestedTask }) => void) => subscribe(IPC.onSuggestions, cb),
+    turnFiles: (cb: (paneId: string) => void) => subscribe(IPC.onTurnFiles, cb),
+    secrets: (cb: (s: { items: SecretRequest[]; added?: SecretRequest }) => void) => subscribe(IPC.onSecrets, cb),
     openFolder: (cb: (folder: string) => void) => subscribe(IPC.onOpenFolder, cb),
     alert: (cb: (a: TerminalAlert) => void) => subscribe(IPC.onAlert, cb),
     focusTerminal: (cb: (p: { workspaceId: string; paneId: string }) => void) =>

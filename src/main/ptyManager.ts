@@ -1287,6 +1287,11 @@ export class PtyManager {
     return true
   }
 
+  /** Where this pane's agent writes its conversation, if it has said. */
+  transcriptOf(paneId: string): string | undefined {
+    return this.sessions.get(paneId)?.agentSession?.transcript
+  }
+
   notifyFromCli(paneId: string, title: string, body: string): boolean {
     const session = this.sessions.get(paneId)
     if (!session) return false

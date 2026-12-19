@@ -9,6 +9,7 @@ import { hostPaths } from '../host/paths'
 import { hookText } from './hookText'
 import { permissionAsk, permissionDecision } from './permissionHook'
 import { hookOutput, type AgentMessage } from './agentMessages'
+import { readSecretAsk } from '../shared/secretRequest'
 import type { BrowserCommand } from './browserDriver'
 import type { ScreenCommand } from './screenControl'
 import type { PaneSummary } from './controlSurface'
@@ -99,6 +100,12 @@ const USAGE = `iaw — talk to the ia_workspaces pane you are running in
                                         its next prompt; never typed into it
   iaw suggest --title T --task TEXT     offer work for a session of its own: a
                                         card in the app, started only by you
+  iaw secret --name N --reason WHY      ask for a key or password in a box of the
+                                        app, out of the chat; prints the path of
+                                        a private file holding it, kept a day.
+                                        Exits 2 when nobody has answered yet:
+                                        run it again to go on waiting; 3 when
+                                        you declined
   iaw inbox [--hook stop|prompt]        an agent hook: print the messages
                                         waiting for this pane
   iaw permission                        Claude Code's PermissionRequest hook:
@@ -257,6 +264,7 @@ const VERBS: Method[] = [
   'browser',
   'screen',
   'suggest',
+  'secret',
 ]
 
 /** What `iaw agent-context` tells an agent about this terminal. Keep it short: it rides in every session. */
@@ -268,9 +276,13 @@ For anything that takes more than about 30 seconds (renders, encodes, downloads,
 Use a unique id per job, pass --total when the count is known, and always end with done or fail (a silent job goes stale after 30 s). Background shells inherit the pane. For a command that prints its own progress, parse it in a loop and call iaw job update. Programs that emit OSC 9;4 progress are drawn automatically. Show progress in the bars, not as chat messages.
 Other panes: iaw list-panes shows them; iaw message --pane ID --text "..." leaves a note for the agent in another pane (the user approves it).
 Work you notice that is worth doing but is not what you were asked: neither do it nor only mention it; suggest it. iaw suggest --title "Fix the flaky login test" --task "everything a new session needs: what is wrong, where (file paths), what done looks like". The user gets a card and can start it in a session of its own. At most a few, only real ones, and say in your answer that you suggested them.
+When you need a password, API key or token from the user, never ask for it in the chat: iaw secret --name OPENAI_API_KEY --reason "to call the API in tests" opens a private box and prints the path of a file holding it (give the command 2 minutes; exit 2 means not answered yet, run it again; 3 means declined). Use it as $(cat that-file), and never print it.
 A browser pane in this workspace can be driven (the user approves it): iaw browser open --url U | snapshot | click --ref N | fill --ref N --text T | type --text T | press --key K | hover/drag/scroll | upload --ref N --file F... | wait --text T | dialog --accept | downloads | tabs, tab --select N | --popup | text | console --errors | network | eval --js CODE | find --text T | viewport --device phone|tablet|laptop|desktop | record --start/--stop | screenshot [--ref N] [--width W --height H]. The pane does not need to be on screen.
 Other programs on this computer can be used by screen, mouse and keyboard, on Windows (the user approves it; prefer a command line or the browser pane when one will do): iaw screen windows | screenshot --window TITLE, then read the picture | click --x X --y Y (pixels of that screenshot) | type --text T | press --key ctrl+s | scroll, drag, focus. Take a new screenshot after each step to see what happened.
 `
+
+/** How long `iaw secret` waits at a time: under the two minutes an agent's command usually gets. */
+export const SECRET_WAIT_MS = 100_000
 
 /** How long `ask` waits by default, and the most it will ever wait. */
 const ASK_TIMEOUT_DEFAULT_S = 120
@@ -316,12 +328,18 @@ export async function runCli(argv: string[], userDataPath: string): Promise<numb
     // exists; a prompt being submitted means it now does. The far end tells
     // them apart — see `recordAgentSession`.
     args.event = args.event ?? hookString(hook, 'hook_event_name') ?? undefined
+    // For the copy of the project's files made before a prompt. The folder the
+    // agent was started in, not the one it has since moved to.
+    args.cwd = process.env.CLAUDE_PROJECT_DIR || hookString(hook, 'cwd') || undefined
+    args.prompt = hookString(hook, 'prompt')?.slice(0, 1000) ?? undefined
   }
   // The agent's own words, from the hook payload, in place of the fixed body —
   // which stays as the fallback for a payload that has none. See `hookText`.
   if (verb === 'notify' && args['from-hook']) {
-    const text = hookText(await readHookJson())
+    const hook = await readHookJson()
+    const text = hookText(hook)
     if (text) args.body = text
+    if (hookString(hook, 'hook_event_name') === 'StopFailure') args['api-error'] = hookString(hook, 'error') ?? undefined
   }
   // Before identity: this one talks to the broker rather than the app, and its
   // whole purpose is to work when the app is not running.
@@ -390,6 +408,8 @@ export async function runCli(argv: string[], userDataPath: string): Promise<numb
       ? askTimeoutMs(args) + 10_000
       : followMs
         ? followMs + 10_000
+        : verb === 'secret'
+          ? SECRET_WAIT_MS + 10_000
         : verb === 'screen'
           ? // The question, then a wait for the person's hands to be still.
             240_000
@@ -431,6 +451,15 @@ export async function runCli(argv: string[], userDataPath: string): Promise<numb
   if (verb === 'browser') {
     printBrowser(args._ ?? '', res.data)
     return 0
+  }
+  if (verb === 'secret') {
+    const answer = res.data as { path?: string; declined?: boolean } | undefined
+    if (answer?.path) {
+      process.stdout.write(answer.path + '\n')
+      return 0
+    }
+    process.stderr.write(answer?.declined ? 'iaw: the user declined\n' : 'iaw: not answered yet; the box is still up. Run the same command again to go on waiting.\n')
+    return answer?.declined ? 3 : 2
   }
   if (verb === 'screen') {
     printScreen(args._ ?? '', res.data)
@@ -763,7 +792,7 @@ function buildRequest(method: Method, args: Args, identity: PaneIdentity): Built
 
     case 'notify':
       return {
-        value: { ...base, title: args.title ?? 'Terminal', body: args.body ?? '' },
+        value: { ...base, title: args.title ?? 'Terminal', body: args.body ?? '', apiError: args['api-error'] },
       }
 
     case 'session':
@@ -774,6 +803,8 @@ function buildRequest(method: Method, args: Args, identity: PaneIdentity): Built
           sessionId: args.id,
           transcriptPath: args.transcript,
           hookEvent: args.event,
+          cwd: args.cwd,
+          prompt: args.prompt,
         },
       }
 
@@ -888,6 +919,11 @@ function buildRequest(method: Method, args: Args, identity: PaneIdentity): Built
       const title = args.title && args.title !== 'true' ? args.title : ''
       if (!title || !text) return { error: 'suggest needs --title and --task' }
       return { value: { ...base, title, text } }
+    }
+
+    case 'secret': {
+      const ask = readSecretAsk(args.name, args.reason)
+      return 'error' in ask ? ask : { value: { ...base, name: ask.name, body: ask.reason } }
     }
 
     case 'inbox':

@@ -6,6 +6,22 @@ All notable changes to this project.
 
 ### Added
 
+- **Undo what one prompt changed.** In a git project, the files are copied
+  before each prompt. **Undo…** beside the turn summary, or on the pane's
+  right-click menu, lists the files a prompt changed, whatever changed them, and
+  puts back the ones you tick. An undo can be undone. Kept for a week outside
+  the project; files over 20 MB and files git ignores are left out. Settings →
+  Agents switches it off.
+- **Keys and passwords stay out of the chat.** An agent that needs one asks with
+  `iaw secret`; you type it into a box under **Waiting for you**, and the agent
+  gets the path of a private file, deleted after a day.
+- **Waiting out the usage limit.** A pane whose Claude stopped at the limit says
+  when it carries on. Its shell is not released and the computer is kept awake
+  for it (up to six hours), and you are told if the limit reset and Claude did
+  not carry on.
+- **Releasing an idle agent waits for long conversations.** Claude Code shortens
+  a conversation of 200,000 tokens by itself after about 55 idle minutes; its
+  shell now stays for the hour, so that it can.
 - **Suggested tasks.** When an agent notices work outside what you asked, it can
   offer it as a card under **Waiting for you** (`iaw suggest`). Start it in a
   new tab, in a worktree of its own, or in the same agent, or dismiss it.

@@ -58,7 +58,24 @@ export interface IdlePane {
    * process.
    */
   indicator: 'blocked' | 'working' | 'failed' | 'active' | null
+  /** Claude stopped at its usage limit here and carries on by itself at this time, if it is still running. */
+  limitUntil?: number
+  /** How much the conversation held at its last reply, in tokens, and when that was. */
+  context?: number
+  repliedAt?: number
 }
+
+/** Past the reset, Claude gets this long to carry on before its shell may go. */
+const LIMIT_GRACE_MS = 10 * 60_000
+/**
+ * Claude Code shortens a conversation of 200,000 tokens or more by itself when
+ * it has sat for about 55 minutes, just before the hour after which the whole
+ * of it would be counted again. Only a running Claude can do that, so a long
+ * conversation keeps its shell for the hour. Asked a little below its own line,
+ * because the last reply's count is a little behind.
+ */
+export const LONG_CONTEXT = 180_000
+const CACHE_MS = 60 * 60_000
 
 /**
  * Should this pane's shell be released now?
@@ -74,6 +91,8 @@ export function mayRelease(pane: IdlePane, afterMs: number, now: number): boolea
   // being looked at means reading it, not abandoning it.
   if (!pane.deferred || !pane.deferredAt) return false
   if (pane.indicator !== null && pane.indicator !== 'failed') return false
+  if (pane.limitUntil && now < pane.limitUntil + LIMIT_GRACE_MS) return false
+  if ((pane.context ?? 0) >= LONG_CONTEXT && pane.repliedAt && now - pane.repliedAt < CACHE_MS) return false
   return now - pane.deferredAt >= afterMs
 }
 

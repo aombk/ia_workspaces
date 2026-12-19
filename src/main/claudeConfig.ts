@@ -181,6 +181,15 @@ const CLAUDE: AgentHookSpec = {
   commands: hookEvents,
 }
 
+/** Whether Claude Code carries on by itself when a usage limit resets: its default, unless switched off. */
+export function claudeCarriesOn(): boolean {
+  try {
+    return (JSON.parse(readFileSync(settingsPath(), 'utf8')) as Record<string, unknown>).autoContinueAtUsageLimit !== false
+  } catch {
+    return true
+  }
+}
+
 export interface ClaudeConfigInfo {
   path: string
   exists: boolean

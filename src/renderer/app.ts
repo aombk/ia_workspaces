@@ -72,6 +72,7 @@ import { initTokenMonitor } from './ui/tokenMonitor'
 import { initTurnMonitor } from './ui/turnMonitor'
 import { typeIntoPane } from './ui/paneInput'
 import { branchFor, type SuggestedTask } from '../shared/suggestedTask'
+import type { SecretRequest } from '../shared/secretRequest'
 import { cloudWarning, type CloudStart } from '../shared/cloudTask'
 import { closeTerminalFind, initTerminalFind, openTerminalFind } from './ui/terminalFind'
 import { initSystemStrip, syncSystemStrip } from './ui/systemStrip'
@@ -154,6 +155,7 @@ export async function start(): Promise<void> {
     },
     startSuggested,
     dismissSuggested: (task) => void backend().takeSuggestion?.(task.id),
+    enterSecret: (ask) => void enterSecret(ask),
   })
 
   terminals.setReaderHooks({
@@ -894,6 +896,24 @@ function openForWorkspace(workspaceId: string, open: () => void): void {
   // The tab has to be in main's copy before main is asked to show it there.
   store.flushNow()
   void backend().windows?.moveTabs(made, target)
+}
+
+/** The box a key or password is typed into, on its way to the agent that asked. */
+async function enterSecret(ask: SecretRequest): Promise<void> {
+  const workspace = store.workspaceOfPane(ask.paneId)
+  const pane = store.pane(ask.paneId)
+  const value = await promptDialog({
+    title: `Type in ${ask.name}`,
+    body:
+      `The agent in ${[workspace?.name, pane && paneLabel(pane)].filter(Boolean).join(' · ')} asks for it: ${ask.reason}\n\n` +
+      'It does not go into the chat. It is put in a file only your account can read, which the agent can read too, and deleted after a day.',
+    secret: true,
+    confirmLabel: 'Hand it over',
+  })
+  if (!value) return
+  const error = await backend().secrets?.save(ask.id, value)
+  if (error) showToast('Not handed over', error, { kind: 'warn' })
+  else showToast(`${ask.name} handed over`, 'The agent has been told where it is.')
 }
 
 /** A suggested task, started the way you picked. See `suggestedTask.ts`. */

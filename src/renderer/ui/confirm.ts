@@ -13,6 +13,8 @@ export function promptDialog(opts: {
   confirmLabel?: string
   /** A taller box for a long answer. Enter still answers; Shift+Enter is a new line. */
   multiline?: boolean
+  /** For a password: shown as dots, with a way to look. */
+  secret?: boolean
 }): Promise<string | null> {
   return new Promise((resolve) => {
     const overlay = document.getElementById('overlay') as HTMLElement
@@ -56,6 +58,18 @@ export function promptDialog(opts: {
     input.placeholder = opts.placeholder ?? ''
     input.value = opts.initial ?? ''
     body.appendChild(input)
+    if (opts.secret && input instanceof HTMLInputElement) {
+      input.type = 'password'
+      input.autocomplete = 'off'
+      input.style.marginBottom = '8px'
+      const label = document.createElement('label')
+      label.style.cssText = 'display: flex; align-items: center; gap: 6px; margin-bottom: 18px; font-size: 12px; color: var(--text-dim)'
+      const look = document.createElement('input')
+      look.type = 'checkbox'
+      look.addEventListener('change', () => (input.type = look.checked ? 'text' : 'password'))
+      label.append(look, 'Show it')
+      body.appendChild(label)
+    }
 
     const row = document.createElement('div')
     row.style.display = 'flex'
@@ -109,6 +123,16 @@ export function promptDialog(opts: {
  * first — Ctrl+T behind a "close this tab?" must not open a tab.
  */
 let openDialogs = 0
+
+/** For a dialog drawn elsewhere: counts as one until what it returns is called. */
+export function holdDialog(): () => void {
+  openDialogs++
+  let held = true
+  return () => {
+    if (held) openDialogs--
+    held = false
+  }
+}
 
 export function dialogIsOpen(): boolean {
   return openDialogs > 0

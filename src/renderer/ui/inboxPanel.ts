@@ -14,9 +14,11 @@ import { store } from '../state'
 import { backend } from '../../backend'
 import { showToast } from './toast'
 import type { SuggestedTask } from '../../shared/suggestedTask'
+import type { SecretRequest } from '../../shared/secretRequest'
 
 let pane: InboxPane | null = null
 let suggested: SuggestedTask[] = []
+let secrets: SecretRequest[] = []
 
 const root = () => document.getElementById('inbox-panel') as HTMLElement
 const button = () => document.getElementById('open-inbox') as HTMLElement
@@ -37,6 +39,14 @@ export function initInbox(hooks: InboxPaneHooks): void {
     if (mine) showToast('Suggested task', added.title, { timeout: 8000, onClick: openInbox })
   })
   void backend().suggestions?.().then(show, () => undefined)
+
+  const asked = (items: SecretRequest[]): void => {
+    secrets = items
+    renderInbox()
+  }
+  // Said by the pane's own alert, so no toast of its own.
+  backend().secrets?.onChange(({ items }) => asked(items))
+  void backend().secrets?.list().then(asked, () => undefined)
 
   // A click anywhere else dismisses it, the way the notification panel does.
   document.addEventListener('mousedown', (e) => {
@@ -71,7 +81,8 @@ export function closeInbox(): void {
  * list is what you open when it is not zero.
  */
 export function renderInbox(): void {
-  const waiting = store.blockedPanes().length
+  const asks = secrets.filter((s) => store.workspaceOfPane(s.paneId))
+  const waiting = store.blockedPanes().length + asks.length
   const badge = count()
   badge.hidden = waiting === 0
   badge.textContent = String(waiting)
@@ -82,5 +93,6 @@ export function renderInbox(): void {
   more.hidden = tasks.length === 0
   more.textContent = String(tasks.length)
   pane?.setSuggested(tasks)
+  pane?.setSecrets(asks)
   if (!root().hidden) pane?.sync()
 }

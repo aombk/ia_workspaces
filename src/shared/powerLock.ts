@@ -121,7 +121,14 @@ export interface AwakePane {
    * leaves the decision exactly where it was before output was consulted.
    */
   lastOutputAt?: number
+  /** Its Claude stopped at the usage limit and carries on by itself then. */
+  waitingUntil?: number
 }
+
+/** A wait for the usage limit longer than this does not keep the machine up. */
+export const MAX_LIMIT_WAIT_MS = 6 * 60 * 60_000
+/** Kept up this long past the reset, so the turn that follows has time to start. */
+const LIMIT_GRACE_MS = 5 * 60_000
 
 /**
  * Why the lock is, or is not, being held. Carried so the reason can be shown
@@ -139,6 +146,8 @@ export type AwakeReason =
   | 'stale'
   /** Held. */
   | 'working'
+  /** Held for an agent that carries on when its usage limit resets. */
+  | 'limit'
 
 /**
  * The verdict as anything outside the main process sees it.
@@ -177,7 +186,11 @@ export function shouldHoldAwake(
   if (mode === 'ac' && onBattery) return { hold: false, reason: 'battery', holding: [] }
 
   const working = panes.filter((p) => p.state === 'working')
-  if (!working.length) return { hold: false, reason: 'idle', holding: [] }
+  const waiting = panes
+    .filter((p) => p.waitingUntil !== undefined && p.waitingUntil - now <= MAX_LIMIT_WAIT_MS && now - p.waitingUntil < LIMIT_GRACE_MS)
+    .map((p) => p.paneId)
+  const forLimit: AwakeVerdict = { hold: true, reason: 'limit', holding: waiting }
+  if (!working.length) return waiting.length ? forLimit : { hold: false, reason: 'idle', holding: [] }
 
   // Bounded at both ends. Too old is a pane that has stopped talking; too far
   // ahead is a clock that cannot be trusted to tell us when it stops.
@@ -193,6 +206,7 @@ export function shouldHoldAwake(
     return said <= MAX_SILENT_RUN_MS
   })
   if (!fresh.length) {
+    if (waiting.length) return forLimit
     // Something claims to be working and nothing has been heard from it. Said
     // as its own reason rather than folded into `idle`, because the two want
     // different things from whoever is reading: `idle` is the system at rest,

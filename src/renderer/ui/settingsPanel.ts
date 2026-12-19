@@ -862,7 +862,9 @@ async function render(): Promise<void> {
         'Release an idle agent’s shell after',
         'Ends the shell of an agent pane left off screen this long, and about half a gigabyte ' +
           'with it. The pane keeps its screen; the next key resumes the conversation. Never a ' +
-          'plain shell, and never one that is working or waiting on you. 0 to switch it off.',
+          'plain shell, and never one that is working or waiting on you. A very long conversation ' +
+          'is kept for an hour, so that Claude can shorten it by itself before it gets costly to ' +
+          'come back to, and one waiting for the usage limit until it has carried on. 0 to switch it off.',
         number(s.idleAgentRelease, 0, 1440, (v) => patch({ idleAgentRelease: v }))
       ),
       field(
@@ -1345,6 +1347,13 @@ async function render(): Promise<void> {
           'the model, the context in use, the files it changed, how long it took. Read from Claude ' +
           'Code\u2019s own transcripts; nothing is asked of a model to produce it.',
         toggle(s.showTurnSummary !== false, (v) => patch({ showTurnSummary: v }))
+      ),
+      field(
+        'Copy the files before each prompt',
+        'So that what one prompt changed can be put back, even by a command it ran: Undo\u2026 beside ' +
+          'the turn summary, or the pane\u2019s right-click menu. Only for git projects. Kept for a week in ' +
+          'this app\u2019s own folder; files over 20 MB and files git ignores are left out.',
+        toggle(s.turnCopies !== false, (v) => patch({ turnCopies: v }))
       )
     )
   )

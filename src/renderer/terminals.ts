@@ -26,6 +26,8 @@ import { PromptsPane } from './promptsPane'
 import { SpacePane, type SpacePaneHooks } from './spacePane'
 import { lastTurn, watchTurns } from './ui/turnMonitor'
 import { describeTurn } from './ui/turnFacts'
+import { openUndo, undoable, watchCopies } from './ui/undoPrompt'
+import type { LimitWait } from '../shared/limitReset'
 import { jobRows, type JobRow } from '../shared/jobs'
 import { addImageNotes } from './ui/imageNotes'
 import { showToast } from './ui/toast'
@@ -255,6 +257,7 @@ export class TerminalManager {
     // signature changes, so asking for the whole pass costs a handful of string
     // comparisons.
     watchTurns(() => this.applyPaneStatus())
+    watchCopies(() => this.applyPaneStatus())
 
     // Jobs arrive on their own channel — see `onPaneJobs` — so a script
     // updating several times a second repaints one strip, not the window.
@@ -1548,6 +1551,7 @@ export class TerminalManager {
         shortcut: 'Ctrl+Alt+H',
         onClick: () => void showHistory(),
       },
+      ...(pane.agentSession ? [{ label: 'Undo what a prompt changed…', onClick: () => void openUndo(pane.id) }] : []),
       // For telling one Claude session to talk to the one in this pane.
       ...claudeSessionEntries([pane]),
       ...(pane.agentSession?.tool === 'claude'
@@ -2008,14 +2012,18 @@ export class TerminalManager {
   private renderBlockedBar(inst: Instance): void {
     const agent = store.paneAgent(inst.paneId)
     const blocked = agent?.state === 'blocked'
+    const limit = agent?.limit && this.limitHidden.get(inst.paneId) !== agent.limit.until ? agent.limit : null
     const signature = blocked
       ? `${agent.blockedReason ?? ''}|${agent.choices.map((c) => c.id + c.label).join(',')}|${agent.answeredAt ?? ''}`
-      : ''
+      : limit
+        ? `limit|${limit.until}|${limit.byItself}`
+        : ''
     if (signature === inst.blockedSignature) return
     inst.blockedSignature = signature
 
     inst.blockedBar.replaceChildren()
-    inst.blockedBar.hidden = !blocked
+    inst.blockedBar.hidden = !blocked && !limit
+    if (!blocked && limit) return this.renderLimit(inst, limit)
     if (!blocked || !agent) return
 
     const reason = document.createElement('span')
@@ -2053,6 +2061,34 @@ export class TerminalManager {
       void backend().agent.dismiss(inst.paneId)
     })
     inst.blockedBar.appendChild(close)
+  }
+
+  /** Panes whose usage-limit line was closed, and for which reset. */
+  private readonly limitHidden = new Map<string, number>()
+
+  /** Claude stopped at its usage limit: when it ends, and what happens then. */
+  private renderLimit(inst: Instance, limit: LimitWait): void {
+    const at = new Date(limit.until)
+    const today = at.toDateString() === new Date().toDateString()
+    const when = at.toLocaleString([], today ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+    const text = document.createElement('span')
+    text.className = 'pane-blocked__reason'
+    text.textContent = limit.byItself
+      ? `Usage limit reached. Claude carries on by itself at ${when}; leave this pane open.`
+      : `Usage limit reached. It resets ${today ? 'at ' : ''}${when}; tell Claude to continue then.`
+    text.title = text.textContent
+    const close = document.createElement('button')
+    close.className = 'pane-blocked__dismiss'
+    close.textContent = '\u00d7'
+    close.title = 'Hide this line'
+    close.setAttribute('aria-label', 'Hide')
+    close.addEventListener('click', (e) => {
+      e.stopPropagation()
+      this.limitHidden.set(inst.paneId, limit.until)
+      this.renderBlockedBar(inst)
+      if (this.syncBlockedInset(inst)) this.fit(inst)
+    })
+    inst.blockedBar.append(text, close)
   }
 
   /**
@@ -2197,7 +2233,8 @@ export class TerminalManager {
     // declared about itself — the strip describes finished work.
     const show = turn && turn.endedAt !== null && store.settings.showTurnSummary !== false
 
-    const signature = show ? `${turn.session}|${turn.n}|${turn.endedAt}|${turn.totals.output}` : ''
+    const copy = show ? undoable(inst.paneId, turn.at) : null
+    const signature = show ? `${turn.session}|${turn.n}|${turn.endedAt}|${turn.totals.output}|${copy?.id ?? ''}` : ''
     if (signature === inst.turnSignature) return
     inst.turnSignature = signature
 
@@ -2212,6 +2249,17 @@ export class TerminalManager {
       if (part.title) el.title = part.title
       inst.turnBar.appendChild(el)
     }
+    if (!copy) return
+    const undo = document.createElement('button')
+    undo.className = 'pane-turn__undo'
+    undo.textContent = 'Undo\u2026'
+    undo.title = `See the ${copy.files === 1 ? 'file' : `${copy.files} files`} this prompt changed, and put them back`
+    undo.addEventListener('mousedown', (e) => e.stopPropagation())
+    undo.addEventListener('click', (e) => {
+      e.stopPropagation()
+      void openUndo(inst.paneId, copy.id)
+    })
+    inst.turnBar.appendChild(undo)
   }
 
   /** The panes of the tab on screen. */
@@ -2528,6 +2576,8 @@ export class TerminalManager {
 
     const now = Date.now()
     for (const inst of this.instances.values()) {
+      const limit = store.paneAgent(inst.paneId)?.limit
+      const turn = lastTurn(store.pane(inst.paneId)?.agentSession?.transcript)
       const candidate = {
         spawned: inst.spawned,
         hibernated: inst.hibernated,
@@ -2539,6 +2589,9 @@ export class TerminalManager {
         // conversation stranded, which is a loss, not a saving.
         resumable: Boolean(store.settings.resumeAgentSessions && store.pane(inst.paneId)?.agentSession),
         indicator: store.paneIndicator(inst.paneId),
+        limitUntil: limit?.byItself ? limit.until : undefined,
+        context: turn?.context,
+        repliedAt: turn?.endedAt ?? undefined,
       }
       if (!mayRelease(candidate, afterMs, now)) continue
       void this.sleepPane(inst)

@@ -10,6 +10,7 @@
  * is how anyone actually types into one of these.
  */
 import { backend } from '../../backend'
+import { openUndo } from './undoPrompt'
 import { store, tabLabel } from '../state'
 import type { HistoryEntry, VaultEntry } from '../../shared/types'
 import { showGlossary } from './gitWord'
@@ -516,6 +517,15 @@ function collect(): Command[] {
       if (active) actions.openPrompts(active.id)
     },
   })
+  const asked = store.activeTab?.activePaneId
+  if (asked && store.pane(asked)?.agentSession) {
+    out.push({
+      kind: 'Action',
+      label: 'Undo what a prompt changed',
+      detail: 'the files one prompt in this pane changed, and putting them back',
+      run: () => void openUndo(asked),
+    })
+  }
   out.push({
     kind: 'Action',
     label: 'Disk space of this project',

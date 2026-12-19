@@ -118,6 +118,7 @@ export class PowerLock {
       state: p.state,
       updatedAt: p.updatedAt,
       lastOutputAt: p.lastOutputAt,
+      waitingUntil: p.limit?.byItself ? p.limit.until : undefined,
     }))
     const verdict = shouldHoldAwake(panes, this.mode(), powerMonitor.onBatteryPower, this.now())
     this.last = verdict
@@ -130,7 +131,7 @@ export class PowerLock {
     // `'off'` and `'battery'` are the gate being shut, and it only reopens on
     // an event that calls this again.
     const gateOpen = verdict.reason !== 'off' && verdict.reason !== 'battery'
-    this.arm(gateOpen && panes.some((p) => p.state === 'working'))
+    this.arm(gateOpen && panes.some((p) => p.state === 'working' || p.waitingUntil !== undefined))
   }
 
   /** Starts or stops the safety-net poll. Idempotent in both directions. */

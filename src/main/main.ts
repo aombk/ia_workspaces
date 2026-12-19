@@ -52,7 +52,7 @@ import {
   listSshHosts,
 } from './shells'
 import type { WslAction } from '../shared/wsl'
-import { readClaudeSettings, setClaudeIntegration } from './claudeConfig'
+import { claudeCarriesOn, readClaudeSettings, setClaudeIntegration } from './claudeConfig'
 import { refreshTaskbarBadge, setTaskbarBadge } from './taskbarBadge'
 import { setTaskbarProgress, taskbarProgressFor } from './taskbarProgress'
 import { PaneNotifications } from './paneNotifications'
@@ -118,6 +118,11 @@ import * as space from './space'
 import { AGENTS, agentById } from './agents'
 import { isCliVerb, runCli } from './cli'
 import { Suggestions } from './suggestions'
+import { TurnFiles } from './turnFiles'
+import { LimitWaits } from './limitWaits'
+import { SecretBox } from './secretBox'
+import { readSecretAsk } from '../shared/secretRequest'
+import { SECRET_WAIT_MS } from './cli'
 import { ScrollbackStore } from './scrollback'
 import { EventLog, parseCategories } from './events'
 import { CommandHistory } from './history'
@@ -455,6 +460,9 @@ function bootApp(): void {
    */
   const events = new EventLog()
   let suggestions: Suggestions
+  let turnFiles: TurnFiles
+  let limits: LimitWaits
+  let secrets: SecretBox
   let history: CommandHistory
   let timeLog: TimeLog
   let vault: SessionVault
@@ -1922,7 +1930,10 @@ function bootApp(): void {
     handle(IPC.ptyResize, (_e, id: string, cols: number, rows: number) =>
       ptys.resize(id, cols, rows)
     )
-    handle(IPC.ptyKill, (_e, id: string) => ptys.kill(id))
+    handle(IPC.ptyKill, (_e, id: string) => {
+      secrets.forget(id)
+      return ptys.kill(id)
+    })
     handle(IPC.ptySleep, (_e, id: string) => ptys.sleep(id))
     handle(IPC.ptyIsBusy, (_e, id: string) => ptys.isBusy(id))
     // Fire-and-forget: it is sent from the renderer's write callbacks, and
@@ -1943,6 +1954,17 @@ function bootApp(): void {
       if (typeof guestId === 'number' && typeof x === 'number' && typeof y === 'number') copyGuestImage(e.sender, guestId, x, y)
     })
     handle(IPC.suggestionList, () => suggestions.list())
+    handle(IPC.turnFilesList, (_e, paneId: unknown) => (typeof paneId === 'string' ? turnFiles.list(paneId) : []))
+    handle(IPC.turnFilesDetail, (_e, id: unknown) => (typeof id === 'string' ? turnFiles.detail(id) : null))
+    handle(IPC.turnFilesDiff, (_e, id: unknown, file: unknown) => (typeof id === 'string' && typeof file === 'string' ? turnFiles.diff(id, file) : ''))
+    handle(IPC.turnFilesUndo, (_e, id: unknown, files: unknown) =>
+      typeof id === 'string' && Array.isArray(files) ? turnFiles.undo(id, files.filter((f) => typeof f === 'string')) : { ok: false, error: 'Nothing to put back.' }
+    )
+    handle(IPC.secretList, () => secrets.list())
+    handle(IPC.secretSave, (_e, id: unknown, value: unknown) => (typeof id === 'string' && typeof value === 'string' ? secrets.save(id, value) : 'Nothing was typed.'))
+    handle(IPC.secretDecline, (_e, id: unknown) => {
+      if (typeof id === 'string') secrets.decline(id)
+    })
     handle(IPC.suggestionTake, (_e, id: unknown) => typeof id === 'string' && suggestions.take(id))
     handle(IPC.browserPicture, async (e, guestId: unknown, rect: { x: number; y: number; width: number; height: number } | null) => {
       if (typeof guestId !== 'number' || !rect) return null
@@ -2198,24 +2220,58 @@ function bootApp(): void {
 
     suggestions = new Suggestions(path.join(userData, 'suggestions.json'), (items, added) => windows.broadcast(IPC.onSuggestions, { items, added }))
 
+    turnFiles = new TurnFiles(path.join(userData, 'turn-files'), (paneId) => windows.broadcast(IPC.onTurnFiles, paneId))
+    // Not at once: a start is busy enough.
+    setTimeout(() => void turnFiles.tidy(), 10 * 60_000).unref()
+    setInterval(() => void turnFiles.tidy(), 24 * 60 * 60_000).unref()
+
+    secrets = new SecretBox(path.join(userData, 'keys'), (items, added) => windows.broadcast(IPC.onSecrets, { items, added }))
+    setInterval(() => secrets.sweep(), 60 * 60_000).unref()
+
+    limits = new LimitWaits(path.join(userData, 'limit-waits.json'), {
+      mark: (paneId, limit) => ptys.reportAgent(paneId, { limit }),
+      marked: (paneId) => ptys.agentState(paneId)[0]?.limit !== undefined,
+      fullUntil: async () => {
+        const { buckets } = await readClaudeUsage()
+        const resets = buckets.filter((b) => b.percent >= 100 && b.resetsAt).map((b) => Date.parse(b.resetsAt!))
+        return resets.length ? Math.max(...resets) : null
+      },
+      spokeAt: (paneId) => {
+        try {
+          return statSync(ptys.transcriptOf(paneId) ?? '').mtimeMs
+        } catch {
+          return 0
+        }
+      },
+      carriesOn: claudeCarriesOn,
+      tell: (paneId, title, body) => void ptys.notifyFromCli(paneId, title, body),
+      now: () => Date.now(),
+    })
+    setInterval(() => limits.check(), 30_000).unref()
+
     control = startControlServer('electron', (req, ctx) => {
       switch (req.method) {
         case 'ping':
           return { ok: true }
         case 'notify':
+          if (req.apiError === 'rate_limit') void limits.hit(req.paneId!, req.body ?? '')
           return ptys.notifyFromCli(req.paneId!, req.title ?? 'Terminal', req.body ?? '')
             ? { ok: true }
             : { ok: false, error: 'unknown pane' }
         case 'session':
-          return ptys.recordAgentSession(
-            req.paneId!,
-            req.sessionId ?? '',
-            req.transcriptPath,
-            req.hookEvent
-          )
-            ? { ok: true }
-            : { ok: false, error: 'unknown pane' }
+          if (!ptys.recordAgentSession(req.paneId!, req.sessionId ?? '', req.transcriptPath, req.hookEvent)) {
+            return { ok: false, error: 'unknown pane' }
+          }
+          if (store.settings.turnCopies && typeof req.cwd === 'string') {
+            if (req.hookEvent === 'SessionStart') void turnFiles.warm(req.cwd)
+            // Held until the copy is made: the agent starts when this answers.
+            if (req.hookEvent === 'UserPromptSubmit') {
+              return turnFiles.begin(req.paneId!, req.cwd, String(req.prompt ?? '')).then(() => ({ ok: true }))
+            }
+          }
+          return { ok: true }
         case 'report-agent':
+          if (req.runEnd || req.runDepth === 0) void turnFiles.end(req.paneId!)
           return ptys.reportAgent(req.paneId!, req)
             ? { ok: true }
             : { ok: false, error: 'unknown pane, stale seq, or unanswerable choices' }
@@ -2276,6 +2332,15 @@ function bootApp(): void {
           if (!workspace) return { ok: false, error: 'unknown pane' }
           const error = suggestions.add({ paneId: ctx.caller, workspaceId: workspace.id }, String(req.title ?? ''), String(req.text ?? ''))
           return error ? { ok: false, error } : { ok: true }
+        }
+        case 'secret': {
+          const ask = readSecretAsk(req.name, req.body)
+          if ('error' in ask) return { ok: false, error: ask.error }
+          // The pane that asked, proven by its token: the box says who it is for.
+          const from = ctx.caller
+          const known = secrets.list().some((s) => s.paneId === from && s.name === ask.name)
+          if (!known && !ptys.notifyFromCli(from, 'Your agent needs a key', `${ask.name}: ${ask.reason}`)) return { ok: false, error: 'unknown pane' }
+          return secrets.ask(from, ask.name, ask.reason, SECRET_WAIT_MS, ctx.onAbort).then((data) => ({ ok: true, data }))
         }
         case 'inbox':
           // Only a pane's own: taking another pane's messages would be reading

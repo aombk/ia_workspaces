@@ -119,6 +119,29 @@ release. It turned out to solve problems other people have too, so here it is.
   to remove the worktree too — and if the checkout is dirty git refuses, which
   is reported rather than forced.
 
+- **Undo what one prompt changed.** Before each prompt to Claude Code in a git
+  project, the app copies the project's files. *Undo…* beside the turn summary,
+  or on the pane's right-click menu, shows each prompt, the files it changed —
+  by editing or by a command it ran — and what it did to them, and puts back the
+  ones you tick. Files changed again since start unticked. An undo is listed
+  too, and can be undone.
+
+  The copies are in the app's own data folder, never in the project or its
+  `.git`, hold only what differs, and go after a week. Left out: files over
+  20 MB, files git ignores, and repositories inside the project. A prompt waits
+  for its copy, usually a fraction of a second and never more than four; past
+  that it goes ahead without one. Settings → Agents turns it off.
+
+- **Keys and passwords, out of the chat.** `iaw secret --name OPENAI_API_KEY
+  --reason "why"` puts a card under *Waiting for you*; what you type there goes
+  into a file only your account can read, and the agent gets its path. It is
+  deleted after a day. Agents are told to ask this way.
+
+- **The usage limit.** When Claude Code stops at its limit, the pane says when
+  it resets. Claude carries on by itself then if it is still running, so its
+  shell is not released, and the computer is kept awake for a reset within six
+  hours (if *Keep the machine awake* is on).
+
 - **Suggested tasks.** An agent that notices something worth doing outside what
   you asked can offer it: `iaw suggest --title T --task TEXT` puts a card under
   *Waiting for you* with the whole text. *Start* opens Claude Code on it in a new

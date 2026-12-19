@@ -45,7 +45,7 @@ function describe(state: PowerLockState): { text: string; title: string; warn: b
   if (state.hold) {
     const n = state.holding.length
     return {
-      text: `holding awake — ${n === 1 ? 'one agent' : `${n} agents`} working`,
+      text: `holding awake — ${n === 1 ? 'one agent' : `${n} agents`} ${state.reason === 'limit' ? 'waiting for the usage limit' : 'working'}`,
       title:
         'The machine will not suspend while this lasts. The screen still sleeps as usual — only ' +
         'the machine is kept up, and the hold goes the moment the work does.',

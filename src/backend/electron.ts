@@ -83,6 +83,8 @@ export function createElectronBackend(): Backend {
     suggestions: () => api.suggestions(),
     takeSuggestion: (id) => api.takeSuggestion(id),
     onSuggestions: (cb) => api.on.suggestions(cb),
+    turnFiles: { ...api.turnFiles, onChange: (cb) => api.on.turnFiles(cb) },
+    secrets: { ...api.secrets, onChange: (cb) => api.on.secrets(cb) },
     browserPicture: (guestId, rect) => api.browserPicture(guestId, rect),
     onBrowserDownload: (cb) => api.on.browserDownload(cb),
     browserDownloadAction: (id, action) => api.browserDownloadAction(id, action),
