@@ -1,0 +1,76 @@
+# Builds the Linux AppImage and tar.gz on a GitHub-hosted Linux machine.
+#
+# - Every push to main: typecheck, tests, both files, and the app started once.
+#   They are kept as a downloadable "artifact" on the run's page for a week.
+# - Publishing a release on GitHub: the same build, attached to that release.
+# - "Run workflow" button on the Actions tab: the same as a push, on demand.
+#   With a tag typed in, that release's code is built and attached to it.
+#
+# The oldest Ubuntu GitHub offers, on purpose: an AppImage runs on systems as
+# new as the one it was built on, or newer. macOS is built on the Mac that can
+# sign it; see build_macos.sh.
+name: Linux build
+
+on:
+  push:
+    branches: [main, linux-build]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to build and attach to, such as v1.4.0 (empty for none)
+        required: false
+
+permissions:
+  contents: write # needed to attach the files to a release
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck, test, package
+        env:
+          CI: 'true'
+        run: bash build_linux.sh --yes
+
+      # The packaged app, on a screen that is not there. Still running after
+      # fifteen seconds is what "it starts" means here.
+      - name: Start it once
+        run: |
+          code=0
+          timeout 15 xvfb-run -a out/electron-pack/linux-unpacked/ia_workspaces --no-sandbox > start.log 2>&1 || code=$?
+          cat start.log
+          [ "$code" = 124 ] || { echo "It stopped by itself with code $code"; exit 1; }
+
+      - name: Keep the files on the run page
+        uses: actions/upload-artifact@v4
+        with:
+          name: ia_workspaces-linux
+          path: |
+            build/ia_workspaces.AppImage
+            build/ia_workspaces-linux.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Attach them to the release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" build/ia_workspaces.AppImage build/ia_workspaces-linux.tar.gz --clobber
