@@ -356,6 +356,7 @@ const api = {
   browserBind: (paneId: string, guestId: number): void => ipcRenderer.send(IPC.browserBind, paneId, guestId),
   browserTabsReply: (reply: BrowserTabsReply): void => ipcRenderer.send(IPC.browserTabsReply, reply),
   browserCopyImage: (guestId: number, x: number, y: number): void => ipcRenderer.send(IPC.browserCopyImage, guestId, x, y),
+  browserPicture: (guestId: number, rect: { x: number; y: number; width: number; height: number }): Promise<string | null> => ipcRenderer.invoke(IPC.browserPicture, guestId, rect),
   browserDownloadAction: (id: number, action: BrowserDownloadAction): void => ipcRenderer.send(IPC.browserDownloadAction, id, action),
   browserEmulate: (guestId: number, spec: { width: number; height: number; mobile: boolean; label: string | null } | null): void =>
     ipcRenderer.send(IPC.browserEmulate, guestId, spec),

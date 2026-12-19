@@ -116,6 +116,26 @@ export function copyGuestImage(host: WebContents, guestId: number, x: number, y:
   guest.copyImageAt(Math.round(x), Math.round(y))
 }
 
+/**
+ * A picture of one element of a window's own guest, with a little around it so
+ * it can be seen in its place. Null when there is nothing to see.
+ */
+export async function guestPicture(host: WebContents, guestId: number, rect: { x: number; y: number; width: number; height: number }): Promise<Buffer | null> {
+  const guest = webContents.fromId(guestId)
+  if (!guest || guest.isDestroyed() || guest.getType() !== 'webview' || guest.hostWebContents !== host) return null
+  if (![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)) return null
+  const zoom = guest.getZoomFactor()
+  const around = 24
+  const x = Math.max(0, Math.floor((rect.x - around) * zoom))
+  const y = Math.max(0, Math.floor((rect.y - around) * zoom))
+  const width = Math.min(8000, Math.ceil((rect.x + rect.width + around) * zoom) - x)
+  const height = Math.min(8000, Math.ceil((rect.y + rect.height + around) * zoom) - y)
+  if (width < 1 || height < 1) return null
+  // A page that is not being drawn never answers.
+  const image = await Promise.race([guest.capturePage({ x, y, width, height }).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 4000))])
+  return image && !image.isEmpty() ? image.toPNG() : null
+}
+
 /** Exported for the tests: the permission decision on its own. */
 export function allowBrowserPermission(permission: string): boolean {
   return ALLOWED.has(permission)

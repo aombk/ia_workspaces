@@ -119,6 +119,12 @@ release. It turned out to solve problems other people have too, so here it is.
   to remove the worktree too — and if the checkout is dirty git refuses, which
   is reported rather than forced.
 
+- **Pointing at a web page.** The pointer button in a browser pane's bar: click
+  a button, a heading, anything on the page, write "make this bigger", and the
+  agent in that workspace gets your words with the element's selector, styles
+  and a picture. Typed, not sent: you press Enter there. What is typed into a
+  field is never included.
+
 - **A task in the cloud.** Right-click a workspace → *Cloud* → *Run in the
   cloud…*, type what you want done, and a new tab starts a Claude Code session
   for that project on Anthropic's servers; this computer can be off meanwhile.

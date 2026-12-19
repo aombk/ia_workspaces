@@ -3,7 +3,7 @@ import { workspaceIcon, type WorkspaceIcon } from '../../shared/workspaceIcons'
 const SVG = 'http://www.w3.org/2000/svg'
 
 /** The icon as an element, in the text colour of whatever it sits in. */
-export function iconSvg(icon: WorkspaceIcon): SVGSVGElement {
+export function iconSvg(icon: Pick<WorkspaceIcon, 'd'>): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg')
   svg.setAttribute('viewBox', '0 0 24 24')
   svg.setAttribute('aria-hidden', 'true')

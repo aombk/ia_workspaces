@@ -69,10 +69,7 @@ import {
   setViewed,
   type ReviewNote,
 } from './review'
-import { typeIntoPane } from '../ui/paneInput'
-import { showContextMenu } from '../ui/contextMenu'
-import { showToast } from '../ui/toast'
-import { paneLabel } from '../state'
+import { typeToAgent } from '../ui/agentPanes'
 
 /** Which of a file's two halves a row is showing. */
 type Side = 'picked' | 'changed'
@@ -838,32 +835,7 @@ export class ChangesView implements GitView {
   private sendNotes(anchor: HTMLElement): void {
     const notes = notesOf(this.ctx.root())
     if (!notes.length) return
-    const message = formatReview(notes)
-    const send = (paneId: string) => {
-      // Bracketed, so a multi-line message arrives as one paste rather than as
-      // a line at a time, each of which an agent would take as Enter.
-      void typeIntoPane(paneId, `\x1b[200~${message}\x1b[201~`).then((landed) => {
-        if (landed) showToast('Notes typed into the agent', 'Read them over, then press Enter there to send.')
-      })
-    }
-    const agents = agentPanesNear(this.ctx.paneId)
-    if (agents.length === 1) return send(agents[0])
-    if (!agents.length) {
-      void navigator.clipboard.writeText(message).then(
-        () => showToast('No agent pane in this workspace', 'The notes are on the clipboard instead; paste them into your agent.'),
-        () => showToast('No agent pane in this workspace', 'Start Claude Code, OpenCode or Codex in a pane here first.', { kind: 'warn' })
-      )
-      return
-    }
-    const box = anchor.getBoundingClientRect()
-    showContextMenu(
-      box.left,
-      box.bottom,
-      agents.map((id) => {
-        const pane = store.pane(id)
-        return { label: pane ? paneLabel(pane) : id, onClick: () => send(id) }
-      })
-    )
+    typeToAgent(this.ctx.paneId, formatReview(notes), anchor, 'Notes')
   }
 
   private lineElement(line: PatchLine, at: { line: number; old: boolean; text: string } | null = null): HTMLElement {
@@ -1234,27 +1206,6 @@ function truncate(value: string, max: number): string {
  * where it refuses the whole push — because those are the two sizes that change
  * what you should do. Everything under them is information, not a warning.
  */
-/**
- * The agent panes in the same workspace as the git pane, the one in front
- * first: a pane that has had a Claude session, or one whose agent has said
- * what it is doing.
- */
-function agentPanesNear(gitPaneId: string): string[] {
-  const workspace = store.workspaceOfPane(gitPaneId)
-  if (!workspace) return []
-  const out: string[] = []
-  for (const tab of workspace.tabs) {
-    for (const pane of tab.panes) {
-      if (pane.kind && pane.kind !== 'terminal') continue
-      if (pane.agentSession || store.paneAgent(pane.id)) {
-        if (tab.id === workspace.activeTabId && pane.id === tab.activePaneId) out.unshift(pane.id)
-        else out.push(pane.id)
-      }
-    }
-  }
-  return out
-}
-
 function fileSize(file: ChangedFile, side: Side): HTMLElement {
   const el = document.createElement('span')
   el.className = 'diff-file__size'

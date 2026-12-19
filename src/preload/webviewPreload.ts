@@ -17,10 +17,15 @@
  * and applies it with `setZoomLevel`. Nothing is read out of the page, nothing
  * is written into it, and the channel carries one string in one direction.
  *
+ * The exception is the pane's "point at an element" button: from that press to
+ * your next click, the page is outlined under the pointer and the element you
+ * click is described. See `elementPicker.ts`.
+ *
  * `sendToHost` reaches only the `<webview>` element that owns this guest — it
  * cannot address the main process or another pane.
  */
 import { ipcRenderer } from 'electron'
+import { startPicking, stopPicking } from './elementPicker'
 
 /** Matches the channel the pane listens on. */
 const CHANNEL = 'iaw:zoom'
@@ -97,4 +102,10 @@ window.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f') return
   e.preventDefault()
   ipcRenderer.sendToHost(SHORTCUT, 'find')
+})
+
+// The pane's button, on and off. Only the window that owns this page can send it.
+ipcRenderer.on('iaw:pick', (_e, on: unknown) => {
+  if (on === true) startPicking((picked) => ipcRenderer.sendToHost('iaw:picked', picked))
+  else stopPicking()
 })

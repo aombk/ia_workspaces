@@ -80,6 +80,7 @@ export function createElectronBackend(): Backend {
     onBrowserTabs: (cb) => api.on.browserTabs(cb),
     browserTabsReply: (reply) => api.browserTabsReply(reply),
     browserCopyImage: (guestId, x, y) => api.browserCopyImage(guestId, x, y),
+    browserPicture: (guestId, rect) => api.browserPicture(guestId, rect),
     onBrowserDownload: (cb) => api.on.browserDownload(cb),
     browserDownloadAction: (id, action) => api.browserDownloadAction(id, action),
     browserEmulate: (guestId, spec) => api.browserEmulate(guestId, spec),

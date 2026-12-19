@@ -288,6 +288,8 @@ export interface Backend {
   browserTabsReply?(reply: import('../shared/browserTabs').BrowserTabsReply): void
   /** Copies the image at that point of a browser pane's page (the page menu's Copy image). */
   browserCopyImage?(guestId: number, x: number, y: number): void
+  /** A picture of that part of a page (in the page's pixels), as a file's path. */
+  browserPicture?(guestId: number, rect: { x: number; y: number; width: number; height: number }): Promise<string | null>
   /** A download from a browser pane's page started, moved on or ended (see `main/browserDownloads.ts`). */
   onBrowserDownload?(cb: (d: import('../shared/browserTabs').BrowserDownloadInfo) => void): () => void
   /** A button in a browser pane's downloads list. */

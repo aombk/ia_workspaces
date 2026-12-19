@@ -25,6 +25,9 @@ import { backend } from '../backend'
 import { DomBrowserView, type BrowserEdit, type BrowserMenuParams, type BrowserShortcut } from './browserView'
 import { hideContextMenu, showContextMenu, type MenuEntry } from './ui/contextMenu'
 import { DEVICES, type BrowserEmulationInfo, type DevicePreset } from '../shared/devices'
+import { formatPicked, type PickedElement } from '../shared/pickedElement'
+import { typeToAgent } from './ui/agentPanes'
+import { iconSvg } from './ui/workspaceIcon'
 import { forgetVisit, loadHistory, recordTitle, recordVisit, suggest, type HistoryEntry } from './browserHistory'
 import { stepZoom, ZOOM_DEFAULT, type AuxPane, type PaneZoom } from './auxPane'
 import { isRunnable, type BrowserDownloadInfo, type BrowserTabInfo, type BrowserTabsReply, type BrowserTabsRequest } from '../shared/browserTabs'
@@ -70,6 +73,10 @@ function listenForEmulation(): void {
     for (const pane of panes.values()) if (pane.hasGuest(e.guestId)) pane.onEmulation(e)
   })
 }
+
+/** A pointer over a square: Lucide's `square-mouse-pointer` (ISC). */
+const POINT_AT =
+  'M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033zM21 11V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6'
 
 /** Most kept in a pane's list; the oldest finished ones go. */
 const MAX_DOWNLOADS = 50
@@ -135,6 +142,13 @@ export class BrowserPane implements AuxPane {
   private readonly deviceButton: HTMLButtonElement
   private readonly deviceBadge: HTMLButtonElement
   private deviceTimer: ReturnType<typeof setTimeout> | null = null
+  /** Pointing at an element for an agent: the button, and the note to go with it. */
+  private readonly pickButton: HTMLButtonElement
+  private readonly pickBar: HTMLDivElement
+  private readonly pickName: HTMLSpanElement
+  private readonly pickNote: HTMLTextAreaElement
+  private picking: Tab | null = null
+  private picked: { element: PickedElement; picture: Promise<string | null> } | null = null
   /** Suggestions from history under the address bar while you type. */
   private readonly suggestBox: HTMLDivElement
   private suggestions: HistoryEntry[] = []
@@ -249,6 +263,9 @@ export class BrowserPane implements AuxPane {
     this.deviceBadge.addEventListener('click', () => this.resetDevice())
     bar.appendChild(this.deviceBadge)
 
+    this.pickButton = navButton('', 'Point at something on the page and tell your agent about it', () => this.setPicking(!this.picking))
+    this.pickButton.appendChild(iconSvg({ d: POINT_AT }))
+    bar.appendChild(this.pickButton)
     bar.appendChild(navButton('⌕', 'Find in page (Ctrl+F)', () => this.openFind()))
     this.deviceButton = navButton('▯', 'See the page as a phone, tablet, laptop or desktop', () => this.deviceMenu())
     bar.appendChild(this.deviceButton)
@@ -299,6 +316,37 @@ export class BrowserPane implements AuxPane {
     )
     this.element.appendChild(this.findBar)
 
+    // The element pointed at, and what you want to say about it.
+    this.pickBar = document.createElement('div')
+    this.pickBar.className = 'browser-pick'
+    this.pickBar.hidden = true
+    this.pickName = document.createElement('span')
+    this.pickName.className = 'browser-pick-name'
+    this.pickNote = document.createElement('textarea')
+    this.pickNote.className = 'text-input browser-pick-note'
+    this.pickNote.rows = 2
+    this.pickNote.placeholder = 'What about it? “Make this bigger.” Enter to hand it over, Shift+Enter for a new line.'
+    this.pickNote.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault()
+        void this.sendPicked()
+      } else if (e.key === 'Escape') {
+        e.preventDefault()
+        this.dropPicked()
+      }
+      e.stopPropagation()
+    })
+    const pickRow = document.createElement('div')
+    pickRow.className = 'browser-pick-row'
+    pickRow.append(
+      this.pickName,
+      textButton('Pick another', 'Point at something else', () => this.setPicking(true)),
+      textButton('Give to agent', 'Type it into the agent in this workspace, for you to send', () => void this.sendPicked()),
+      navButton('×', 'Close (Escape)', () => this.dropPicked())
+    )
+    this.pickBar.append(pickRow, this.pickNote)
+    this.element.appendChild(this.pickBar)
+
     // Downloads: a list under the address bar, opened by ⤓ or by a new one.
     this.downloadsPanel = document.createElement('div')
     this.downloadsPanel.className = 'browser-downloads'
@@ -334,6 +382,11 @@ export class BrowserPane implements AuxPane {
       'keydown',
       (e) => {
         if (e.defaultPrevented) return
+        if (e.key === 'Escape' && this.picking) {
+          e.preventDefault()
+          e.stopPropagation()
+          return this.setPicking(false)
+        }
         const name = shortcutFor(e)
         if (name && this.shortcut(name)) {
           e.preventDefault()
@@ -470,6 +523,49 @@ export class BrowserPane implements AuxPane {
   private hideSuggestions(): void {
     this.suggestBox.hidden = true
     this.suggested = -1
+  }
+
+  private setPicking(on: boolean): void {
+    this.picking?.view.pick(false)
+    this.picking = on ? this.current : null
+    this.picking?.view.pick(true)
+    this.pickButton.classList.toggle('active', on)
+    this.setStatus(on ? 'Click the thing you mean. Escape to stop.' : this.current.status)
+  }
+
+  /** What the page answered: the element clicked, or null for Escape. */
+  private onPicked(tab: Tab, element: PickedElement | null): void {
+    if (this.picking !== tab) return
+    this.picking = null
+    this.pickButton.classList.remove('active')
+    this.setStatus(tab.status)
+    if (!element) return
+    const id = tab.view.webContentsId()
+    // Taken now, while the page still shows it.
+    const picture = id === null ? Promise.resolve(null) : (backend().browserPicture?.(id, element.rect) ?? Promise.resolve(null)).catch(() => null)
+    this.picked = { element, picture }
+    this.pickName.textContent = element.text ? `${element.tag}  “${element.text}”` : element.tag
+    this.pickName.title = element.selector
+    this.pickBar.hidden = false
+    // From inside the page, the keyboard has to come back to this document.
+    tab.view.element.blur()
+    window.focus()
+    this.pickNote.focus()
+  }
+
+  private async sendPicked(): Promise<void> {
+    const picked = this.picked
+    if (!picked) return
+    const picture = await picked.picture
+    typeToAgent(this.paneId, formatPicked(picked.element, this.pickNote.value, picture), this.pickButton, 'What you pointed at', () => {
+      if (this.picked === picked) this.dropPicked()
+    })
+  }
+
+  private dropPicked(): void {
+    this.picked = null
+    this.pickNote.value = ''
+    this.pickBar.hidden = true
   }
 
   private deviceMenu(): void {
@@ -743,6 +839,8 @@ export class BrowserPane implements AuxPane {
         tab.loading = loading
         tab.button.classList.toggle('loading', loading)
         if (loading) tab.status = ''
+        // A new page knows nothing of the button.
+        if (loading && this.picking === tab) this.setPicking(false)
         if (tab === this.current) this.showTab()
       },
       onFail: (message: string) => {
@@ -784,6 +882,7 @@ export class BrowserPane implements AuxPane {
         this.menuOpen = false
         hideContextMenu()
       },
+      onPicked: (element: PickedElement | null) => this.onPicked(tab, element),
       onFound: (active: number, matches: number) => {
         if (tab === this.current && !this.findBar.hidden) {
           this.findCount.textContent = matches ? `${active}/${matches}` : 'no matches'
@@ -873,6 +972,7 @@ export class BrowserPane implements AuxPane {
 
   private select(index: number): void {
     const changed = index !== this.active
+    if (this.picking && this.picking !== this.tabs[index]) this.setPicking(false)
     this.active = index
     this.tabs.forEach((tab, i) => {
       tab.view.setActive(i === index)

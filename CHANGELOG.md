@@ -6,6 +6,10 @@ All notable changes to this project.
 
 ### Added
 
+- **Point at something on a web page and tell your agent about it.** The pointer
+  button in a browser pane: click the thing you mean, say what about it, and it
+  is typed into the agent in that workspace with the element's name, styles and
+  a picture of it. The click does not press anything on the page.
 - **Run a task in the cloud.** Right-click a workspace, **Cloud**, **Run in the
   cloud…**: type the task, and a new tab starts a Claude Code session for that
   project on Anthropic's servers. It says first what the copy on GitHub is

@@ -229,6 +229,7 @@ export const IPC = {
   onBrowserTabs: 'browser:tabs',
   browserTabsReply: 'browser:tabs-reply',
   browserCopyImage: 'browser:copy-image',
+  browserPicture: 'browser:picture',
   onBrowserDownload: 'browser:download',
   browserDownloadAction: 'browser:download-action',
   onBrowserEmulation: 'browser:emulation',

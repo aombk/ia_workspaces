@@ -122,7 +122,7 @@ import { EventLog, parseCategories } from './events'
 import { CommandHistory } from './history'
 import { primeToolPath } from './toolPath'
 import { refreshPanePath } from './windowsPath'
-import { copyGuestImage, guardBrowserPane } from './browserGuard'
+import { copyGuestImage, guestPicture, guardBrowserPane } from './browserGuard'
 import { downloadAction } from './browserDownloads'
 import { emulateFromPane } from './browserEmulation'
 import { MAIN_OWNED_FIELDS } from './rendererState'
@@ -1939,6 +1939,16 @@ function bootApp(): void {
     })
     listen(IPC.browserCopyImage, (e, guestId: unknown, x: unknown, y: unknown) => {
       if (typeof guestId === 'number' && typeof x === 'number' && typeof y === 'number') copyGuestImage(e.sender, guestId, x, y)
+    })
+    handle(IPC.browserPicture, async (e, guestId: unknown, rect: { x: number; y: number; width: number; height: number } | null) => {
+      if (typeof guestId !== 'number' || !rect) return null
+      const png = await guestPicture(e.sender, guestId, rect)
+      if (!png) return null
+      const dir = path.join(os.tmpdir(), 'ia_workspaces')
+      mkdirSync(dir, { recursive: true })
+      const file = path.join(dir, `element-${stamp()}.png`)
+      writeFileSync(file, png)
+      return file
     })
     listen(IPC.ptyNewline, (_e, id: unknown) => {
       if (typeof id === 'string') ptys.newline(id)

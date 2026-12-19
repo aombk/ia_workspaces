@@ -13,6 +13,7 @@
  * kind again would slot in here rather than anywhere else.
  */
 import { backend } from '../backend'
+import { readPicked, type PickedElement } from '../shared/pickedElement'
 
 export interface BrowserViewHooks {
   /** The page went somewhere — a link, a redirect, the address bar. */
@@ -35,6 +36,8 @@ export interface BrowserViewHooks {
   onPress(): void
   /** The page has its WebContents (again, after a crash): main can now act on it. */
   onAttached?(guestId: number): void
+  /** The element clicked after `pick(true)`, or null when Escape ended it. */
+  onPicked?(picked: PickedElement | null): void
 }
 
 /**
@@ -106,6 +109,8 @@ export interface BrowserView {
   webContentsId(): number | null
   /** The system print dialog, for the page. */
   print(): void
+  /** The next click in the page points at an element instead of pressing it. */
+  pick(on: boolean): void
   dispose(): void
 }
 
@@ -270,6 +275,12 @@ export class DomBrowserView implements BrowserView {
     this.guarded(() => this.view.print())
   }
 
+  pick(on: boolean): void {
+    // The page needs the keyboard, for Escape.
+    if (on) this.view.focus()
+    this.guarded(() => (this.view as unknown as { send(channel: string, ...args: unknown[]): void }).send('iaw:pick', on))
+  }
+
   webContentsId(): number | null {
     return this.guestId
   }
@@ -414,6 +425,7 @@ export class DomBrowserView implements BrowserView {
   private readonly onGuestMessage = (event: Event): void => {
     const message = event as Event & { channel?: string; args?: unknown[] }
     if (message.channel === 'iaw:press') return this.hooks.onPress()
+    if (message.channel === 'iaw:picked') return this.hooks.onPicked?.(readPicked(message.args?.[0]))
     if (message.channel === 'iaw:menu-at') {
       const [x, y] = message.args ?? []
       if (typeof x === 'number' && typeof y === 'number') this.menuAt = { x, y, at: performance.now() }
