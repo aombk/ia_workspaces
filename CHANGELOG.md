@@ -2,20 +2,7 @@
 
 All notable changes to this project.
 
-## [Unreleased]
-
-### Added
-
-- **Linux builds.** Each release has an AppImage and a `tar.gz` with an install
-  script, built on GitHub.
-
-### Fixed
-
-- Undo and the copies before a prompt could fail when a file had become a folder.
-- On Linux and macOS the app could close by itself while shrinking a project's
-  git history.
-
-## [1.4.0] — 2026-12-19
+## [1.4.1] — 2026-12-19
 
 ### Added
 
@@ -323,6 +310,8 @@ All notable changes to this project.
   the incoming saves change, warns about any you have changed too (unsaved or
   unsent), and says whether bringing in will go cleanly. The confirmation and
   the background fetch notification say the same.
+- **Linux builds.** Each release has an AppImage and a `tar.gz` with an install
+  script, built on GitHub.
 
 ### Changed
 
@@ -346,6 +335,8 @@ All notable changes to this project.
 
 ### Fixed
 
+- On Linux and macOS the app could close by itself while shrinking a project's
+  git history.
 - **A reloaded window kept OpenCode's screen but not its mouse.** When a
   window reloaded (or recovered from a crash, or took a pane from another
   window), a pane still running OpenCode, vim or htop lost its mouse
