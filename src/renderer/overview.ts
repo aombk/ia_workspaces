@@ -18,6 +18,7 @@ import { backend } from '../backend'
 import { paneLabel, store, tabLabel } from './state'
 import type { NotificationRecord, PaneState, TerminalAlert, TerminalTabState, Workspace } from '../shared/types'
 import { ownerOfTab } from '../shared/windowLayout'
+import { dressDot } from './ui/workspaceIcon'
 
 let root: HTMLElement
 let queued = false
@@ -228,7 +229,9 @@ function workspaceCard(workspace: Workspace, depth: number): HTMLElement | null 
   card.style.marginLeft = `${Math.min(depth, 3) * 10}px`
 
   const title = el('div', 'overview-card-head')
-  title.append(el('span', 'overview-swatch'), el('span', 'overview-name', workspace.name))
+  const swatch = el('span', 'overview-swatch')
+  dressDot(swatch, workspace.icon)
+  title.append(swatch, el('span', 'overview-name', workspace.name))
   if (workspace.branch) title.appendChild(el('span', 'overview-branch', workspace.branch))
   const where = new Set(workspace.tabs.map(windowLabelOf))
   if (where.size) title.appendChild(el('span', 'overview-where', [...where].join(' · ')))

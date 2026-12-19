@@ -1411,5 +1411,23 @@ await check('an ssh host survives a save and load', async () => {
   assert.equal(pane?.shell, 'ssh', 'and so does a pane that chose its own')
 })
 
+await check('a workspace icon is kept on disk and in a saved file, and a bad one is dropped', async () => {
+  await load({
+    version: 2,
+    workspaces: [
+      { ...ws('a', 'one'), icon: 'cube' },
+      { ...ws('b', 'two'), icon: 'from-a-newer-build' },
+      { ...ws('c', 'three'), icon: { not: 'an id' } },
+      ws('d', 'four'),
+    ],
+  })
+  assert.deepEqual(store.workspaces.map((w) => w.icon), ['cube', 'from-a-newer-build', undefined, undefined])
+  store.setWorkspaceIcon('d', 'music')
+  store.importWorkspaceFile(JSON.parse(JSON.stringify(store.exportWorkspace('d', new Date(0)))))
+  assert.equal(store.workspaces.at(-1).icon, 'music')
+  store.setWorkspaceIcon('d', undefined)
+  assert.equal('icon' in store.exportWorkspace('d', new Date(0)).workspaces[0], false)
+})
+
 console.log(`\n${passed} checks passed`)
 void saved

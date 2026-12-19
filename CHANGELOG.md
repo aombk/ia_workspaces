@@ -6,6 +6,10 @@ All notable changes to this project.
 
 ### Added
 
+- **Icons for workspaces.** Right-click a workspace, **Icon**, and pick one of
+  27 to show in the sidebar and the overview instead of the dot. It is drawn
+  in the workspace's colour and blinks as the dot does when something in there
+  needs you. Saved workspace files carry it.
 - **Font files open in the app, showing the file itself.** Double-click a
   `.ttf`, `.otf`, `.ttc`, `.woff` or `.woff2` in the files pane (or **View font**
   from its menu), or select one with an images pane open to preview it

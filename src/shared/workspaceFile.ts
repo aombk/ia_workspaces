@@ -19,6 +19,7 @@
  */
 
 import { readWireKind, wireKind } from './types'
+import { readWorkspaceIcon } from './workspaceIcons'
 import {
   IMAGE_FILTERS,
   IMAGE_LAYOUTS,
@@ -45,6 +46,7 @@ export interface SavedWorkspace {
   name: string
   cwd: string
   color: string
+  icon?: string
   shell?: ShellKind
   wslDistro?: string
   /** Which SSH host, when the workspace's shell is `ssh`. */
@@ -134,6 +136,7 @@ export function exportWorkspaces(chosen: Workspace[], now: Date): WorkspaceFile 
       }
       // Only what was actually set, so a file stays readable and a default
       // never gets frozen into one.
+      if (w.icon) saved.icon = w.icon
       if (w.shell) saved.shell = w.shell
       if (w.wslDistro) saved.wslDistro = w.wslDistro
       if (w.sshHost) saved.sshHost = w.sshHost
@@ -292,6 +295,7 @@ export function importWorkspaces(
       parentId,
       tabs,
       activeTabId: tabs[0]?.id ?? null,
+      ...(readWorkspaceIcon(w.icon) ? { icon: readWorkspaceIcon(w.icon) } : {}),
       ...(isShell(w.shell) ? { shell: w.shell } : {}),
       ...(text(w.wslDistro) ? { wslDistro: text(w.wslDistro) } : {}),
       ...(text(w.sshHost) ? { sshHost: text(w.sshHost) } : {}),

@@ -400,6 +400,29 @@ html.mac-caption .titlebar-drag {
   flex: none;
 }
 
+/* An icon in the dot's place, in the same colour. Wider than the dot, and the
+   margin gives the difference back, so names line up whichever a row wears. */
+.workspace-dot.has-icon,
+.overview-swatch.has-icon {
+  width: 16px;
+  height: 16px;
+  margin: 0 -4px;
+  border-radius: 0;
+  background: none;
+  color: var(--workspace-color, var(--accent));
+}
+
+.workspace-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* Ctrl+scroll over the list scales it, and does so with CSS `zoom` on the list
    itself — so nothing here knows about it and every size below stays the one
    number it was designed as. See `wireListZoom` in sidebar.ts. */
@@ -1219,6 +1242,25 @@ kbd {
 
 .context-menu .swatch.selected {
   border-color: var(--text);
+}
+
+.context-menu .icon-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 28px);
+  gap: 2px;
+  padding: 4px;
+}
+
+.context-menu .icon-choice {
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  justify-content: center;
+  color: var(--workspace-color, var(--accent));
+}
+
+.context-menu .icon-choice.selected {
+  box-shadow: inset 0 0 0 1px var(--text);
 }
 
 /* ----------------------------------------------------------------- settings */

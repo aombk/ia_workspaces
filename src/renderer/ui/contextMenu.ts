@@ -49,7 +49,16 @@ export interface SwatchRow {
   onPick(color: string): void
 }
 
-export type MenuEntry = MenuItem | 'separator' | SwatchRow
+/** A grid of small pictures to pick one of, in `color`. */
+export interface IconGrid {
+  kind: 'icons'
+  color: string
+  icons: readonly { id: string; label: string; draw(): Element }[]
+  selected: string
+  onPick(id: string): void
+}
+
+export type MenuEntry = MenuItem | 'separator' | SwatchRow | IconGrid
 
 const el = () => document.getElementById('context-menu') as HTMLDivElement
 
@@ -129,6 +138,26 @@ function fill(menu: HTMLDivElement, entries: MenuEntry[], depth: number): void {
       const sep = document.createElement('div')
       sep.className = 'sep'
       menu.appendChild(sep)
+      continue
+    }
+
+    if ('kind' in entry && entry.kind === 'icons') {
+      const grid = document.createElement('div')
+      grid.className = 'icon-grid'
+      grid.style.setProperty('--workspace-color', entry.color)
+      for (const icon of entry.icons) {
+        const button = document.createElement('button')
+        button.className = 'icon-choice' + (icon.id === entry.selected ? ' selected' : '')
+        button.title = icon.label
+        button.setAttribute('aria-label', icon.label)
+        button.appendChild(icon.draw())
+        button.addEventListener('click', () => {
+          entry.onPick(icon.id)
+          hideContextMenu()
+        })
+        grid.appendChild(button)
+      }
+      menu.appendChild(grid)
       continue
     }
 

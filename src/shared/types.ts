@@ -86,6 +86,8 @@ export interface Workspace {
   treeCwd?: string
   /** Accent colour token, used for the sidebar dot and active tab bar. */
   color: string
+  /** Drawn in that colour instead of the dot: an id from `workspaceIcons.ts`. */
+  icon?: string
   tabs: TerminalTabState[]
   activeTabId: string | null
   /** Git branch, refreshed in the background. Not user-editable. */

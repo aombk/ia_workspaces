@@ -35,6 +35,7 @@ import {
   type WindowMode,
 } from '../shared/types'
 import { jsonEqual, merge3 } from '../shared/merge3'
+import { readWorkspaceIcon } from '../shared/workspaceIcons'
 import type { PullRequestStatus } from '../shared/pullRequest'
 import { mergePills, type StatusPill } from '../shared/statusPills'
 import { homeOfWorkspace, MAIN_WINDOW, ownerOfTab } from '../shared/windowLayout'
@@ -1140,6 +1141,14 @@ class WorkspaceState {
     const w = this.data.workspaces.find((x) => x.id === id)
     if (!w) return
     w.color = color
+    this.commit()
+  }
+
+  /** Undefined is the plain dot again. */
+  setWorkspaceIcon(id: string, icon: string | undefined): void {
+    const w = this.data.workspaces.find((x) => x.id === id)
+    if (!w) return
+    w.icon = icon
     this.commit()
   }
 
@@ -3058,6 +3067,7 @@ function normalize(raw: unknown): PersistedState {
           ? sanitizeCwd(rawWorkspace.treeCwd, cwd)
           : undefined,
       color: String(rawWorkspace.color ?? WORKSPACE_COLORS[index % WORKSPACE_COLORS.length]),
+      icon: readWorkspaceIcon(rawWorkspace.icon),
       apps: readApps(rawWorkspace.apps),
       usage: readUsage(rawWorkspace.usage),
       ...(typeof rawWorkspace.windowId === 'string' && rawWorkspace.windowId

@@ -2,6 +2,8 @@ import { backend } from '../../backend'
 import { revealLabel } from '../../shared/fileManager'
 import { store, type SidebarRow } from '../state'
 import { NESTING_GLYPHS, WORKSPACE_COLORS, type Workspace } from '../../shared/types'
+import { WORKSPACE_ICONS } from '../../shared/workspaceIcons'
+import { dressDot, iconSvg } from './workspaceIcon'
 import { showContextMenu, type MenuEntry } from './contextMenu'
 import { promptDialog } from './confirm'
 import { showToast } from './toast'
@@ -368,6 +370,7 @@ ${workspace.cwd}`
 
   const dot = document.createElement('span')
   dot.className = 'workspace-dot'
+  dressDot(dot, workspace.icon)
   dot.title = needsInput
     ? 'A terminal in here is waiting for your answer'
     : hasAttention
@@ -1022,6 +1025,13 @@ function orderEntries(workspace: Workspace): MenuEntry[] {
   ]
 }
 
+/** What the icon picker shows for having no icon. */
+function plainDot(): HTMLElement {
+  const dot = document.createElement('span')
+  dot.className = 'workspace-dot'
+  return dot
+}
+
 function openWorkspaceMenu(x: number, y: number, workspaceId: string): void {
   const workspace = store.workspaces.find((w) => w.id === workspaceId)
   if (!workspace) return
@@ -1104,6 +1114,21 @@ function openWorkspaceMenu(x: number, y: number, workspaceId: string): void {
     // actually open — right-clicking a workspace is the gesture, and hunting for
     // a patch of empty sidebar to right-click instead is not.
     showsMenu(),
+    {
+      label: 'Icon',
+      submenu: [
+        {
+          kind: 'icons',
+          color: workspace.color,
+          icons: [
+            { id: '', label: 'Plain dot', draw: plainDot },
+            ...WORKSPACE_ICONS.map((icon) => ({ id: icon.id, label: icon.label, draw: () => iconSvg(icon) })),
+          ],
+          selected: workspace.icon ?? '',
+          onPick: (icon) => store.setWorkspaceIcon(workspaceId, icon || undefined),
+        },
+      ],
+    },
     {
       kind: 'swatches',
       colors: WORKSPACE_COLORS,
