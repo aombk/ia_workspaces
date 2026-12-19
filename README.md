@@ -119,6 +119,12 @@ release. It turned out to solve problems other people have too, so here it is.
   to remove the worktree too — and if the checkout is dirty git refuses, which
   is reported rather than forced.
 
+- **Suggested tasks.** An agent that notices something worth doing outside what
+  you asked can offer it: `iaw suggest --title T --task TEXT` puts a card under
+  *Waiting for you* with the whole text. *Start* opens Claude Code on it in a new
+  tab, *Start in a worktree* does that on a branch of its own, *Do it here* types
+  it into the agent that suggested it. Agents are told about it when they start.
+
 - **Pointing at a web page.** The pointer button in a browser pane's bar: click
   a button, a heading, anything on the page, write "make this bigger", and the
   agent in that workspace gets your words with the element's selector, styles

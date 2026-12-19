@@ -6,6 +6,10 @@ All notable changes to this project.
 
 ### Added
 
+- **Suggested tasks.** When an agent notices work outside what you asked, it can
+  offer it as a card under **Waiting for you** (`iaw suggest`). Start it in a
+  new tab, in a worktree of its own, or in the same agent, or dismiss it.
+  Nothing starts by itself.
 - **Point at something on a web page and tell your agent about it.** The pointer
   button in a browser pane: click the thing you mean, say what about it, and it
   is typed into the agent in that workspace with the element's name, styles and

@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
+import type { SuggestedTask } from '../shared/suggestedTask'
 import { IPC } from '../shared/ipc'
 import { platformKind } from '../shared/platform'
 import { encodeImagePath } from '../shared/images'
@@ -356,6 +357,8 @@ const api = {
   browserBind: (paneId: string, guestId: number): void => ipcRenderer.send(IPC.browserBind, paneId, guestId),
   browserTabsReply: (reply: BrowserTabsReply): void => ipcRenderer.send(IPC.browserTabsReply, reply),
   browserCopyImage: (guestId: number, x: number, y: number): void => ipcRenderer.send(IPC.browserCopyImage, guestId, x, y),
+  suggestions: (): Promise<SuggestedTask[]> => ipcRenderer.invoke(IPC.suggestionList),
+  takeSuggestion: (id: string): Promise<boolean> => ipcRenderer.invoke(IPC.suggestionTake, id),
   browserPicture: (guestId: number, rect: { x: number; y: number; width: number; height: number }): Promise<string | null> => ipcRenderer.invoke(IPC.browserPicture, guestId, rect),
   browserDownloadAction: (id: number, action: BrowserDownloadAction): void => ipcRenderer.send(IPC.browserDownloadAction, id, action),
   browserEmulate: (guestId: number, spec: { width: number; height: number; mobile: boolean; label: string | null } | null): void =>
@@ -454,6 +457,7 @@ const api = {
     ptyMeta: (cb: (p: TerminalMeta) => void) => subscribe(IPC.onPtyMeta, cb),
     paneStatus: (cb: (s: PaneStatus) => void) => subscribe(IPC.onPaneStatus, cb),
     controlApproval: (cb: (r: CrossPaneRequest) => void) => subscribe(IPC.onControlApproval, cb),
+    suggestions: (cb: (s: { items: SuggestedTask[]; added?: SuggestedTask }) => void) => subscribe(IPC.onSuggestions, cb),
     openFolder: (cb: (folder: string) => void) => subscribe(IPC.onOpenFolder, cb),
     alert: (cb: (a: TerminalAlert) => void) => subscribe(IPC.onAlert, cb),
     focusTerminal: (cb: (p: { workspaceId: string; paneId: string }) => void) =>

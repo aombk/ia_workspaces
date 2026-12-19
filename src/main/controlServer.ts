@@ -63,6 +63,7 @@ export type Method =
   | 'inbox'
   | 'browser'
   | 'screen'
+  | 'suggest'
 
 export interface ControlRequest {
   method: Method

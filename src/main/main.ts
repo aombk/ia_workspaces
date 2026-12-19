@@ -117,6 +117,7 @@ import {
 import * as space from './space'
 import { AGENTS, agentById } from './agents'
 import { isCliVerb, runCli } from './cli'
+import { Suggestions } from './suggestions'
 import { ScrollbackStore } from './scrollback'
 import { EventLog, parseCategories } from './events'
 import { CommandHistory } from './history'
@@ -453,6 +454,7 @@ function bootApp(): void {
    * is known.
    */
   const events = new EventLog()
+  let suggestions: Suggestions
   let history: CommandHistory
   let timeLog: TimeLog
   let vault: SessionVault
@@ -1915,7 +1917,7 @@ function bootApp(): void {
     handle(IPC.ptyStartWith, (_e, id: string, start: { kind?: unknown; task?: unknown } | null) => {
       if (typeof id !== 'string') return
       if (start?.kind === 'pickup') ptys.startWith(id, { kind: 'pickup' })
-      else if (start?.kind === 'task' && typeof start.task === 'string') ptys.startWith(id, { kind: 'task', task: start.task })
+      else if ((start?.kind === 'task' || start?.kind === 'prompt') && typeof start.task === 'string') ptys.startWith(id, { kind: start.kind, task: start.task })
     })
     handle(IPC.ptyResize, (_e, id: string, cols: number, rows: number) =>
       ptys.resize(id, cols, rows)
@@ -1940,6 +1942,8 @@ function bootApp(): void {
     listen(IPC.browserCopyImage, (e, guestId: unknown, x: unknown, y: unknown) => {
       if (typeof guestId === 'number' && typeof x === 'number' && typeof y === 'number') copyGuestImage(e.sender, guestId, x, y)
     })
+    handle(IPC.suggestionList, () => suggestions.list())
+    handle(IPC.suggestionTake, (_e, id: unknown) => typeof id === 'string' && suggestions.take(id))
     handle(IPC.browserPicture, async (e, guestId: unknown, rect: { x: number; y: number; width: number; height: number } | null) => {
       if (typeof guestId !== 'number' || !rect) return null
       const png = await guestPicture(e.sender, guestId, rect)
@@ -2192,6 +2196,8 @@ function bootApp(): void {
     // would otherwise resolve a CLI call onto the wrong pane.
     pidMap.clear()
 
+    suggestions = new Suggestions(path.join(userData, 'suggestions.json'), (items, added) => windows.broadcast(IPC.onSuggestions, { items, added }))
+
     control = startControlServer('electron', (req, ctx) => {
       switch (req.method) {
         case 'ping':
@@ -2263,6 +2269,13 @@ function bootApp(): void {
           return approveScreen(from).then((yes) =>
             yes ? (screenControl.run(from, cmd) as Promise<ControlResponse>) : { ok: false, error: 'denied: this pane may not use the screen' }
           )
+        }
+        case 'suggest': {
+          // The pane that asked, proven by its token: the card says who it is from.
+          const workspace = buildTree(hub.doc, (id) => ptys.has(id)).workspaces.find((w) => w.tabs.some((t) => t.panes.some((p) => p.id === ctx.caller)))
+          if (!workspace) return { ok: false, error: 'unknown pane' }
+          const error = suggestions.add({ paneId: ctx.caller, workspaceId: workspace.id }, String(req.title ?? ''), String(req.text ?? ''))
+          return error ? { ok: false, error } : { ok: true }
         }
         case 'inbox':
           // Only a pane's own: taking another pane's messages would be reading

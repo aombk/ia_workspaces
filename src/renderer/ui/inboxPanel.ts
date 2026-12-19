@@ -11,8 +11,12 @@
  */
 import { InboxPane, type InboxPaneHooks } from '../inboxPane'
 import { store } from '../state'
+import { backend } from '../../backend'
+import { showToast } from './toast'
+import type { SuggestedTask } from '../../shared/suggestedTask'
 
 let pane: InboxPane | null = null
+let suggested: SuggestedTask[] = []
 
 const root = () => document.getElementById('inbox-panel') as HTMLElement
 const button = () => document.getElementById('open-inbox') as HTMLElement
@@ -21,6 +25,18 @@ const count = () => document.getElementById('inbox-count') as HTMLElement
 export function initInbox(hooks: InboxPaneHooks): void {
   pane = new InboxPane('inbox-panel', hooks)
   root().replaceChildren(pane.element)
+
+  const show = (items: SuggestedTask[]): void => {
+    suggested = items
+    renderInbox()
+  }
+  backend().onSuggestions?.(({ items, added }) => {
+    show(items)
+    // Only where its workspace is, when windows hold different ones.
+    const mine = added && store.workspaces.some((w) => w.id === added.workspaceId)
+    if (mine) showToast('Suggested task', added.title, { timeout: 8000, onClick: openInbox })
+  })
+  void backend().suggestions?.().then(show, () => undefined)
 
   // A click anywhere else dismisses it, the way the notification panel does.
   document.addEventListener('mousedown', (e) => {
@@ -60,5 +76,11 @@ export function renderInbox(): void {
   badge.hidden = waiting === 0
   badge.textContent = String(waiting)
   button().classList.toggle('has-waiting', waiting > 0)
+  // One whose workspace is gone has nowhere to start.
+  const tasks = suggested.filter((s) => store.workspaces.some((w) => w.id === s.workspaceId))
+  const more = document.getElementById('inbox-suggested') as HTMLElement
+  more.hidden = tasks.length === 0
+  more.textContent = String(tasks.length)
+  pane?.setSuggested(tasks)
   if (!root().hidden) pane?.sync()
 }

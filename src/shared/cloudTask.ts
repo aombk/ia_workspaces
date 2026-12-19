@@ -7,8 +7,11 @@
  */
 import type { ShellKind } from './types'
 
-/** What a new pane should run first: a task for the cloud, or picking one up. */
-export type CloudStart = { kind: 'task'; task: string } | { kind: 'pickup' }
+/**
+ * What a new pane should run first: a task for the cloud, picking one up, or
+ * Claude Code here with a first message (a suggested task, `suggestedTask.ts`).
+ */
+export type CloudStart = { kind: 'task'; task: string } | { kind: 'pickup' } | { kind: 'prompt'; task: string }
 
 /** Longer than anybody types in a box, shorter than cmd's line. */
 const MAX_TASK = 6000
@@ -27,7 +30,16 @@ export function cloudCommand(start: CloudStart, shell: ShellKind): string | null
   // eslint-disable-next-line no-control-regex
   const task = start.task.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\s]+/g, ' ').trim().slice(0, MAX_TASK)
   if (!task) return null
-  return `claude --cloud ${quoteFor(task, shell)}`
+  if (start.kind === 'task') return `claude --cloud ${quoteFor(asWords(task), shell)}`
+  return `claude ${quoteFor(asWords(task), shell)}`
+}
+
+/**
+ * Text that starts like an option (`--dangerously-…`), a slash command or a
+ * shell line would be taken as one, however it is quoted.
+ */
+function asWords(task: string): string {
+  return /^[-/!#]/.test(task) ? `Task: ${task}` : task
 }
 
 function quoteFor(text: string, shell: ShellKind): string {

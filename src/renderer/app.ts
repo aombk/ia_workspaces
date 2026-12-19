@@ -71,6 +71,7 @@ import { initBreaks } from './ui/breakScreen'
 import { initTokenMonitor } from './ui/tokenMonitor'
 import { initTurnMonitor } from './ui/turnMonitor'
 import { typeIntoPane } from './ui/paneInput'
+import { branchFor, type SuggestedTask } from '../shared/suggestedTask'
 import { cloudWarning, type CloudStart } from '../shared/cloudTask'
 import { closeTerminalFind, initTerminalFind, openTerminalFind } from './ui/terminalFind'
 import { initSystemStrip, syncSystemStrip } from './ui/systemStrip'
@@ -151,6 +152,8 @@ export async function start(): Promise<void> {
       actions.jumpToPane(workspaceId, paneId)
       closeInbox()
     },
+    startSuggested,
+    dismissSuggested: (task) => void backend().takeSuggestion?.(task.id),
   })
 
   terminals.setReaderHooks({
@@ -891,6 +894,42 @@ function openForWorkspace(workspaceId: string, open: () => void): void {
   // The tab has to be in main's copy before main is asked to show it there.
   store.flushNow()
   void backend().windows?.moveTabs(made, target)
+}
+
+/** A suggested task, started the way you picked. See `suggestedTask.ts`. */
+async function startSuggested(task: SuggestedTask, how: 'tab' | 'worktree' | 'here'): Promise<void> {
+  const workspace = store.workspaces.find((w) => w.id === task.workspaceId)
+  if (!workspace) return
+  // Off the list first, so two windows cannot both start it; a worktree is
+  // made before that, since git can refuse and the card should then stay.
+  const take = async (): Promise<boolean> => (await backend().takeSuggestion?.(task.id)) === true
+  if (how === 'here') {
+    if (await typeIntoPane(task.paneId, `\x1b[200~${task.title}\n\n${task.task}\x1b[201~`)) {
+      void take()
+      actions.jumpToPane(workspace.id, task.paneId)
+      closeInbox()
+    }
+    return
+  }
+  if (how === 'tab') {
+    if (!(await take())) return
+    startInNewTab(workspace.id, task.title, { kind: 'prompt', task: task.task })
+    actions.selectWorkspace(workspace.id)
+    closeInbox()
+    return
+  }
+  const branch = branchFor(task)
+  const dir = await backend().worktrees.suggest(workspace.cwd, branch)
+  if (!dir) return showToast('Not a git repository', `${workspace.cwd} has no repository to branch from. Start it in a tab instead.`)
+  const res = await backend().worktrees.add(workspace.cwd, branch, dir)
+  if (!res.ok || !res.path) return showToast('Could not create the worktree', res.error ?? 'Unknown error')
+  if (!(await take())) return
+  const created = store.addWorkspace(branch, res.path)
+  store.setWorkspaceParent(created.id, workspace.id)
+  startInNewTab(created.id, task.title, { kind: 'prompt', task: task.task })
+  void refreshBranch(created.id, res.path)
+  closeInbox()
+  showToast(`Started on branch ${branch}`, res.path)
 }
 
 /**

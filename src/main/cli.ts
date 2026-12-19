@@ -97,6 +97,8 @@ const USAGE = `iaw — talk to the ia_workspaces pane you are running in
   iaw message --pane ID --text T        a message for the agent in another pane,
                                         handed over when its turn ends or with
                                         its next prompt; never typed into it
+  iaw suggest --title T --task TEXT     offer work for a session of its own: a
+                                        card in the app, started only by you
   iaw inbox [--hook stop|prompt]        an agent hook: print the messages
                                         waiting for this pane
   iaw permission                        Claude Code's PermissionRequest hook:
@@ -254,6 +256,7 @@ const VERBS: Method[] = [
   'inbox',
   'browser',
   'screen',
+  'suggest',
 ]
 
 /** What `iaw agent-context` tells an agent about this terminal. Keep it short: it rides in every session. */
@@ -264,6 +267,7 @@ For anything that takes more than about 30 seconds (renders, encodes, downloads,
   iaw job done   --id ID --quiet      (or: iaw job fail --id ID --reason "why" --quiet)
 Use a unique id per job, pass --total when the count is known, and always end with done or fail (a silent job goes stale after 30 s). Background shells inherit the pane. For a command that prints its own progress, parse it in a loop and call iaw job update. Programs that emit OSC 9;4 progress are drawn automatically. Show progress in the bars, not as chat messages.
 Other panes: iaw list-panes shows them; iaw message --pane ID --text "..." leaves a note for the agent in another pane (the user approves it).
+Work you notice that is worth doing but is not what you were asked: neither do it nor only mention it; suggest it. iaw suggest --title "Fix the flaky login test" --task "everything a new session needs: what is wrong, where (file paths), what done looks like". The user gets a card and can start it in a session of its own. At most a few, only real ones, and say in your answer that you suggested them.
 A browser pane in this workspace can be driven (the user approves it): iaw browser open --url U | snapshot | click --ref N | fill --ref N --text T | type --text T | press --key K | hover/drag/scroll | upload --ref N --file F... | wait --text T | dialog --accept | downloads | tabs, tab --select N | --popup | text | console --errors | network | eval --js CODE | find --text T | viewport --device phone|tablet|laptop|desktop | record --start/--stop | screenshot [--ref N] [--width W --height H]. The pane does not need to be on screen.
 Other programs on this computer can be used by screen, mouse and keyboard, on Windows (the user approves it; prefer a command line or the browser pane when one will do): iaw screen windows | screenshot --window TITLE, then read the picture | click --x X --y Y (pixels of that screenshot) | type --text T | press --key ctrl+s | scroll, drag, focus. Take a new screenshot after each step to see what happened.
 `
@@ -877,6 +881,13 @@ function buildRequest(method: Method, args: Args, identity: PaneIdentity): Built
       const text = args.text && args.text !== 'true' ? args.text : args._
       if (!text) return { error: 'message needs --text' }
       return { value: { ...base, text } }
+    }
+
+    case 'suggest': {
+      const text = args.task && args.task !== 'true' ? args.task : ''
+      const title = args.title && args.title !== 'true' ? args.title : ''
+      if (!title || !text) return { error: 'suggest needs --title and --task' }
+      return { value: { ...base, title, text } }
     }
 
     case 'inbox':

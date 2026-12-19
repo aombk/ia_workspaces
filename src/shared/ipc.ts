@@ -129,6 +129,8 @@ export const IPC = {
   ptySpawn: 'pty:spawn',
   ptyWrite: 'pty:write',
   ptyStartWith: 'pty:startWith',
+  suggestionList: 'suggestion:list',
+  suggestionTake: 'suggestion:take',
   ptyResize: 'pty:resize',
   ptyKill: 'pty:kill',
   ptySleep: 'pty:sleep',
@@ -217,6 +219,7 @@ export const IPC = {
   onGitProgress: 'git:progress',
   /** A pane asking to act on another; the window asks you. */
   onControlApproval: 'control:approval',
+  onSuggestions: 'suggestion:changed',
   onState: 'state:rev',
   onWindowsChanged: 'windows:changed',
   /** Another window asked this one to show a workspace, tab or pane. */

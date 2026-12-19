@@ -15,10 +15,14 @@ import { backend } from '../backend'
 import { store, paneLabel } from './state'
 import type { AuxPane } from './auxPane'
 import type { PaneAgentState } from '../shared/types'
+import type { SuggestedTask } from '../shared/suggestedTask'
 
 export interface InboxPaneHooks {
   /** Bring the asking pane to the front, the way a notification does. */
   jumpToPane(workspaceId: string, paneId: string): void
+  /** Starts it: in a tab of its workspace, in a worktree of its own, or in the agent that suggested it. */
+  startSuggested(task: SuggestedTask, how: 'tab' | 'worktree' | 'here'): Promise<void>
+  dismissSuggested(task: SuggestedTask): void
 }
 
 /** One row's worth of resolved context, so render() does no lookups. */
@@ -34,6 +38,7 @@ export class InboxPane implements AuxPane {
   readonly element: HTMLDivElement
   private readonly list: HTMLDivElement
   private signature = ''
+  private suggested: SuggestedTask[] = []
   private disposed = false
 
   constructor(
@@ -56,7 +61,7 @@ export class InboxPane implements AuxPane {
     const about = document.createElement('div')
     about.className = 'pane-about'
     about.textContent =
-      'Every Claude Code pane, in any workspace, that has stopped and is waiting on an answer from you. It stays listed until the agent says it is unblocked.'
+      'Every Claude Code pane, in any workspace, that has stopped and is waiting on an answer from you. It stays listed until the agent says it is unblocked. Tasks an agent suggests are listed below; nothing starts until you press Start.'
     this.element.appendChild(about)
 
     this.list = document.createElement('div')
@@ -85,6 +90,10 @@ export class InboxPane implements AuxPane {
     return out
   }
 
+  setSuggested(tasks: SuggestedTask[]): void {
+    this.suggested = tasks
+  }
+
   /**
    * Redraws only when something in the list actually changed.
    *
@@ -101,12 +110,13 @@ export class InboxPane implements AuxPane {
           `${e.agent.paneId}|${e.agent.blockedReason ?? ''}|${e.agent.answeredAt ?? ''}|${e.where}|` +
           e.agent.choices.map((c) => c.id + c.label).join(',')
       )
+      .concat(this.suggested.map((s) => `${s.id}|${store.workspaces.find((w) => w.id === s.workspaceId)?.name}`))
       .join('\n')
     if (signature === this.signature) return
     this.signature = signature
 
     this.list.replaceChildren()
-    if (!entries.length) {
+    if (!entries.length && !this.suggested.length) {
       const empty = document.createElement('div')
       empty.className = 'inbox-empty'
       empty.textContent = 'Nothing is waiting on you right now.'
@@ -114,6 +124,65 @@ export class InboxPane implements AuxPane {
       return
     }
     for (const entry of entries) this.list.appendChild(this.row(entry))
+    if (!this.suggested.length) return
+    const heading = document.createElement('div')
+    heading.className = 'inbox-section'
+    heading.textContent = 'Suggested tasks'
+    this.list.appendChild(heading)
+    for (const task of this.suggested) this.list.appendChild(this.suggestedRow(task))
+  }
+
+  private suggestedRow(task: SuggestedTask): HTMLElement {
+    const workspace = store.workspaces.find((w) => w.id === task.workspaceId)
+    const from = store.pane(task.paneId)
+    const row = document.createElement('div')
+    row.className = 'inbox-row suggested'
+    row.style.setProperty('--workspace-color', workspace?.color ?? '')
+
+    const where = document.createElement('button')
+    where.className = 'inbox-where'
+    where.title = 'Go to the pane that suggested it'
+    where.disabled = !from
+    const dot = document.createElement('span')
+    dot.className = 'inbox-dot'
+    const name = document.createElement('span')
+    name.className = 'inbox-where__name'
+    name.textContent = [workspace?.name, from && paneLabel(from)].filter(Boolean).join(' · ')
+    where.append(dot, name)
+    where.addEventListener('click', () => this.hooks.jumpToPane(task.workspaceId, task.paneId))
+
+    const title = document.createElement('div')
+    title.className = 'inbox-reason'
+    title.textContent = task.title
+    const text = document.createElement('div')
+    text.className = 'inbox-task'
+    text.textContent = task.task
+
+    const actions = document.createElement('div')
+    actions.className = 'inbox-actions'
+    const button = (label: string, hint: string, run: () => void | Promise<void>, main = false): void => {
+      const b = document.createElement('button')
+      b.className = 'inbox-choice' + (main ? ' default' : '')
+      b.textContent = label
+      b.title = hint
+      b.addEventListener('click', () => {
+        const all = [...actions.querySelectorAll('button')]
+        for (const other of all) other.disabled = true
+        void Promise.resolve(run()).finally(() => {
+          for (const other of all) other.disabled = false
+        })
+      })
+      actions.appendChild(b)
+    }
+    // Over SSH there is a sign-in between the new tab and a prompt to type at.
+    if (workspace?.shell !== 'ssh') {
+      button('Start', 'Claude Code in a new tab of this workspace, in the same folder', () => this.hooks.startSuggested(task, 'tab'), true)
+      button('Start in a worktree', 'On a new branch, in a folder of its own, so it cannot get in the way', () => this.hooks.startSuggested(task, 'worktree'))
+    }
+    if (from) button('Do it here', 'Type it into the agent that suggested it, for you to send', () => this.hooks.startSuggested(task, 'here'))
+    button('Dismiss', 'Take it off the list', () => this.hooks.dismissSuggested(task))
+    row.append(where, title, text, actions)
+    return row
   }
 
   private row(entry: Entry): HTMLElement {
