@@ -1310,8 +1310,8 @@ kgit('config', 'user.name', 'Test Person')
 kgit('config', 'commit.gpgsign', 'false')
 kgit('config', 'protocol.ext.allow', 'always')
 // A duration nothing else on the machine uses, so the check below can find
-// exactly this process and no other.
-const HANG = 'sleep 4517'
+// exactly this process and no other, another run of these tests included.
+const HANG = `sleep ${1_000_000 + process.pid}`
 // `ext::` splits on spaces itself, so no shell and no quoting: the command and
 // its argument are the two words.
 kgit('remote', 'add', 'origin', `ext::${HANG}`)
@@ -1340,10 +1340,10 @@ await checkAsync('a push that hangs can be stopped, and says so rather than fail
   await G.pick(stuck, ['wrong.txt'])
   await G.save(stuck, 'too much in this one')
 
-  const started = Date.now()
   const pushing = G.send(stuck)
-  // Long enough that git is connected and waiting on the far end.
-  await new Promise((r) => setTimeout(r, 700))
+  // Until git is connected and waiting on the far end, however long that takes.
+  for (let i = 0; i < 100 && !hangRunning(); i++) await new Promise((r) => setTimeout(r, 100))
+  const started = Date.now()
   assert.equal(await G.stopOperation(stuck), true, 'the push was running, so there was something to stop')
   // Raced against a deadline rather than awaited bare. If Stop killed git but
   // not the helper it started, the helper keeps git's pipes open and the push
@@ -1365,7 +1365,7 @@ await checkAsync('stopping ends the connection helper too, not just git', async 
   // The transport's own process is what holds a stuck connection open.
   // Killing git alone would leave it running — and, on Windows, holding this
   // folder so the next run cannot clear it.
-  await new Promise((r) => setTimeout(r, 300))
+  for (let i = 0; i < 20 && hangRunning(); i++) await new Promise((r) => setTimeout(r, 300))
   assert.equal(hangRunning(), false, `"${HANG}" is still running after Stop`)
 })
 

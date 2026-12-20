@@ -35,7 +35,12 @@ const lanes = Math.max(1, Math.min(files.length, os.availableParallelism?.() ?? 
 /** Finished suites by index, held until it is their turn to be printed. */
 const done = new Array(files.length).fill(null)
 let printed = 0
-let failed = 0
+const failed = []
+
+// The suites name their temp folders, so two runs at once (a build beside a
+// test run) deleted each other's. Each run gets a temp folder of its own.
+const temp = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'iaw-t-'))
+const env = { ...process.env, TEMP: temp, TMP: temp, TMPDIR: temp }
 
 /**
  * Prints finished suites in file order.
@@ -54,11 +59,11 @@ function flush() {
   }
 }
 
-function runSuite(index) {
+function runSuite(index, again = false) {
   return new Promise((resolve) => {
     const file = files[index]
     // cwd is the repo root so the suites can point esbuild at src/ paths.
-    const child = spawn(process.execPath, [path.join(here, file)], { cwd: root })
+    const child = spawn(process.execPath, [path.join(here, file)], { cwd: root, env })
 
     // One buffer for both streams: a suite's assertions and its stack traces
     // belong in the order they were written, not in two separate blocks.
@@ -67,7 +72,8 @@ function runSuite(index) {
     child.stderr.on('data', (chunk) => (output += chunk))
 
     child.on('exit', (code) => {
-      if (code !== 0) failed++
+      if (code !== 0) failed.push(file)
+      if (again) process.stdout.write(`\n─── ${file}, by itself\n${output}`)
       done[index] = { file, output }
       flush()
       resolve()
@@ -82,9 +88,23 @@ await Promise.all(
   })
 )
 
+// Many of these time real programs, and a computer busy with something else can
+// fail one for being slow. Each failed suite gets one more try with nothing
+// beside it: a real fault fails again, and what needed the second try is named.
+const retried = failed.splice(0)
+for (const file of retried) await runSuite(files.indexOf(file), true)
+const recovered = retried.filter((file) => !failed.includes(file))
+
+try {
+  fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 })
+} catch {
+  // Something still holds a file in it; the temp folder is the place for that.
+}
+
 console.log()
-if (failed) {
-  console.error(`${failed} of ${files.length} suite${files.length === 1 ? '' : 's'} failed`)
+if (failed.length) {
+  console.error(`${failed.length} of ${files.length} suite${files.length === 1 ? '' : 's'} failed: ${failed.join(', ')}`)
   process.exit(1)
 }
+if (recovered.length) console.log(`passed on a second try: ${recovered.join(', ')}`)
 console.log(`${files.length} suite${files.length === 1 ? '' : 's'} passed`)

@@ -143,13 +143,21 @@ await checkAsync('a remote that wants credentials fails instead of asking', asyn
   assert.ok(Date.now() - started < 30_000, 'it gave up rather than waiting')
 })
 
-/** A clone whose remote takes a second and a half to answer, so a fetch is certainly still running. */
-const slowClone = (name) => {
+const started = (dir) => `${dir}.started`.replace(/\\/g, '/')
+/** Until the slow fetch is really running: on a busy machine that is well over a fixed wait. */
+const running = async (dir) => {
+  for (let i = 0; i < 600 && !fs.existsSync(started(dir)); i++) await new Promise((r) => setTimeout(r, 25))
+  assert.ok(fs.existsSync(started(dir)), 'the slow fetch started')
+}
+
+/** A clone whose remote takes a while to answer, so a fetch is certainly still running. */
+const slowClone = (name, seconds = 1.5) => {
   const dir = path.join(out, name)
   git(out, 'clone', '-q', bare, dir)
   // `ext::` runs a command as the transport; it is off unless a repository allows it.
   git(dir, 'config', 'protocol.ext.allow', 'always')
-  git(dir, 'remote', 'set-url', 'origin', `ext::sh -c sleep% 1.5;% git-upload-pack% '${bare}'`)
+  // It leaves a file as it starts, so a test can wait for that and not for a time.
+  git(dir, 'remote', 'set-url', 'origin', `ext::sh -c touch% '${started(dir)}';% sleep% ${seconds};% git-upload-pack% '${bare}'`)
   return dir
 }
 
@@ -157,7 +165,7 @@ await checkAsync('local work does not wait for a background fetch', async () => 
   const slow = slowClone('slow-local')
   const order = []
   const fetched = G.backgroundFetch(slow, 0).then((res) => order.push(`fetch:${res.status}`))
-  await new Promise((r) => setTimeout(r, 200))
+  await running(slow)
   const tagged = G.addTag(slow, 'HEAD', 'not-waiting').then((res) => order.push(`tag:${res.ok}`))
   await Promise.all([fetched, tagged])
   assert.deepEqual(order, ['tag:true', 'fetch:fetched'], 'a tag touches nothing a fetch writes')
@@ -167,7 +175,7 @@ await checkAsync('a peek waits for a fetch already running in the same checkout'
   const slow = slowClone('slow-peek')
   const order = []
   const fetched = G.backgroundFetch(slow, 0).then((res) => order.push(`fetch:${res.status}`))
-  await new Promise((r) => setTimeout(r, 200))
+  await running(slow)
   const peeked = G.peek(slow).then((res) => order.push(`peek:${res.ok}`))
   await Promise.all([fetched, peeked])
   assert.deepEqual(order, ['fetch:fetched', 'peek:true'], 'two fetches never write the same refs at once')
@@ -175,16 +183,18 @@ await checkAsync('a peek waits for a fetch already running in the same checkout'
 
 await checkAsync('a fetch still waiting for its turn is called off when you press a button', async () => {
   // Both lanes busy with slow fetches elsewhere, so this one queues.
-  const busy = [slowClone('slow-lane-1'), slowClone('slow-lane-2')].map((dir) => G.backgroundFetch(dir, 0))
+  const lanes = [slowClone('slow-lane-1', 8), slowClone('slow-lane-2', 8)]
   const mine = path.join(out, 'queued')
   git(out, 'clone', '-q', bare, mine)
-  await new Promise((r) => setTimeout(r, 200))
+  const busy = lanes.map((dir) => G.backgroundFetch(dir, 0))
+  let lanesDone = false
+  void Promise.race(busy).then(() => (lanesDone = true))
+  await Promise.all(lanes.map(running))
   const queued = G.backgroundFetch(mine, 0)
   await new Promise((r) => setTimeout(r, 400))
-  const started = Date.now()
   const peeked = await G.peek(mine)
   assert.ok(peeked.ok, peeked.error)
-  assert.ok(Date.now() - started < 1200, 'the peek did not wait behind the other projects')
+  assert.ok(!lanesDone, 'the peek did not wait behind the other projects')
   assert.equal((await queued).status, 'skipped', 'the queued fetch never ran')
   await Promise.all(busy)
 })

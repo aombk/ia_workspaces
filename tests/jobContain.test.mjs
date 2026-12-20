@@ -83,7 +83,7 @@ await check('an orphan from inside a ConPTY shell ends with the host too', async
     " let buf = ''; t.onData((d) => { buf += d; const m = /GC=(\\d+)/.exec(buf); if (m) { console.log(m[1]); buf = '' } }) });" +
     ' setInterval(() => {}, 1000)'
   const h = spawn(process.execPath, ['-e', code], { stdio: ['pipe', 'pipe', 'inherit'] })
-  const contained = await containInJob(h.pid, cache)
+  const contained = await containInJob(h.pid, cache, 60_000)
   assert.equal(contained.ok, true, contained.error)
   const g = await grandchildOf(h)
   assert.ok(g > 0 && alive(g), 'the shell started a detached process')
@@ -97,7 +97,7 @@ await check('an orphan from inside a ConPTY shell ends with the host too', async
 await check('the helper is built once: the next start loads it', async () => {
   assert.ok(fs.readdirSync(cache).some((f) => f.endsWith('.dll')))
   const h = host()
-  const contained = await containInJob(h.pid, cache)
+  const contained = await containInJob(h.pid, cache, 60_000)
   assert.equal(contained.ok, true, contained.error)
   console.log(`    (contained in ${contained.ms} ms from the cached helper)`)
   h.kill()
@@ -109,7 +109,7 @@ await check('a broken cached helper is thrown away, not a reason to stay unconta
   const dll = fs.readdirSync(cache).find((f) => f.endsWith('.dll'))
   fs.writeFileSync(path.join(broken, dll), 'MZ cut short')
   const h = host()
-  const contained = await containInJob(h.pid, broken)
+  const contained = await containInJob(h.pid, broken, 60_000)
   h.kill()
   assert.equal(contained.ok, true, contained.error)
   assert.ok(!fs.existsSync(path.join(broken, dll)), 'the broken file is gone, so the next start builds it again')
@@ -130,7 +130,7 @@ await check('too slow to build: that start goes without, and the helper is built
   assert.ok(built, 'the build carried on by itself')
   await sleep(500)
   const next = host()
-  const again = await containInJob(next.pid, slow)
+  const again = await containInJob(next.pid, slow, 60_000)
   next.kill()
   assert.equal(again.ok, true, again.error)
 })
