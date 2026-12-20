@@ -2,26 +2,7 @@
 
 All notable changes to this project.
 
-## [Unreleased]
-
-### Fixed
-
-- **A file an agent shows you opens in the agent's own workspace.** It opened in
-  whichever workspace was on screen. An agent in another workspace no longer
-  switches you to it either, when what it shows already has a tab there.
-- **`iaw open --pane git`** and the other pane names work. The command asked for a
-  path instead.
-
-## [1.4.2] — 2026-12-20
-
-### Fixed
-
-- **Pictures open in the reader.** An image an agent showed you, or one opened
-  from the list of files it wrote, gave "not a UTF-8 text file". It is now shown
-  fitted to the tab; click it for full size. Opening the same picture again goes
-  to the tab it already has and shows the file as it is now.
-
-## [1.4.1] — 2026-12-19
+## [1.4.3] — 2026-12-20
 
 ### Added
 
@@ -354,6 +335,15 @@ All notable changes to this project.
 
 ### Fixed
 
+- **A file an agent shows you opens in the agent's own workspace.** It opened in
+  whichever workspace was on screen. An agent in another workspace no longer
+  switches you to it either, when what it shows already has a tab there.
+- **`iaw open --pane git`** and the other pane names work. The command asked for a
+  path instead.
+- **Pictures open in the reader.** An image an agent showed you, or one opened
+  from the list of files it wrote, gave "not a UTF-8 text file". It is now shown
+  fitted to the tab; click it for full size. Opening the same picture again goes
+  to the tab it already has and shows the file as it is now.
 - On Linux and macOS the app could close by itself while shrinking a project's
   git history.
 - **A reloaded window kept OpenCode's screen but not its mouse.** When a
