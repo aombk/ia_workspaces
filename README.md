@@ -350,6 +350,10 @@ release. It turned out to solve problems other people have too, so here it is.
   linked to knows about it. A link that matches nothing says so rather than
   creating a file nobody meant to make.
 
+- **Pictures**, fitted to the tab; click one for full size. This is where an
+  image an agent shows you with `iaw open` lands. Opening the same one again
+  goes to the tab it has and reads the file again.
+
 - **PDFs, read where the notes are read.** Right-click one in the file tree —
   *Open PDF* — and it opens in the reader beside what you were looking at: a
   datasheet, a spec, a drawing set, the things you read next to the code rather

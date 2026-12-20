@@ -61,7 +61,9 @@ import {
   isWindows,
   joinPath,
   MAC_TRAFFIC_LIGHTS,
+  samePath,
 } from '../shared/platform'
+import { isImagePath } from '../shared/images'
 import { isWslPath, wslDistroOf } from '../shared/wsl'
 import { DomZoom } from './auxPane'
 import { initUsageMonitor, renderUsage } from './ui/usageMonitor'
@@ -1572,11 +1574,24 @@ const actions: UiActions = {
     // shape for all of it. Splitting also spent the space of the thing you
     // opened it *from*, which is usually the file tree you are still walking.
     //
-    // Never reused, unlike the editor: opening a second PDF is not two views of
-    // one file that could disagree, it is two documents, and folding the second
-    // into the first would close the one you were reading. Each gets a tab; the
-    // tab strip is where you go back.
-    //
+    // A second document never takes the place of the first: each gets a tab,
+    // and the tab strip is where you go back. The same picture again is not a
+    // second document, though. An agent shows the same render each time it
+    // makes it, so the tab it has is shown, with the file read again.
+    if (isImagePath(path)) {
+      const platform = backend().capabilities.platform
+      // An agent writes `C:/a/b.png` as often as it writes `C:\a\b.png`.
+      const plain = (p: string): string => (isWindows(platform) ? p.replace(/\\/g, '/') : p)
+      const open = findPane(
+        (p) => p.kind === 'reader' && !!p.file && samePath(platform, plain(p.file), plain(path)),
+        workspace.id
+      )
+      if (open) {
+        actions.jumpToPane(open.workspaceId, open.paneId)
+        window.dispatchEvent(new CustomEvent('reader-reload', { detail: { paneId: open.paneId } }))
+        return
+      }
+    }
     // The file is on the pane from birth for the reason `addTabWith` exists —
     // set it a line later and the reader has already decided what it is
     // showing.

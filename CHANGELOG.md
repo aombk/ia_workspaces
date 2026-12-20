@@ -2,6 +2,15 @@
 
 All notable changes to this project.
 
+## [Unreleased]
+
+### Fixed
+
+- **Pictures open in the reader.** An image an agent showed you, or one opened
+  from the list of files it wrote, gave "not a UTF-8 text file". It is now shown
+  fitted to the tab; click it for full size. Opening the same picture again goes
+  to the tab it already has and shows the file as it is now.
+
 ## [1.4.1] — 2026-12-19
 
 ### Added

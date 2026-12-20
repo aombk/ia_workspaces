@@ -29,6 +29,7 @@ import { encodeDocumentPath, isDocumentPath } from '../shared/docs'
 import { encodeMediaPath, isMediaPath, mediaKind } from '../shared/media'
 import { joinPath } from '../shared/platform'
 import { isFontPath } from '../shared/fonts'
+import { isImagePath } from '../shared/images'
 import { FontView } from './fontView'
 import { showToast } from './ui/toast'
 import type { AuxPane } from './auxPane'
@@ -69,6 +70,10 @@ export class ReaderPane implements AuxPane {
   private media: HTMLMediaElement | null = null
   /** The font view, when this file is a font. */
   private fontView: FontView | null = null
+  /** Opening a file whose tab is already there: that tab is shown, read again. */
+  private readonly onReloadEvent = (e: Event): void => {
+    if ((e as CustomEvent<{ paneId: string }>).detail?.paneId === this.paneId) void this.load()
+  }
 
   constructor(
     readonly paneId: string,
@@ -129,6 +134,7 @@ export class ReaderPane implements AuxPane {
       void backend().openExternal(href)
     })
 
+    window.addEventListener('reader-reload', this.onReloadEvent)
     void this.load()
   }
 
@@ -239,6 +245,11 @@ export class ReaderPane implements AuxPane {
 
     if (isFontPath(this.path)) {
       this.showFont()
+      return
+    }
+
+    if (isImagePath(this.path)) {
+      this.showImage()
       return
     }
 
@@ -492,6 +503,44 @@ export class ReaderPane implements AuxPane {
     void this.fontView.show(this.path, true)
   }
 
+  /**
+   * A picture: the whole of it, and at its own size after a click.
+   *
+   * The time is in the address because the same address is answered from memory,
+   * so a render saved over the last one would go on showing the last one.
+   */
+  private showImage(): void {
+    this.body.classList.remove('markdown', 'document', 'media')
+    this.body.classList.add('image')
+
+    const img = document.createElement('img')
+    img.className = 'reader-image'
+    img.alt = this.path
+    img.draggable = false
+    img.title = 'Click for full size'
+    img.addEventListener('click', (e) => {
+      const before = img.getBoundingClientRect()
+      const x = (e.clientX - before.left) / before.width
+      const y = (e.clientY - before.top) / before.height
+      const full = img.classList.toggle('full')
+      img.title = full ? 'Click to fit' : 'Click for full size'
+      // The spot that was clicked is the one wanted up close.
+      this.body.scrollLeft = img.offsetWidth * x - this.body.clientWidth / 2
+      this.body.scrollTop = img.offsetHeight * y - this.body.clientHeight / 2
+    })
+    img.addEventListener('error', () => {
+      if (this.disposed || !img.isConnected) return
+      const problem = document.createElement('div')
+      problem.className = 'reader-error'
+      problem.textContent =
+        'This picture could not be shown. The file may be missing, damaged or still being written. ' +
+        'Reload tries again.'
+      this.body.replaceChildren(problem)
+    })
+    img.src = backend().imageUrl(this.path, Date.now())
+    this.body.replaceChildren(img)
+  }
+
   private teardownFonts(): void {
     this.fontView?.reset()
     this.fontView = null
@@ -516,6 +565,7 @@ export class ReaderPane implements AuxPane {
 
   dispose(): void {
     this.disposed = true
+    window.removeEventListener('reader-reload', this.onReloadEvent)
     // Whoever mounted the pane drops its element, and for ordinary DOM that is
     // the end of it. The viewer is the exception, and the reason it is worth a
     // line here: an element merely detached still owns everything described in

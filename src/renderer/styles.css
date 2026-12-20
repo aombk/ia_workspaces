@@ -3887,6 +3887,27 @@ kbd {
   text-overflow: ellipsis;
 }
 
+/* A picture. Centred with margins and not with `justify-content`, which puts
+   the left and top of one larger than the pane where no scrollbar reaches. */
+.reader-body.image {
+  display: flex;
+  padding: 0;
+}
+
+.reader-image {
+  flex: none;
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  cursor: zoom-in;
+}
+
+.reader-image.full {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+
 /* Sound and video. Centred rather than stretched: a video scaled past its own
    pixels is worse than one sitting in the middle of the pane, and an audio
    element has a fixed height whatever you tell it. */
