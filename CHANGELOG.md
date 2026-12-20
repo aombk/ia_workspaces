@@ -2,6 +2,16 @@
 
 All notable changes to this project.
 
+## [Unreleased]
+
+### Fixed
+
+- **A file an agent shows you opens in the agent's own workspace.** It opened in
+  whichever workspace was on screen. An agent in another workspace no longer
+  switches you to it either, when what it shows already has a tab there.
+- **`iaw open --pane git`** and the other pane names work. The command asked for a
+  path instead.
+
 ## [1.4.2] — 2026-12-20
 
 ### Fixed

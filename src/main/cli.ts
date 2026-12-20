@@ -319,6 +319,12 @@ export async function runCli(argv: string[], userDataPath: string): Promise<numb
   }
 
   const args = parseArgs(argv.slice(1))
+  // `open --pane git`, with nothing else to open, names a kind of pane, where
+  // for every other verb `--pane` is the id of one.
+  if (argv[0] === 'open' && args.pane && !args._ && !args.edit && !args.url && !args['pane-kind']) {
+    args['pane-kind'] = args.pane
+    delete args.pane
+  }
   // Claude Code hands a hook its context as JSON on stdin, which is where the
   // session id lives. --id stays available so the verb is testable by hand.
   if (verb === 'session' && !args.id) {
@@ -872,9 +878,7 @@ function buildRequest(method: Method, args: Args, identity: PaneIdentity): Built
     }
 
     case 'open': {
-      // `--pane` already means "act on that pane id" everywhere else, so the
-      // kind of pane to open gets its own flag rather than being overloaded
-      // into a word that would mean two different things depending on the verb.
+      // `--pane KIND` arrives here as this; see where the arguments are read.
       const kind = args['pane-kind']
       if (kind && kind !== 'true') return { value: { ...base, openPane: String(kind) } }
 

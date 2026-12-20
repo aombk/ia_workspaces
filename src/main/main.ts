@@ -526,6 +526,11 @@ function bootApp(): void {
    * first answer is the live one — it changes the moment a window mounts the
    * pane — and the second covers a pane nobody has mounted yet this run.
    */
+  function paneIsOpen(paneId: string): boolean {
+    const doc = hub?.doc as { workspaces?: Array<{ tabs?: Array<{ panes?: Array<{ id: string }> }> }> }
+    return paneOwner.has(paneId) || !!doc?.workspaces?.some((w) => w.tabs?.some((t) => t.panes?.some((p) => p.id === paneId)))
+  }
+
   function windowOfPane(paneId: string): string {
     const drawn = paneOwner.get(paneId)
     if (drawn && windows.get(drawn)) return drawn
@@ -2403,6 +2408,7 @@ function bootApp(): void {
         case 'open': {
           // The window the asking pane is in — `iaw open` from a terminal in a
           // second window opens beside that terminal — or the one in front.
+          if (req.paneId && !paneIsOpen(req.paneId)) return { ok: false, error: 'the pane this came from is closed' }
           const target = req.paneId ? windows.get(windowOfPane(req.paneId)) : windows.focusedForContent()
           if (!target) return { ok: false, error: 'no window is open' }
           const kinds = Object.keys(OPENABLE_PANES)

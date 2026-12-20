@@ -132,8 +132,8 @@ export interface UiActions {
    * built in front of you rather than telling you the address.
    */
   openBrowser(workspaceId: string, url?: string): void
-  /** Show a file read-only, as a split beside the current pane. */
-  openReader(path: string): void
+  /** Show a file read-only, in a tab of that workspace, or of the one on screen. */
+  openReader(path: string, workspaceId?: string): void
   /**
    * Open a file in a new editor tab.
    *

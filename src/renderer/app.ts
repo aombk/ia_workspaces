@@ -1565,9 +1565,8 @@ const actions: UiActions = {
     void syncMountedTab()
   },
 
-  openReader(path) {
-    const workspace = store.activeWorkspace
-    if (!workspace) return
+  openReader(path, workspaceId = store.activeWorkspace?.id) {
+    if (!workspaceId) return
     // A tab of its own, like the canvas and the editor, and never a split of
     // whatever you happened to be in. A document is read whole — pages, a
     // viewer's own toolbar, a video's picture — and half a pane is the wrong
@@ -1583,8 +1582,13 @@ const actions: UiActions = {
       // An agent writes `C:/a/b.png` as often as it writes `C:\a\b.png`.
       const plain = (p: string): string => (isWindows(platform) ? p.replace(/\\/g, '/') : p)
       const open = findPane(
-        (p) => p.kind === 'reader' && !!p.file && samePath(platform, plain(p.file), plain(path)),
-        workspace.id
+        (p) =>
+          p.kind === 'reader' &&
+          !!p.file &&
+          samePath(platform, plain(p.file), plain(path)) &&
+          // One in another window cannot be told from here to read it again.
+          store.ownsTab(store.tabOfPane(p.id)!),
+        workspaceId
       )
       if (open) {
         actions.jumpToPane(open.workspaceId, open.paneId)
@@ -1595,7 +1599,7 @@ const actions: UiActions = {
     // The file is on the pane from birth for the reason `addTabWith` exists —
     // set it a line later and the reader has already decided what it is
     // showing.
-    store.addTabWith(workspace.id, 'reader', { file: path })
+    store.addTabWith(workspaceId, 'reader', { file: path })
     void syncMountedTab()
   },
 
@@ -1696,11 +1700,15 @@ const actions: UiActions = {
       if (window) void backend().windows?.focus(window.id, { paneId })
       return
     }
-    store.setActiveWorkspace(workspaceId)
+    // An agent in a workspace that is not on screen asked for this: ready there,
+    // and what you are looking at stays.
+    const behind = agentAsked && store.activeWorkspace?.id !== workspaceId
+    if (!behind) store.setActiveWorkspace(workspaceId)
     if (tab) {
       store.setActiveTab(workspaceId, tab.id)
       store.setActivePane(tab.id, paneId)
     }
+    if (behind) return
     store.clearAttention(paneId)
     store.markPaneNotificationsRead(paneId)
     void syncMountedTab()
@@ -1869,7 +1877,7 @@ function syncDockedTree(): void {
         showToast('Workspace folder changed', folder)
       },
       workspaceRoot: () => store.workspaces.find((w) => w.id === workspaceId)?.cwd ?? '',
-      openReader: (path) => openForWorkspace(workspaceId, () => actions.openReader(path)),
+      openReader: (path) => openForWorkspace(workspaceId, () => actions.openReader(path, workspaceId)),
       openEditorTab: (path) => openForWorkspace(workspaceId, () => actions.openEditor(workspaceId, path)),
       openCanvasTab: (path) => openForWorkspace(workspaceId, () => actions.openCanvas(workspaceId, path)),
       openInEditor: (path) => openInEditor(path),
@@ -2064,9 +2072,22 @@ function wireAlerts(): void {
  * close like any other.
  */
 function openView(req: OpenViewRequest): void {
-  // The asking pane's workspace, falling back to the active one for a caller
-  // that is not in a pane at all — a script run from an outside shell.
-  const workspaceId = store.workspaceOfPane(req.paneId)?.id ?? store.activeWorkspace?.id
+  agentAsked = true
+  try {
+    showView(req)
+  } finally {
+    agentAsked = false
+  }
+}
+
+/** While `iaw open` is being answered: a jump must not change the workspace on screen. */
+let agentAsked = false
+
+function showView(req: OpenViewRequest): void {
+  // The asking pane's workspace. The active one only for a caller that is not
+  // in a pane at all — a script run from an outside shell — and never for a
+  // pane that has gone, whose files are nothing to do with what is on screen.
+  const workspaceId = (req.paneId ? store.workspaceOfPane(req.paneId) : store.activeWorkspace)?.id
   if (!workspaceId) return
 
   if (req.openPane) {
@@ -2106,7 +2127,7 @@ function openView(req: OpenViewRequest): void {
     ? req.target
     : joinPath(platform, cwd, req.target)
   if (req.edit) actions.openEditor(workspaceId, full)
-  else actions.openReader(full)
+  else actions.openReader(full, workspaceId)
 }
 
 function handleAlert(alert: TerminalAlert): void {
