@@ -2,8 +2,10 @@
 #
 # - Every push to main: typecheck, tests, installer. The installer is kept as a
 #   downloadable "artifact" on the run's page for a week, to try before releasing.
-# - Publishing a release on GitHub: the same build, and ia_workspaces-setup.exe
-#   is attached to that release (replacing one already there with that name).
+# - A version tag pushed by `npm run release`: the same build, attached to that
+#   version's draft release, unless the release already has an installer: the
+#   one built (and, once there is a certificate, signed) on the Windows PC is
+#   kept. Publishing the draft starts nothing.
 # - "Run workflow" button on the Actions tab: the same as a push, on demand.
 #
 # It runs build_windows.bat, the same script used on the Windows PC, so a
@@ -13,8 +15,7 @@ name: Windows build
 on:
   push:
     branches: [main]
-  release:
-    types: [published]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -55,9 +56,16 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Attach the installer to the release
-        if: github.event_name == 'release'
+      - name: Attach the installer to the release, if it has none
+        if: github.ref_type == 'tag'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" build/ia_workspaces-setup.exe --clobber
+          TAG: ${{ github.ref_name }}
+        run: |
+          for i in $(seq 1 30); do gh release view "$TAG" >/dev/null 2>&1 && break; echo "waiting for the release $TAG to be created"; sleep 10; done
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx ia_workspaces-setup.exe; then
+            echo "The release already has an installer; kept that one."
+          else
+            gh release upload "$TAG" build/ia_workspaces-setup.exe
+          fi

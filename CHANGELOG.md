@@ -10,6 +10,15 @@ All notable changes to this project.
   sidebar and tab strip and save every workspace to disk several times a
   second. Titles now reach the window at most a few times a second and are
   saved within half a minute.
+- **The workspace file is written without holding up the terminals.** The wait
+  for the disk used to happen on the thread that passes every pane's output on.
+- **The git pane runs git only when something in the project changed** (Windows
+  and macOS), instead of every 2.5 seconds; at least every 30 seconds anyway.
+  Its status no longer takes git's index lock, so an agent's own `git add` at
+  the same moment no longer fails on `index.lock`.
+- **Releases start as drafts** and are made public with
+  `npm run release -- --publish` once GitHub has attached the Windows and Linux
+  files. GitHub no longer replaces the installer built on the Windows PC.
 
 ### Fixed
 

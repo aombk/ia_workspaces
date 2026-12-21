@@ -704,8 +704,11 @@ git commit -am "1.1.0" && git push
 # 2. build, on each machine that can sign for its platform
 build_windows.bat        # or ./build_macos.sh on the Mac
 
-# 3. publish
-npm run release          # tag v1.1.0, push it, create the release with build/* on it
+# 3. a draft release
+npm run release          # tag v1.1.0, push it, create a draft with build/* on it
+
+# 4. public, once GitHub's Windows and Linux files are on it
+npm run release -- --publish
 ```
 
 `build_windows.bat` builds and nothing else — it typechecks, tests, packages and
@@ -723,17 +726,23 @@ is not the code in the release.
 
 The **second platform** needs no different command. macOS builds on the Mac that
 can sign and notarize it, and running `npm run release` there finds the release
-already exists and uploads into it rather than creating a second one.
+already exists and uploads into it rather than creating a second one. Do it
+before `--publish`, or after: a public release takes the Mac file too.
 
-**Linux needs no machine of yours.** Publishing a release makes GitHub build the
-AppImage and the `tar.gz` and attach them, as it does the Windows installer
-(`.github/workflows/`). Both also build on every push to `main`, and the files
-are on the run's page for a week.
+**Linux needs no machine of yours.** The pushed tag makes GitHub build the
+AppImage and the `tar.gz` and attach them to the draft (`.github/workflows/`).
+It builds the Windows installer as well, and attaches it only if the release
+has none, so the one built on the Windows PC is the one shipped. Both also
+build on every push to `main`, and the files are on the run's page for a week.
+
+The release stays a **draft** until `--publish`, which waits for the Windows
+and Linux files and then makes it public. Nobody can download a version that
+is missing half its files, and the in-app update check does not see it yet.
 
 ```bash
 npm run release -- --dry-run   # say what it would do, touch nothing
-npm run release -- --draft     # create it unpublished, to look at first
 npm run release -- --assets    # upload build/ into an existing release only
+npm run release -- --publish   # wait for GitHub's files, then make it public
 ```
 
 **The in-app check reads the same releases.** `main/updates.ts` asks

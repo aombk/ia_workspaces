@@ -2,7 +2,8 @@
 #
 # - Every push to main: typecheck, tests, both files, and the app started once.
 #   They are kept as a downloadable "artifact" on the run's page for a week.
-# - Publishing a release on GitHub: the same build, attached to that release.
+# - A version tag pushed by `npm run release`: the same build, attached to that
+#   version's draft release.
 # - "Run workflow" button on the Actions tab: the same as a push, on demand.
 #   With a tag typed in, that release's code is built and attached to it.
 #
@@ -14,8 +15,7 @@ name: Linux build
 on:
   push:
     branches: [main]
-  release:
-    types: [published]
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
@@ -26,7 +26,7 @@ permissions:
   contents: write # needed to attach the files to a release
 
 env:
-  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
 
 jobs:
   linux:
@@ -73,4 +73,6 @@ jobs:
         if: env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" build/ia_workspaces.AppImage build/ia_workspaces-linux.tar.gz --clobber
+        run: |
+          for i in $(seq 1 30); do gh release view "$TAG" >/dev/null 2>&1 && break; echo "waiting for the release $TAG to be created"; sleep 10; done
+          gh release upload "$TAG" build/ia_workspaces.AppImage build/ia_workspaces-linux.tar.gz --clobber

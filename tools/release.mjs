@@ -19,11 +19,16 @@
  * the release either exists for this tag or it does not, and the answer is asked
  * of GitHub rather than remembered.
  *
+ * **A draft until everything is on it.** The release is created unpublished, so
+ * nobody downloads a version with half its files. The tag push makes GitHub
+ * build Windows and Linux and attach them; the Mac adds its file with a second
+ * run; `--publish` then checks what is there and makes it public.
+ *
  * Usage:
- *   npm run release                 tag, push, create or update the release
+ *   npm run release                 tag, push, create the draft or upload into it
  *   npm run release -- --dry-run    say what it would do and touch nothing
- *   npm run release -- --draft      create it unpublished, to look at first
  *   npm run release -- --assets     upload build/ into an existing release only
+ *   npm run release -- --publish    wait for GitHub's files, then publish the draft
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -35,8 +40,8 @@ const buildDir = path.join(root, 'build')
 
 const args = process.argv.slice(2)
 const dryRun = args.includes('--dry-run')
-const draft = args.includes('--draft')
 const assetsOnly = args.includes('--assets')
+const publish = args.includes('--publish')
 
 const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
 const tag = `v${version}`
@@ -60,6 +65,46 @@ function fail(problem, remedy) {
   console.error(`\n[release] ${problem}`)
   if (remedy) console.error(`          ${remedy}`)
   process.exit(1)
+}
+
+// ------------------------------------------------------------------ publish
+
+/** The files every release must carry before it is made public. */
+const REQUIRED = ['ia_workspaces-setup.exe', 'ia_workspaces.AppImage', 'ia_workspaces-linux.tar.gz']
+
+if (publish) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const view = () => JSON.parse(run('gh', ['release', 'view', tag, '--json', 'isDraft,assets,url']))
+  let release
+  try {
+    release = view()
+  } catch {
+    fail(`there is no release for ${tag}.`, 'npm run release   — to create the draft first.')
+  }
+  if (!release.isDraft) {
+    console.log(`\n[release] ${tag} is already public: ${release.url}\n`)
+    process.exit(0)
+  }
+  // GitHub's builds take a few minutes after the tag is pushed.
+  const missing = () => REQUIRED.filter((name) => !release.assets.some((a) => a.name === name))
+  for (let waited = 0; missing().length && waited < 20 * 60_000; waited += 20_000) {
+    console.log(`  waiting for ${missing().join(', ')}`)
+    await sleep(20_000)
+    release = view()
+  }
+  if (missing().length) {
+    fail(`still missing after 20 minutes: ${missing().join(', ')}`, 'See the Actions tab on GitHub for the failed build.')
+  }
+  const mac = release.assets.some((a) => a.name.endsWith('.dmg'))
+  console.log(`\n  on the release: ${release.assets.map((a) => a.name).join(', ')}`)
+  if (!mac) console.log('  no Mac file — it can still be added after, with npm run release on the Mac')
+  if (dryRun) {
+    console.log('\n[release] --dry-run: not published.\n')
+    process.exit(0)
+  }
+  run('gh', ['release', 'edit', tag, '--draft=false', '--latest'])
+  console.log(`\n  published ${tag}\n  ${release.url.replace('/untagged-', '/tag/')}\n`)
+  process.exit(0)
 }
 
 // ------------------------------------------------------------------ preflight
@@ -199,9 +244,12 @@ if (!exists && !assetsOnly) {
     '--notes',
     notes,
     '--verify-tag',
-    ...(draft ? ['--draft'] : []),
+    '--draft',
   ])
-  console.log('  created the release')
+  console.log('  created the release, as a draft')
+  console.log('  GitHub now builds Windows and Linux and attaches them (a few minutes).')
+  console.log('  Mac: npm run release on the Mac adds its file.')
+  console.log('  Then: npm run release -- --publish')
 } else {
   if (!exists) fail(`there is no release for ${tag} yet.`, 'Drop --assets to create it.')
   // `--clobber` so re-running after a rebuild replaces the file rather than
