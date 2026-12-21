@@ -178,6 +178,9 @@ interface Session {
    */
   pendingCommand: string | null
   pendingCommandTimer: NodeJS.Timeout | null
+  /** When the window was last told the title, and the newer one waiting to be. */
+  titleSentAt: number
+  titleTimer: NodeJS.Timeout | null
   /** The line this app typed itself, until the shell reports it back. */
   autoCommand: string | null
   /**
@@ -632,6 +635,8 @@ export class PtyManager {
         ? forkCommand(req.forkSession, Date.now())
         : (this.takeStart(req.paneId, req.shell) ?? resumeCommand(req.resumeSession, Date.now())),
       pendingCommandTimer: null,
+      titleSentAt: 0,
+      titleTimer: null,
       autoCommand: null,
       replaying: false,
     }
@@ -643,7 +648,7 @@ export class PtyManager {
         const clean = title.trim()
         if (clean && clean !== session.title) {
           session.title = clean
-          this.hooks.onMeta({ paneId: session.id, title: clean })
+          this.sendTitle(session)
         }
       },
       onCwd: (cwd) => {
@@ -817,6 +822,8 @@ export class PtyManager {
     if (session.pendingCommandTimer) clearTimeout(session.pendingCommandTimer)
     session.pendingCommandTimer = null
     session.pendingCommand = null
+    if (session.titleTimer) clearTimeout(session.titleTimer)
+    session.titleTimer = null
     this.flush(session)
     this.activity.stop(session.id)
     // Whatever the agent last declared died with it. Left in place, a pane
@@ -1092,10 +1099,32 @@ export class PtyManager {
    * session that is gone — re-registering a dead shell in the pid map, or
    * typing a resume line into whatever holds the pane's id next.
    */
+  /**
+   * At most a few titles a second reach the window, the newest always last.
+   *
+   * An agent animates its title while it works, and each frame used to redraw
+   * the sidebar and the tab strip and send the whole saved document round.
+   */
+  private sendTitle(session: Session): void {
+    if (session.titleTimer) return
+    const wait = session.titleSentAt + PtyManager.TITLE_EVERY_MS - Date.now()
+    const send = (): void => {
+      session.titleTimer = null
+      session.titleSentAt = Date.now()
+      if (!session.exited) this.hooks.onMeta({ paneId: session.id, title: session.title })
+    }
+    if (wait <= 0) send()
+    else session.titleTimer = setTimeout(send, wait)
+  }
+
+  private static readonly TITLE_EVERY_MS = 400
+
   private retire(s: Session): void {
     s.exited = true
     if (s.flushTimer) clearTimeout(s.flushTimer)
     s.flushTimer = null
+    if (s.titleTimer) clearTimeout(s.titleTimer)
+    s.titleTimer = null
     this.cancelPendingCommand(s)
     this.commandStopped(s)
   }

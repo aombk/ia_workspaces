@@ -273,16 +273,19 @@ export function startControlServer(
     // let go of it. Registered per request; cleared once it has answered.
     const aborts = new Set<() => void>()
 
-    socket.on('data', (chunk) => {
-      buffer += chunk.toString('utf8')
-      if (buffer.length > MAX_LINE) {
-        socket.destroy()
-        return
-      }
+    // Decoded by the socket, which keeps a character split across two chunks
+    // whole; decoding each chunk alone garbled it.
+    socket.setEncoding('utf8')
+    socket.on('data', (chunk: string) => {
+      buffer += chunk
       let index: number
       while ((index = buffer.indexOf('\n')) !== -1) {
         const line = buffer.slice(0, index).trim()
         buffer = buffer.slice(index + 1)
+        if (line.length > MAX_LINE) {
+          socket.destroy()
+          return
+        }
         if (!line) continue
         queue = queue.then(async () => {
           const mine = new Set<() => void>()
@@ -294,6 +297,8 @@ export function startControlServer(
           if (!socket.destroyed) socket.write(JSON.stringify(res) + '\n')
         })
       }
+      // The limit is per request: several sent at once may add up to more.
+      if (buffer.length > MAX_LINE) socket.destroy()
     })
 
     const abandon = () => {
@@ -407,6 +412,14 @@ async function respond(
   // `tree` is about the whole app; the rest all act on one pane and have
   // nothing to act on without it.
   if (!PANELESS.has(parsed.method) && !parsed.paneId) return { ok: false, error: 'no pane' }
+
+  // Everything else a pane says is about itself: that it has a session, that
+  // its agent is blocked, a job, a pill, a file to show. Said for another pane,
+  // it is a forgery — one agent marking another as stopped at its limit, and
+  // the app then typing "continue" into that pane with nobody asked.
+  if (!CROSS_PANE.has(parsed.method) && !PANELESS.has(parsed.method) && parsed.paneId && parsed.paneId !== caller) {
+    return { ok: false, error: 'a pane may only report for itself' }
+  }
 
   // One pane reaching into another waits for a person. Asked here, before the
   // handler, so no verb can forget to ask.

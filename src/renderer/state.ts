@@ -567,7 +567,9 @@ class WorkspaceState {
     const incoming = next.doc as PersistedState
     const view = next.from === '' ? null : this.captureView()
 
-    if (this.isOverview || (this.saveTimer === null && this.awaitingAcks === 0)) {
+    // A title waiting for its lazy save is a local edit too: taken whole, the
+    // revision would put the old one back.
+    if (this.isOverview || (this.saveTimer === null && this.lazySaveTimer === null && this.awaitingAcks === 0)) {
       // Nothing changed for this window: its own save, come back as it went.
       if (this.synced && jsonEqual(incoming, this.toSaved())) {
         this.synced = incoming
@@ -852,9 +854,11 @@ class WorkspaceState {
    * Nothing to do when no save is pending, which is nearly always.
    */
   flushNow(): void {
-    if (this.saveTimer === null) return
-    window.clearTimeout(this.saveTimer)
+    if (this.saveTimer === null && this.lazySaveTimer === null) return
+    if (this.saveTimer !== null) window.clearTimeout(this.saveTimer)
+    if (this.lazySaveTimer !== null) window.clearTimeout(this.lazySaveTimer)
     this.saveTimer = null
+    this.lazySaveTimer = null
     try {
       this.send(true)
     } catch {
@@ -2069,9 +2073,12 @@ class WorkspaceState {
       p.cwd = meta.cwd
       changed = true
     }
+    // Shown at once, saved at leisure: a title is redrawn by the program on
+    // every start, and while an agent works it changes several times a second.
+    let titled = false
     if (meta.title !== undefined && meta.title !== p.autoTitle) {
       p.autoTitle = meta.title
-      changed = true
+      titled = true
     }
     // A re-reported id is not nothing: `SessionStart` fires again every time you
     // resume, and `at` is what the fortnight TTL is measured from. Without the
@@ -2096,7 +2103,22 @@ class WorkspaceState {
       changed = true
     }
     if (changed) this.commit()
+    else if (titled) {
+      this.emit()
+      this.saveLater()
+    }
   }
+
+  /** A save within the next half minute, for what is not worth one sooner. */
+  private saveLater(): void {
+    if (this.lazySaveTimer !== null) return
+    this.lazySaveTimer = window.setTimeout(() => {
+      this.lazySaveTimer = null
+      this.save()
+    }, 30_000)
+  }
+
+  private lazySaveTimer: number | null = null
 
   // ---------------------------------------------------------- notifications
 

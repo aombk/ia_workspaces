@@ -744,7 +744,7 @@ function bootApp(): void {
   function iconPath(): string {
     return app.isPackaged
       ? path.join(process.resourcesPath, 'icon.ico')
-      : path.join(__dirname, '..', '..', '..', 'src-tauri', 'icons', 'icon.ico')
+      : path.join(__dirname, '..', '..', '..', 'packaging', 'icons', 'icon.ico')
   }
 
   /**
@@ -1939,6 +1939,8 @@ function bootApp(): void {
     )
     handle(IPC.ptyKill, (_e, id: string) => {
       secrets.forget(id)
+      // A spawn sets it again, for a pane whose shell is only being restarted.
+      paneOwner.delete(id)
       return ptys.kill(id)
     })
     handle(IPC.ptySleep, (_e, id: string) => ptys.sleep(id))

@@ -100,11 +100,8 @@ if (!ok('git', ['merge-base', '--is-ancestor', 'HEAD', `origin/${branch}`])) {
 /**
  * The notes, taken from CHANGELOG.md rather than written here.
  *
- * The section for this version, from its heading to the next one. Fragments in
- * changelog.d are folded into that file by `collect-changelog.mjs`, so a
- * missing section nearly always means that step has not been run — and the
- * release notes would otherwise be silently empty for a version that has a
- * changelog sitting right there.
+ * The section for this version, from its heading to the next one. Refused
+ * when missing: the release notes would otherwise be silently empty.
  */
 function notesFor(v) {
   const text = readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8')
@@ -119,8 +116,8 @@ function notesFor(v) {
 /**
  * The version a `##` heading names, or null if the line is not one.
  *
- * Both spellings, because the file has both: `collect-changelog.mjs` writes
- * `## [1.1.0] — 2026-08-16`, and the first release was written by hand as
+ * Both spellings, because the file has both: releases since have been
+ * headed `## [1.1.0] — 2026-08-16`, and the first release was written by hand as
  * `## 1.0.0`. Matching only the bare form meant this refused every version the
  * generator had produced — with the section sitting right there in the file.
  */
@@ -131,15 +128,7 @@ function headingVersion(line) {
 
 const notes = notesFor(version)
 if (!notes) {
-  const pending = existsSync(path.join(root, 'changelog.d'))
-    ? readdirSync(path.join(root, 'changelog.d')).filter((n) => n.endsWith('.md') && n !== 'README.md')
-    : []
-  fail(
-    `CHANGELOG.md has no "## ${version}" section.`,
-    pending.length
-      ? `node tools/collect-changelog.mjs ${version}   — ${pending.length} fragment${pending.length === 1 ? '' : 's'} waiting in changelog.d/`
-      : 'Add the section, or bump the version in package.json.'
-  )
+  fail(`CHANGELOG.md has no "## ${version}" section.`, 'Add the section, or bump the version in package.json.')
 }
 
 // What is in build/ is what this release ships. Read rather than listed from a

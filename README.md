@@ -697,8 +697,8 @@ sitting in `build/`.
 Four steps, and only the first is typed by hand:
 
 ```bash
-# 1. bump "version" in package.json — the only place a version is written
-npm run changelog        # folds changelog.d/ into CHANGELOG.md under that version
+# 1. bump "version" in package.json — the only place a version is written,
+#    and give CHANGELOG.md a "## [1.1.0] — date" heading over the new notes
 git commit -am "1.1.0" && git push
 
 # 2. build, on each machine that can sign for its platform
@@ -1771,7 +1771,8 @@ docs/          screenshots
 
 ### Why Electron, and only Electron
 
-Two other runtimes were maintained and dropped, both over the same feature:
+Two other runtimes were tried and dropped, both over the same feature (their
+last code is at the git tag `parked-hosts`):
 Wails (Go) could not host a browser pane at all, and Tauri hosted one the OS
 composited *over* the window with no z-order, so it hid whenever a menu, a toast
 or the settings panel was up. Each also meant a second port of the PTY, OSC

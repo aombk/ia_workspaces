@@ -1134,9 +1134,20 @@ export class EditorPane implements AuxPane {
    * already scheduled, so the newer version is the one in front of you. Only
    * **Reload** overrules that, which is the whole reason the button exists.
    */
+  /**
+   * Bumped by every load, so only the latest one lands. Two can overlap — a
+   * file opened while the last one was still being read, or the background
+   * check reloading meanwhile — and the one finishing last is not always the
+   * one asked last: the first file's text then went in under the second's name,
+   * and autosave wrote it there.
+   */
+  private loadToken = 0
+
   private async load(force = false): Promise<void> {
     if (this.disposed) return
     if (this.dirty && !force) return
+    const token = ++this.loadToken
+    const stale = (): boolean => this.disposed || token !== this.loadToken
     this.path = this.resolvePath()
     this.pathLabel.textContent = this.path || 'Untitled'
     this.pathLabel.title = this.path
@@ -1156,18 +1167,23 @@ export class EditorPane implements AuxPane {
     this.conflict = false
     this.conflictBar.hidden = true
 
-    if (this.mode === 'hex') return this.loadBytes()
+    if (this.mode === 'hex') return this.loadBytes(stale)
 
     let text: string
+    // Kept until the read is known to be the latest, then the pane's.
+    let stamp: { mtime: number; size: number } | null = null
     try {
       // Stamped *before* the read, not after: a write landing between the two
       // would otherwise be stamped as though we had read it, and the change
       // would go unnoticed for good. This way the stamp can only be too old,
       // which costs one question and never a silent overwrite.
-      this.stamp = await backend().fileStamp(this.path)
+      stamp = await backend().fileStamp(this.path)
       text = await backend().readText(this.path)
+      if (stale()) return
+      this.stamp = stamp
     } catch (err) {
-      if (this.disposed) return
+      if (stale()) return
+      this.stamp = stamp
       if (isMissing(err)) {
         // Nothing there yet. The editor stays open and empty; the first thing
         // typed is what creates the file.
@@ -1185,7 +1201,7 @@ export class EditorPane implements AuxPane {
         const xml = await backend()
           .files.readJuceXml(this.path)
           .catch(() => null)
-        if (this.disposed) return
+        if (stale()) return
         if (xml !== null) {
           this.format = 'juce'
           this.clearBlock()
@@ -1206,14 +1222,14 @@ export class EditorPane implements AuxPane {
   }
 
   /** The hex view's own read: the bytes, not the text. */
-  private async loadBytes(): Promise<void> {
+  private async loadBytes(stale: () => boolean = () => this.disposed): Promise<void> {
     try {
       const { base64, size, truncated } = await backend().readBytes(this.path)
-      if (this.disposed) return
+      if (stale()) return
       this.clearBlock()
       this.hex.show(decode(base64), size, truncated)
     } catch (err) {
-      if (this.disposed) return
+      if (stale()) return
       this.blocked = messageOf(err)
       this.showBlocked()
     }

@@ -1,10 +1,9 @@
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
-  renameSync,
   watch,
-  writeFileSync,
   type FSWatcher,
 } from 'node:fs'
 import { readDurable, writeDurable } from './durableWrite'
@@ -128,11 +127,13 @@ export class Store {
     try {
       // The unreadable one is kept rather than overwritten: it is the only
       // evidence of what went wrong, and it costs one file.
-      if (existsSync(this.file)) renameSync(this.file, `${this.file}.corrupt`)
+      // Copied rather than moved, so there is no moment without a file.
+      if (existsSync(this.file)) copyFileSync(this.file, `${this.file}.corrupt`)
       // Put the good contents back now, so the next launch finds a good file
       // even if this session never saves — and so the recovery is a fact on the
-      // disk rather than something true only in memory.
-      writeFileSync(this.file, JSON.stringify(parsed, null, 2), 'utf8')
+      // disk rather than something true only in memory. Durably, like every
+      // other write of it: a plain write is how the file was lost before.
+      writeDurable(this.file, JSON.stringify(parsed, null, 2))
     } catch {
       /* the in-memory copy is still correct */
     }

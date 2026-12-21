@@ -1768,10 +1768,14 @@ export class CanvasPane implements AuxPane {
       const up = (): void => {
         el.removeEventListener('pointermove', move)
         el.removeEventListener('pointerup', up)
+        el.removeEventListener('pointercancel', up)
         this.queueSave()
       }
       el.addEventListener('pointermove', move)
       el.addEventListener('pointerup', up)
+      // A drag the system takes away (a touch turned into a scroll, a window
+      // coming in front) ends here; without it the move kept following.
+      el.addEventListener('pointercancel', up)
     })
 
     el.addEventListener('dblclick', (e) => {
@@ -1815,10 +1819,14 @@ export class CanvasPane implements AuxPane {
       const up = (): void => {
         grip.removeEventListener('pointermove', move)
         grip.removeEventListener('pointerup', up)
+        grip.removeEventListener('pointercancel', up)
         this.queueSave()
       }
       grip.addEventListener('pointermove', move)
       grip.addEventListener('pointerup', up)
+      // A drag the system takes away (a touch turned into a scroll, a window
+      // coming in front) ends here; without it the move kept following.
+      grip.addEventListener('pointercancel', up)
     })
 
     // Double-clicking the corner sizes the card to what is in it, which is the

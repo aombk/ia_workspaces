@@ -434,6 +434,20 @@ await check('a message to another pane asks first, then waits for that agent', a
   assert.equal(stolen.stdout, '')
 })
 
+await check('a pane may only report for itself: no session, state, pill or notice for another', async () => {
+  for (const argv of [
+    ['session', '--id', 'forged'],
+    ['report-agent', '--blocked', 'x'],
+    ['notify', '--title', 't', '--body', 'b'],
+    ['status', 'set', '--name', 'n', '--text', 't'],
+  ]) {
+    const res = await cli(argv[0], '--pane', 'other-pane', ...argv.slice(1))
+    assert.equal(res.code, 1, argv.join(' '))
+    assert.match(res.stderr, /only report for itself/, argv.join(' '))
+  }
+  assert.equal(pills.forPane?.('other-pane')?.length ?? 0, 0)
+})
+
 await check("the hook prints the block that keeps the agent going, once, and nothing when empty", async () => {
   approveAnswer = true
   await cli('message', '--pane', PANE, '--text', 'rebase onto main first')

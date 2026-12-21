@@ -73,7 +73,26 @@ export function writeDurable(file: string, text: string, options: DurableOptions
     }
   }
 
-  renameSync(tmp, file)
+  renameWithRetry(tmp, file)
+}
+
+/**
+ * Windows: a virus scanner or a reader can hold the destination for a few
+ * milliseconds, and the rename fails EPERM, EACCES or EBUSY. Tried again a few
+ * times, briefly, before the save counts as failed. See `scrollback.ts`.
+ */
+function renameWithRetry(from: string, to: string): void {
+  for (const wait of [20, 50, 100, 0]) {
+    try {
+      renameSync(from, to)
+      return
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code ?? ''
+      if (!wait || !['EPERM', 'EACCES', 'EBUSY'].includes(code)) throw err
+      // Synchronous like the rest of this write: it runs on quit as well.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait)
+    }
+  }
 }
 
 /**

@@ -2,6 +2,35 @@
 
 All notable changes to this project.
 
+## [Unreleased]
+
+### Changed
+
+- **Less work while agents run.** An agent's animated title used to redraw the
+  sidebar and tab strip and save every workspace to disk several times a
+  second. Titles now reach the window at most a few times a second and are
+  saved within half a minute.
+
+### Fixed
+
+- **The editor could put one file's text under another file's name**, and save
+  it there, when a file was opened while the last one was still loading.
+- **A pane could speak for another**: record a conversation, a blocked state, a
+  notice, a job or a status pill under another pane's name. In the worst case
+  one agent could make the app type "continue" into another pane.
+- **Text through `iaw` could arrive garbled** when a letter outside English was
+  split between two reads.
+- **Saving the workspace file retries** when a virus scanner holds it for a
+  moment, and the rescue of an unreadable file is now written as safely as
+  every other save.
+- A closed browser pane, or a canvas drag the system cancelled, left something
+  running behind it.
+
+### Removed
+
+- The parked Tauri and Wails versions, which were never built. Their last code
+  is at the git tag `parked-hosts`.
+
 ## [1.4.3] — 2026-12-20
 
 ### Added

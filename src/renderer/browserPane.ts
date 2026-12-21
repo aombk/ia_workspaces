@@ -142,6 +142,7 @@ export class BrowserPane implements AuxPane {
   private readonly deviceButton: HTMLButtonElement
   private readonly deviceBadge: HTMLButtonElement
   private deviceTimer: ReturnType<typeof setTimeout> | null = null
+  private resizeWatch: ResizeObserver | null = null
   /** Pointing at an element for an agent: the button, and the note to go with it. */
   private readonly pickButton: HTMLButtonElement
   private readonly pickBar: HTMLDivElement
@@ -401,11 +402,12 @@ export class BrowserPane implements AuxPane {
     listenForDownloads()
     listenForEmulation()
     // A device layout is sized to the pane: done again when the pane resizes.
-    new ResizeObserver(() => {
+    this.resizeWatch = new ResizeObserver(() => {
       if (!this.device) return
       if (this.deviceTimer) clearTimeout(this.deviceTimer)
       this.deviceTimer = setTimeout(() => this.applyDevice(), 150)
-    }).observe(this.views)
+    })
+    this.resizeWatch.observe(this.views)
 
     const start = urls.map(normalise).filter(Boolean).slice(0, MAX_TABS)
     if (!start.length) start.push(normalise(home) || DEFAULT_URL)
@@ -433,6 +435,9 @@ export class BrowserPane implements AuxPane {
   }
 
   dispose(): void {
+    this.resizeWatch?.disconnect()
+    if (this.deviceTimer) clearTimeout(this.deviceTimer)
+    this.deviceTimer = null
     if (panes.get(this.paneId) === this) panes.delete(this.paneId)
     for (const [id, owner] of downloadOwners) if (owner === this) downloadOwners.delete(id)
     for (const tab of this.tabs) tab.view.dispose()
