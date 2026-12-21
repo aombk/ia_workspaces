@@ -1,0 +1,277 @@
+/* ------------------------------------------------------------------ find bar */
+
+.find-bar {
+  flex: none;
+  padding: 6px 10px;
+  background: var(--bg-raised);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Something else wrote to the file this tab is holding. Warn-coloured and
+   sitting between the toolbar and the text, because it is not an error — the
+   file is fine, both versions are fine — but it is the one thing to read before
+   typing another character into the older one. */
+.editor-conflict {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  background: color-mix(in srgb, var(--warn) 14%, var(--bg-raised));
+  border-bottom: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+}
+
+.editor-conflict__text {
+  flex: 1;
+  min-width: 220px;
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--text);
+}
+
+.find-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.find-row + .find-row {
+  margin-top: 6px;
+}
+
+.find-input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 8px;
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.find-input.find-miss {
+  border-color: var(--danger);
+}
+
+.find-count {
+  flex: none;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+  min-width: 5.5em;
+  text-align: right;
+}
+
+.find-btn {
+  flex: none;
+  min-width: 26px;
+}
+
+.find-toggle.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------------- csv/hex */
+
+.csv-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+}
+
+.csv-table {
+  border-collapse: collapse;
+  font-size: calc(12px * var(--ui-text, 1));
+  font-family: 'Cascadia Mono', Consolas, monospace;
+}
+
+.csv-cell,
+.csv-gutter {
+  border: 1px solid var(--border);
+  padding: 3px 8px;
+  text-align: left;
+  white-space: pre;
+  outline: none;
+  vertical-align: top;
+}
+
+/* A value with paragraphs in it, such as a message, wraps in a column of
+   reading width instead of stretching the table a screen wide. */
+.csv-cell {
+  white-space: pre-wrap;
+  max-width: 60ch;
+  overflow-wrap: anywhere;
+}
+
+.csv-cell:focus {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+thead .csv-cell {
+  position: sticky;
+  top: 0;
+  background: var(--bg-raised);
+  font-weight: 600;
+  z-index: 1;
+}
+
+/* Row numbers: the one column that is not the file's own data. */
+.csv-gutter {
+  position: sticky;
+  left: 0;
+  background: var(--bg-raised);
+  color: var(--text-faint);
+  text-align: right;
+  user-select: none;
+}
+
+.csv-note {
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+  padding: 8px 4px 0;
+}
+
+.hex-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.5;
+  user-select: text;
+}
+
+.hex-row {
+  display: flex;
+  gap: 16px;
+  white-space: pre;
+}
+
+.hex-offset {
+  color: var(--text-faint);
+}
+
+.hex-bytes {
+  color: var(--text);
+}
+
+.hex-ascii {
+  color: var(--text-dim);
+}
+
+.hex-view:focus {
+  outline: none;
+}
+
+.hex-cell {
+  cursor: text;
+}
+
+/* The byte the keyboard is on, and its twin in the other column. */
+.hex-at {
+  background: var(--accent);
+  color: var(--bg);
+  border-radius: var(--radius-sm);
+}
+
+.hex-echo {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-sm);
+}
+
+/* Changed and not yet written. Colour rather than a mark: in a wall of hex,
+   a differently coloured pair of digits is the only thing that reads. */
+.hex-changed {
+  color: var(--warn, #e0af68);
+  font-weight: 700;
+}
+
+/* Autosave's only visible surface. Quiet by default — it is confirming that
+   nothing is wrong — and coloured only when something is. */
+.notes-status {
+  flex: none;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+  letter-spacing: 0.01em;
+}
+
+.notes-status[data-state='failed'],
+.notes-status[data-state='blocked'] {
+  color: var(--danger);
+}
+
+/* The autosave switch. On is the quiet state and off is the loud one: off is
+   the one where walking away loses work, so it is the one that has to catch
+   your eye. */
+.reader-btn.on {
+  border-color: var(--ok, #9ece6a);
+  color: var(--ok, #9ece6a);
+}
+
+.reader-btn.off {
+  border-color: var(--warn, #e0af68);
+  color: var(--warn, #e0af68);
+  font-weight: 600;
+}
+
+.reader-btn.on::before,
+.reader-btn.off::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: var(--radius-dot);
+  vertical-align: middle;
+  background: currentColor;
+}
+
+.reader-btn.off::before {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+/* Changed bytes waiting on the Save button. Not an error — nothing is wrong —
+   but the one state in the editor where walking away loses something. */
+.notes-status[data-state='unsaved'] {
+  color: var(--warn, #e0af68);
+}
+
+.notes-hint {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(11px * var(--ui-text, 1));
+  margin: 0;
+}
+
+/* The note's own editor. Monospace and full-bleed: markdown source is code
+   shaped like prose, and a measured column here would fight the wrapping the
+   rendered view already does properly. */
+.notes-editor {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  border: 0;
+  outline: none;
+  padding: 16px 20px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(12.5px * var(--ui-text, 1));
+  line-height: 1.6;
+  tab-size: 2;
+}
+
+.notes-editor::placeholder {
+  color: var(--text-faint);
+}
+
+.reader-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.reader-btn:disabled:hover {
+  border-color: var(--border);
+  color: var(--text-dim);
+}

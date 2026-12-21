@@ -1,0 +1,387 @@
+/* ------------------------------------------------------------- other windows */
+
+/* A workspace's tabs in other windows, by window number, beside its tab count. */
+.workspace-window {
+  font-size: calc(10px * var(--ui-text, 1));
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0 4px;
+  flex: none;
+}
+
+.workspace-window::before {
+  content: '⧉ ';
+}
+
+/* After the `+`: the rest of this workspace, on another screen. */
+.tab-elsewhere {
+  flex: none;
+  align-self: center;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+  white-space: nowrap;
+}
+
+.tab-elsewhere:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+/* The empty view, saying where this workspace's tabs went. Clickable, unlike
+   the rest of the empty view, which lets clicks through to nothing. */
+.empty-elsewhere {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+  pointer-events: auto;
+}
+
+.empty-elsewhere-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: calc(13px * var(--ui-text, 1));
+}
+
+/* ------------------------------------------------------------------ overview */
+
+.overview-mode #shell,
+.overview-mode #notif-button {
+  display: none;
+}
+
+.overview {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 24px;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  background: var(--bg);
+}
+
+.overview-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.overview-totals {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.overview-total {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--text-dim);
+}
+
+.overview-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--text-dim);
+}
+
+/* As many columns as the window has room for: one in a narrow strip beside
+   the work, three or four on a monitor of its own. Cards keep their own
+   height, so a short one is not stretched to match a long neighbour. */
+.overview-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  align-items: start;
+  gap: 8px;
+}
+
+.overview-empty,
+.overview-none {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.overview-card {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--workspace-color, var(--accent));
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  padding: 8px 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.overview-card.mood-blocked {
+  border-color: var(--warn);
+  border-left-color: var(--workspace-color, var(--accent));
+}
+
+.overview-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.overview-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-dot);
+  background: var(--workspace-color, var(--accent));
+  flex: none;
+  align-self: center;
+}
+
+.overview-name {
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-branch,
+.overview-where {
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.overview-where {
+  margin-left: auto;
+}
+
+.overview-tab {
+  display: grid;
+  gap: 3px;
+  padding-left: 14px;
+}
+
+.overview-tab-label {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  text-align: left;
+  color: var(--text-dim);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.overview-tab-label:hover {
+  color: var(--text);
+}
+
+.overview-tab-window {
+  font-size: calc(10px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.overview-pane {
+  display: grid;
+  gap: 4px;
+  padding-left: 10px;
+}
+
+.overview-pane-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--text-faint);
+  min-width: 0;
+}
+
+.overview-pane-top:hover .overview-pane-mood {
+  text-decoration: underline;
+}
+
+.overview-pane-name {
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-pane-facts {
+  margin-left: auto;
+  font-size: calc(10px * var(--ui-text, 1));
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+/* What a pane is doing, as a mark: a ring turning while something works,
+   a dot otherwise. */
+.overview-mark {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.mood-working > .overview-mark,
+.mood-working > .overview-pane-top > .overview-mark,
+.mood-command > .overview-mark,
+.mood-command > .overview-pane-top > .overview-mark {
+  background: none;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-top-color: var(--accent);
+  animation: workspace-spin 900ms linear infinite;
+}
+
+.mood-command > .overview-mark,
+.mood-command > .overview-pane-top > .overview-mark {
+  border-color: color-mix(in srgb, var(--text-dim) 30%, transparent);
+  border-top-color: var(--text-dim);
+}
+
+.mood-blocked > .overview-mark,
+.mood-blocked > .overview-pane-top > .overview-mark {
+  background: var(--warn);
+  animation: pulse 2.2s ease-in-out infinite;
+}
+
+.mood-failed > .overview-mark,
+.mood-failed > .overview-pane-top > .overview-mark {
+  background: var(--danger);
+}
+
+.mood-active > .overview-pane-top > .overview-mark {
+  background: var(--text-dim);
+}
+
+.mood-blocked .overview-pane-mood {
+  color: var(--warn);
+}
+
+.mood-working .overview-pane-mood {
+  color: var(--text);
+}
+
+.mood-failed .overview-pane-mood {
+  color: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overview-mark {
+    animation: none !important;
+  }
+}
+
+.overview-progress {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+  margin-left: 15px;
+}
+
+.overview-progress-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+.overview-question {
+  margin-left: 15px;
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+.overview-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: 15px;
+}
+
+.overview-answered {
+  margin-left: 15px;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.overview-feed {
+  display: grid;
+  gap: 2px;
+}
+
+.overview-feed-title {
+  margin: 6px 0 4px;
+  font-size: calc(11px * var(--ui-text, 1));
+  font-weight: 600;
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.overview-feed-item {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  column-gap: 8px;
+  text-align: left;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.overview-feed-item:hover {
+  background: var(--bg-hover);
+}
+
+.overview-feed-when {
+  grid-row: span 2;
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+}
+
+.overview-feed-what {
+  color: var(--text);
+}
+
+.overview-feed-where {
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+}
+
+.overview-feed-item.trigger-blocked .overview-feed-what {
+  color: var(--warn);
+}
+
+/* Which window this is, once there is more than one. The main window's is in
+   the accent colour: it is the one that quits the app, and the one closed
+   windows send their tabs back to. */
+.window-badge {
+  flex: none;
+  font-size: calc(10px * var(--ui-text, 1));
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  color: var(--text-dim);
+}
+
+.window-badge.main {
+  border-color: var(--accent);
+  color: var(--accent);
+}

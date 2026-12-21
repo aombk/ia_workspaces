@@ -1,0 +1,439 @@
+/* ---------------------------------------------------------- image-notes editor */
+
+/*
+ * Marking places on a picture. Sits on the app's one overlay, like the settings
+ * panel and the prompt dialog, and is sized to the window rather than to the
+ * image: a screenshot is nearly always bigger than the space there is for it,
+ * and the one thing this must not do is make somebody scroll to find the corner
+ * they want to point at.
+ */
+.image-notes-panel {
+  /* Centred the way `.settings-panel` is, because the overlay it sits on is a
+     backdrop and nothing else — it dims what is behind and lays nothing out. */
+  position: fixed;
+  z-index: 60;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, calc(100vw - 48px));
+  height: min(800px, calc(100vh - 48px));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.image-notes-head {
+  flex: none;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.image-notes-head h2 {
+  margin: 0 0 4px;
+  font-size: calc(14px * var(--ui-text, 1));
+  font-weight: 600;
+  color: var(--text);
+}
+
+.image-notes-head p {
+  margin: 0;
+  font-size: calc(11px * var(--ui-text, 1));
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+.image-notes-main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr minmax(240px, 300px);
+}
+
+/* The picture, centred in whatever room is left, and the frame the badges are
+   positioned against — so a badge is a percentage of the image rather than of
+   the panel, and stays put when the window is resized. */
+/* Flex rather than grid, and that is load-bearing: a grid item's
+   `max-height: 100%` does not reliably resolve against the track, so the
+   picture overflowed its stage and was clipped — putting part of the very
+   image you are trying to point at outside the box, unreachable. The element
+   must also stay exactly the size of the picture, since a click is mapped from
+   its bounding rectangle; letterboxing inside a larger element would land
+   markers in the margins. */
+.image-notes-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+.image-notes-image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/*
+ * A badge on the picture, in whichever colour the swatches above are set to —
+ * and the same colour it is burned into the copy with, so what you place is
+ * what comes out. Amber to begin with, the colour a match is marked with
+ * everywhere else in this app.
+ *
+ * The three variables are set on the panel, once, by `applyInk`. Nothing here
+ * names a colour, so the ghost under the cursor, the badges on the picture, the
+ * spikes in their SVG and the numbers down the side cannot drift apart.
+ */
+.image-notes-badge {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border: 2px solid var(--note-ring, rgba(0, 0, 0, 0.65));
+  border-radius: 999px;
+  background: var(--note-ink, #d29922);
+  color: var(--note-contrast, #101010);
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  font-weight: 600;
+  line-height: 1;
+  cursor: grab;
+}
+
+.image-notes-badge:active {
+  cursor: grabbing;
+}
+
+/*
+ * The next badge, under the cursor, before it exists.
+ *
+ * The badge is centred on the point you click, so it covers that point — on a
+ * screenshot scaled down to fit this dialog it can be wider than the button you
+ * were aiming at. This is what lets you see that before committing, and then
+ * place the badge clear of the thing and drag a spike back to it.
+ */
+.image-notes-badge.ghost {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/*
+ * The spikes, in one SVG under the badges.
+ *
+ * `viewBox` in the image's own pixels with `preserveAspectRatio: none`, so the
+ * shapes are computed once against the real coordinates and stretched to
+ * whatever size the picture is being shown at. The preview and the burned copy
+ * then come from the same geometry rather than from two that agree by luck.
+ */
+.image-notes-spikes {
+  position: absolute;
+  pointer-events: none;
+}
+
+.image-notes-spike {
+  fill: var(--note-ink, #d29922);
+  stroke: var(--note-ring, rgba(0, 0, 0, 0.65));
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.image-notes-side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 12px;
+  gap: 6px;
+}
+
+.image-notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.image-notes-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.image-notes-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--note-ink, #d29922);
+  color: var(--note-contrast, #101010);
+  font-size: calc(11px * var(--ui-text, 1));
+  font-weight: 600;
+}
+
+/*
+ * The badge colour, chosen in the editor rather than in Settings — see
+ * `imageNoteColor`. A row of swatches rather than a colour input: the answer is
+ * always "one that stands out on *this* screenshot", which is a glance and a
+ * click, not a hue to dial in.
+ */
+.image-notes-swatches {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.image-notes-swatch-label {
+  margin-right: 3px;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-dim);
+}
+
+.image-notes-swatch {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.image-notes-swatch:hover {
+  border-color: var(--text-dim);
+}
+
+/* The chosen one, ringed in the interface's own accent so the mark reads as
+   this app's rather than as part of the swatch's colour. */
+.image-notes-swatch[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.image-notes-note {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input, var(--bg));
+  color: var(--text);
+  font: inherit;
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.image-notes-note:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.image-notes-remove {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  font-size: calc(14px * var(--ui-text, 1));
+  line-height: 1;
+}
+
+.image-notes-remove:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.image-notes-empty {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+  line-height: 1.45;
+}
+
+.image-notes-foot {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+
+/*
+ * The facts of the last finished turn, in the pane's top-right corner, to the
+ * left of the history control it shares `.pane-corner` with.
+ *
+ * The bottom is where it used to be, and the bottom is where every full-screen
+ * program puts the line it most wants you to read — Claude Code's hint row was
+ * underneath ours. The top-right corner of a terminal is the one part of it
+ * that is reliably empty: text is written from the left and wraps long before
+ * it gets there.
+ *
+ * No background at all, so the scrollback reads through it rather than being
+ * covered by it. That is the whole reason it can float over the grid without
+ * taking a row away from it, and it is why the type is dim: this is a footnote
+ * to work that is over, laid over a terminal somebody is still reading.
+ */
+.pane-turn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: calc(11px * var(--ui-text, 1));
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/*
+ * Hover puts it back: the titles carry the full file lists and the cost
+ * caveat, and a strip that cannot be pointed at cannot show them. Off by
+ * default so a click meant for the terminal underneath is never eaten by a
+ * summary of something that has already finished.
+ */
+.pane-turn:hover {
+  pointer-events: auto;
+}
+
+.pane-turn__fact {
+  flex: 0 0 auto;
+}
+
+/*
+ * The facts that are context rather than news — which model, which tools, how
+ * long. What is left at full strength is what changed and what it cost.
+ */
+.pane-turn__fact.quiet {
+  color: var(--text-faint);
+}
+
+.pane-turn__undo {
+  flex: none;
+  pointer-events: auto;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.pane-turn__undo:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* What a prompt changed, and putting it back: prompts, their files, one file. */
+.undo-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, calc(100vw - 48px));
+  height: min(720px, calc(100vh - 64px));
+  overflow: hidden;
+}
+
+.undo-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 260px 300px 1fr;
+}
+
+.undo-body > div {
+  min-width: 0;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+}
+
+.undo-body > div:last-child {
+  border-right: none;
+}
+
+.undo-prompt,
+.undo-file {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  padding: 7px 12px;
+  color: var(--text);
+  font-size: calc(12px * var(--ui-text, 1));
+  text-align: left;
+  cursor: pointer;
+}
+
+.undo-prompt {
+  flex-direction: column;
+  gap: 2px;
+}
+
+.undo-prompt:hover,
+.undo-file:hover {
+  background: var(--bg-hover);
+}
+
+.undo-prompt.active,
+.undo-file.active {
+  background: var(--bg-active);
+}
+
+.undo-prompt__text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.undo-dim {
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+}
+
+.undo-file__name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.undo-file__why {
+  display: block;
+}
+
+.undo-note {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.45;
+}
+
+.undo-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.undo-foot .undo-dim {
+  flex: 1;
+}

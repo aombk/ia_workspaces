@@ -2993,7 +2993,7 @@ function jobBar(row: JobRow): HTMLSpanElement {
   return track
 }
 
-/** One pass of the indeterminate band. Must match `job-sweep` in styles.css. */
+/** One pass of the indeterminate band. Must match `job-sweep` in styles/. */
 const SWEEP_MS = 1400
 
 /** What sits after the numbers: the time left, or why there is none. */

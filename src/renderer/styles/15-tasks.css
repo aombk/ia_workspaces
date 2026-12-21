@@ -1,0 +1,145 @@
+/* ----------------------------------------------------------------------- tasks */
+
+.tasks-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.tasks-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.tasks-title {
+  flex: 1;
+  font-size: calc(11px * var(--ui-text, 1));
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.tasks-save {
+  padding: 3px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-active);
+  color: var(--text);
+  font: inherit;
+  font-size: calc(12px * var(--ui-text, 1));
+  cursor: pointer;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tasks-save:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.tasks-save:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.tasks-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tasks-empty {
+  padding: 24px 12px;
+  text-align: center;
+  color: var(--text-faint);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.tasks-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  cursor: default;
+  min-width: 0;
+}
+
+.tasks-row:hover {
+  background: var(--bg-hover);
+}
+
+.tasks-row.drop-before {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.tasks-row.drop-after {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.tasks-run {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-active);
+  color: var(--text-dim);
+  font-size: calc(11px * var(--ui-text, 1));
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tasks-run:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.tasks-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tasks-name {
+  color: var(--text);
+  font-size: calc(13px * var(--ui-text, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tasks-command {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tasks-name-input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-active);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+  font-size: calc(13px * var(--ui-text, 1));
+  padding: 2px 6px;
+}

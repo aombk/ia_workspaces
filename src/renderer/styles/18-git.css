@@ -1,0 +1,822 @@
+/* ------------------------------------------------------------------- git pane */
+
+/* One pane, two views. The shell is a column — head, description, band, body —
+   and the body is whichever view is showing, which is why the views themselves
+   carry no chrome of their own. */
+.git-pane,
+.diff-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.git-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.changes-view,
+.history-view {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The switch sits first in the head and is never rebuilt on a poll, so the tab
+   under the cursor cannot move out from under it. */
+.git-switch {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--bg-active);
+}
+
+.git-switch__tab {
+  padding: 3px 12px;
+  border: 0;
+  border-radius: calc(var(--radius) - 1px);
+  background: none;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  cursor: pointer;
+}
+
+.git-switch__tab:hover {
+  color: var(--text);
+}
+
+.git-switch__tab.current {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+}
+
+.diff-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+/* Takes all the slack in the head, and gives it up first. A long branch name
+   beside it then shortens this rather than pushing the buttons along the row —
+   the head's right-hand end is a fixed place, whatever git has just said. */
+.diff-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: calc(11px * var(--ui-text, 1));
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* The four operations, in one permanent strip.
+
+   Wrapping rather than scrolling, and every button in it a fixed member: which
+   of them apply changes constantly — that is what a repository *is* — and the
+   pane's answer to that is `disabled`, never absence. See `renderActions`. */
+.git-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.diff-btn {
+  padding: 2px 9px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-active);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  cursor: pointer;
+}
+
+.diff-btn.active,
+.diff-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.diff-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* Wider than the sidebar's grip: this one sits over a scrollbar as often as
+   not, and 4px between a list that scrolls and a diff that scrolls is a target
+   you have to aim at. */
+.split-resizer {
+  width: 7px;
+  margin-left: -4px;
+  margin-right: -3px;
+}
+
+.diff-files {
+  flex: none;
+  width: 220px;
+  min-width: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  padding: 4px;
+}
+
+.diff-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: calc(12px * var(--ui-text, 1));
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.diff-file:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.diff-file.active {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.diff-file__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* The end of a path is the useful end. */
+  direction: rtl;
+  text-align: left;
+}
+
+.diff-status {
+  flex: none;
+  width: 12px;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(11px * var(--ui-text, 1));
+  text-align: center;
+}
+
+.diff-status--m {
+  color: var(--warn);
+}
+.diff-status--a,
+.diff-status--new {
+  color: var(--ok, #7fb069);
+}
+.diff-status--d {
+  color: var(--danger);
+}
+
+.diff-body {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+
+.diff-empty {
+  padding: 24px 16px;
+  color: var(--text-faint);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.diff-text {
+  margin: 0;
+  padding: 8px 0;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  /* Diff lines are meaningful as lines — wrapping them makes a hunk unreadable,
+     so the pane scrolls sideways instead. */
+  white-space: pre;
+  min-width: max-content;
+}
+
+.diff-line {
+  padding: 0 12px;
+}
+
+.diff-line--add {
+  background: rgba(63, 185, 80, 0.13);
+  color: #9fd6a5;
+}
+.diff-line--del {
+  background: rgba(248, 81, 73, 0.13);
+  color: #f0a49f;
+}
+.diff-line--hunk {
+  color: var(--accent);
+  background: rgba(88, 166, 255, 0.08);
+}
+.diff-line--file,
+.diff-line--meta {
+  color: var(--text-faint);
+}
+.diff-line--ctx {
+  color: var(--text-dim);
+}
+
+/* ------------------------------------------------------- git words and panes
+
+   A git word with its plain meaning beside it. Dotted underline rather than a
+   solid one, because it is not a link and does not go anywhere — it is a word
+   that will tell you what it means if you rest on it. */
+
+.gw {
+  border-bottom: 1px dotted var(--border-strong);
+  cursor: help;
+}
+
+.gw-alt {
+  color: var(--text-faint);
+}
+
+/* The git command a button runs — the label itself, now, rather than something
+   riding along beside one.
+
+   Monospace because it is a thing you could type, and in the button's own
+   colour because it is what the button says. The English after it is the gloss,
+   dim and bracketed exactly as every other translation in these panes. */
+.gw-cmd {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.95em;
+  color: inherit;
+}
+
+.gw-note {
+  margin-left: 6px;
+  color: var(--text-faint);
+}
+
+button:disabled .gw-cmd,
+button:disabled .gw-note {
+  opacity: 0.75;
+}
+
+/* The changes pane's file groups. A heading and a sentence, because a list
+   headed "Staged" tells you nothing you did not already fail to understand. */
+
+.diff-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 6px 2px;
+}
+
+.diff-group__title {
+  flex: 1;
+  font-size: calc(11px * var(--ui-text, 1));
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  min-width: 0;
+}
+
+.diff-group__action {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  cursor: pointer;
+}
+
+.diff-group__action:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.diff-group__action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.diff-group__note {
+  padding: 0 6px 6px;
+  font-size: calc(11px * var(--ui-text, 1));
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+/* Wider than the list it replaced. The old one held a letter and a path; this
+   one holds two headings that are sentences, and at 220px "Not picked —
+   changed, and staying out" wrapped to three lines with the button beside it. */
+.diff-pane .diff-files {
+  width: 300px;
+}
+
+/* A file row is no longer one button: the tick and the name do different
+   things, and a checkbox nested in a button is a checkbox you cannot reach
+   with a keyboard. */
+.diff-files .diff-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 3px 6px;
+  border-radius: var(--radius);
+  font-size: calc(12px * var(--ui-text, 1));
+  min-width: 0;
+}
+
+.diff-files .diff-file.conflict {
+  background: rgba(209, 106, 99, 0.12);
+}
+
+.diff-tick {
+  flex: none;
+  margin: 0;
+  cursor: pointer;
+}
+
+.diff-tick:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.diff-file .diff-file__name {
+  flex: 1;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: calc(12px * var(--ui-text, 1));
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* The end of a path is the useful end. */
+  direction: rtl;
+}
+
+/* One line above the diff saying which of the three places it is showing. Without
+   it, two identical-looking patches are indistinguishable and one of them is
+   going into the next save. */
+.diff-caption {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+/* The save box. Pinned to the bottom, because the three steps read downwards:
+   the files at the top left, what they contain in the middle, and what to do
+   with them at the bottom. */
+.diff-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-raised);
+}
+
+.diff-message {
+  width: 100%;
+  resize: vertical;
+  min-height: 40px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.4;
+}
+
+.diff-message:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.diff-foot__buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diff-foot__draft {
+  flex: 1 1 100%;
+  display: flex;
+}
+
+.diff-foot__note {
+  flex: 1 1 100%;
+  font-size: calc(11px * var(--ui-text, 1));
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+.diff-btn.primary:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.diff-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.diff-btn:disabled:hover {
+  border-color: var(--border);
+  color: var(--text-dim);
+}
+
+/* ------------------------------------------------------------- history pane */
+
+.history-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.history-where {
+  flex: none;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-dim);
+}
+
+.history-where strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.history-where.detached {
+  color: var(--warn);
+}
+
+.history-band {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-raised);
+}
+
+.history-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.history-note.ok {
+  color: var(--text-faint);
+}
+
+.history-note.warn {
+  color: var(--warn);
+}
+
+.history-warn {
+  color: var(--warn);
+}
+
+.history-note-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.history-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: calc(12px * var(--ui-text, 1));
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* The lines of saves, as chips. Horizontal rather than a left rail: this pane
+   is already two columns wide and a third would leave the picture too narrow
+   to be a picture. */
+.history-branches {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.history-branches__label {
+  flex: none;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.history-branch {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-active);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.history-branch:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.history-branch.current {
+  border-color: var(--accent);
+  color: var(--text);
+  cursor: default;
+}
+
+.history-branch.remote {
+  background: none;
+  border-style: dashed;
+}
+
+.history-branch:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.history-branch.new {
+  background: none;
+  border-style: dotted;
+  color: var(--text-faint);
+}
+
+.history-branch__counts {
+  color: var(--text-faint);
+  font-family: 'Cascadia Mono', Consolas, monospace;
+}
+
+.history-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.history-list {
+  flex: 1 1 55%;
+  min-width: 0;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+  padding: 2px 0;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 10px 0 0;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: calc(12px * var(--ui-text, 1));
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-row:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.history-row.active {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.history-graph {
+  flex: none;
+  display: block;
+  overflow: visible;
+}
+
+/* The picture's colours. Eight, cycling: enough that two lines running beside
+   each other are never the same colour, few enough that they stay distinct. */
+.history-line {
+  fill: none;
+  stroke-width: 1.6;
+}
+
+.history-dot {
+  stroke: var(--bg);
+  stroke-width: 1.5;
+}
+
+.lane-0 { stroke: #7aa2f7; }
+.lane-1 { stroke: #9ece6a; }
+.lane-2 { stroke: #e0af68; }
+.lane-3 { stroke: #bb9af7; }
+.lane-4 { stroke: #7dcfff; }
+.lane-5 { stroke: #f7768e; }
+.lane-6 { stroke: #b8bb9e; }
+.lane-7 { stroke: #ff9e64; }
+
+circle.lane-0 { fill: #7aa2f7; }
+circle.lane-1 { fill: #9ece6a; }
+circle.lane-2 { fill: #e0af68; }
+circle.lane-3 { fill: #bb9af7; }
+circle.lane-4 { fill: #7dcfff; }
+circle.lane-5 { fill: #f7768e; }
+circle.lane-6 { fill: #b8bb9e; }
+circle.lane-7 { fill: #ff9e64; }
+
+.history-overflow {
+  fill: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+}
+
+.history-row__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+}
+
+.history-row__subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-ref {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  font-size: calc(10px * var(--ui-text, 1));
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.history-ref--head {
+  border-color: #7aa2f7;
+  color: #7aa2f7;
+}
+
+.history-ref--branch {
+  border-color: #9ece6a;
+  color: #9ece6a;
+}
+
+.history-ref--remote {
+  border-style: dashed;
+  color: var(--text-faint);
+}
+
+.history-ref--tag {
+  border-color: #e0af68;
+  color: #e0af68;
+}
+
+/* The one thing no other git client says out loud. */
+.history-unsent {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(224, 175, 104, 0.16);
+  color: var(--warn);
+  font-size: calc(10px * var(--ui-text, 1));
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.history-incoming {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--accent);
+  border: 1px dashed var(--accent);
+  font-size: calc(10px * var(--ui-text, 1));
+  line-height: 13px;
+  white-space: nowrap;
+}
+
+.history-row.incoming .history-row__subject {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.history-row__meta,
+.history-row__sha {
+  flex: none;
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+  white-space: nowrap;
+}
+
+.history-row__sha {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+}
+
+.history-detail {
+  flex: 1 1 45%;
+  min-width: 0;
+  overflow: auto;
+}
+
+.history-detail__head {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-detail__subject {
+  font-size: calc(13px * var(--ui-text, 1));
+  color: var(--text);
+  line-height: 1.4;
+}
+
+.history-detail__who {
+  margin-top: 4px;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-dim);
+}
+
+.history-detail__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.history-detail__body {
+  margin: 8px 0 0;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(11px * var(--ui-text, 1));
+  line-height: 1.5;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+}
+
+.history-detail__files {
+  padding: 6px 12px;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+  border-bottom: 1px solid var(--border);
+}

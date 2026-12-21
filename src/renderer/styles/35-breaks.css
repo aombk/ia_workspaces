@@ -1,0 +1,440 @@
+/* ------------------------------------------------------------ movement break */
+
+.status-break {
+  flex: none;
+  white-space: nowrap;
+  border: none;
+  background: transparent;
+  color: var(--text-faint);
+  font: inherit;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.status-break:hover {
+  color: var(--text);
+}
+
+.status-break.soon {
+  color: var(--warn);
+}
+
+.status-break[hidden] {
+  display: none;
+}
+
+/* Over everything, the menus and dialogs included: while it is up, the app is
+   not for using. */
+.break-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  overflow: auto;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-app-region: no-drag;
+}
+
+.break-screen[hidden] {
+  display: none;
+}
+
+.break-card {
+  width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  color: var(--text);
+}
+
+.break-title {
+  margin: 0;
+  font-size: calc(26px * var(--ui-text, 1));
+  font-weight: 600;
+}
+
+.break-sub,
+.break-how {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: calc(14px * var(--ui-text, 1));
+  line-height: 1.5;
+  max-width: 46ch;
+}
+
+.break-step {
+  color: var(--text-faint);
+  font-size: calc(12px * var(--ui-text, 1));
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.break-art {
+  width: min(260px, 70vw);
+  aspect-ratio: 1;
+}
+
+.break-figure {
+  width: 100%;
+  height: 100%;
+}
+
+.break-bone {
+  stroke: var(--text);
+  stroke-linecap: round;
+}
+
+.break-figure.side-view .break-bone.side-l {
+  stroke: var(--text-dim);
+}
+
+.break-head {
+  fill: var(--text);
+}
+
+.break-floor,
+.break-props path {
+  stroke: var(--border-strong);
+  stroke-width: 4;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.break-holds path {
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.break-holds.hold-dumbbells path {
+  stroke-width: 11;
+}
+
+.break-holds.hold-ankle path {
+  stroke-width: 9;
+}
+
+.break-holds.hold-kettlebell path {
+  fill: var(--accent);
+}
+
+.break-props .break-gaze {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 4 6;
+}
+
+.break-clock {
+  font-size: calc(44px * var(--ui-text, 1));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.break-next {
+  margin: 0;
+  min-height: 1.4em;
+  color: var(--text-faint);
+  font-size: calc(13px * var(--ui-text, 1));
+}
+
+/* Done and Another exercise in one spot, stacked: the row is as big as the
+   bigger of the two whichever is showing, so swapping them at the end of the
+   countdown moves nothing. */
+.break-choices {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+}
+
+.break-choices > * {
+  grid-area: 1 / 1;
+}
+
+.break-big {
+  padding: 10px 18px;
+  font-size: calc(14px * var(--ui-text, 1));
+}
+
+/* The theme's own accent, not the fixed blue of .btn.primary: the break
+   is the app talking, and it should look like the app. */
+.break-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.break-primary:hover {
+  background: color-mix(in srgb, var(--accent) 85%, var(--text));
+}
+
+.break-secondary {
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.break-secondary:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.break-secondary[hidden] {
+  display: none;
+}
+
+.break-big[hidden] {
+  display: none;
+}
+
+.break-outs {
+  display: flex;
+  gap: 18px;
+  margin-top: 6px;
+}
+
+.break-link {
+  border: none;
+  background: transparent;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: calc(12px * var(--ui-text, 1));
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.break-link:hover {
+  color: var(--text-dim);
+}
+
+.break-skip {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.break-skip-say,
+.break-skip-sentence {
+  margin: 0;
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--text-dim);
+}
+
+.break-skip-sentence {
+  font-style: italic;
+  user-select: none;
+}
+
+.break-skip-input {
+  width: 100%;
+  resize: none;
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+}
+
+/* A pane window's own switches, when windows are linked: its copy of the list,
+   and whether it follows the list. */
+.window-tools {
+  display: flex;
+  gap: 4px;
+  -webkit-app-region: no-drag;
+}
+
+.window-tools[hidden] {
+  display: none;
+}
+
+.window-tool {
+  font-size: calc(11px * var(--ui-text, 1));
+  padding: 1px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.window-tool:hover {
+  color: var(--text);
+}
+
+.window-tool.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Linked, a pane window is panes: no list, and no grip for one. */
+.app.list-hidden #sidebar,
+.app.list-hidden #sidebar-resizer {
+  display: none;
+}
+
+/* The way to another window's workspaces, at the foot of this window's list:
+   each window lists its own, and names the others instead of repeating them. */
+.sidebar-window-link {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 8px 8px 0;
+  padding: 5px 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-window-link:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+/* A workspace that lives in another window, listed here for the tabs of it
+   that are here. */
+.workspace.guest .workspace-name {
+  font-style: italic;
+}
+
+/* The prompt a Ctrl+Shift+Up / Down jump landed on, for a moment. */
+.prompt-flash {
+  pointer-events: none;
+  background: var(--accent);
+  animation: prompt-flash 700ms ease-out forwards;
+}
+@keyframes prompt-flash {
+  from { opacity: 0.35; }
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prompt-flash { animation: none; opacity: 0.25; }
+}
+
+/* The branch's pull request, before the branch name. See `pullRequestPill`. */
+.workspace-pr {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  cursor: pointer;
+  color: var(--text-dim);
+}
+.workspace-pr:hover { background: var(--bg-hover); }
+.workspace-pr.pr-ready { color: #3fb950; }
+.workspace-pr.pr-fail { color: var(--danger); }
+.workspace-pr.pr-pending { color: var(--warn); }
+.workspace-pr.pr-merged { color: #a371f7; }
+.workspace-pr.pr-closed,
+.workspace-pr.pr-draft { color: var(--text-faint); }
+
+/* `iaw status` pills on a workspace row. See `shared/statusPills.ts`. */
+.workspace-pill {
+  flex: none;
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 8px;
+  font-size: calc(10px * var(--ui-text, 1));
+  line-height: 1.5;
+  background: var(--bg-active);
+  color: var(--text-dim);
+}
+.workspace-pill.pill-info { color: #58a6ff; }
+.workspace-pill.pill-ok { color: #3fb950; }
+.workspace-pill.pill-warn { color: var(--warn); }
+.workspace-pill.pill-error { color: var(--danger); }
+.app.sidebar-collapsed .workspace-pill { display: none; }
+
+/* Review notes on diff lines, and Viewed marks. See `git/review.ts`. */
+.hunk-line { position: relative; }
+.hunk-line__note {
+  position: absolute;
+  right: 4px;
+  top: 0;
+  padding: 0 4px;
+  border: none;
+  background: var(--bg-raised);
+  color: var(--text-dim);
+  cursor: pointer;
+  opacity: 0;
+}
+.hunk-line:hover .hunk-line__note,
+.hunk-line__note:focus-visible { opacity: 1; }
+.review-note {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 2px 0 4px 18px;
+  padding: 4px 8px;
+  border-left: 2px solid var(--accent);
+  background: var(--bg-raised);
+  color: var(--text);
+  white-space: pre-wrap;
+  font-family: inherit;
+}
+.review-note__text { flex: 1; }
+.review-note__remove {
+  border: none;
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.review-editor {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  margin: 2px 0 6px 18px;
+}
+.review-editor__box {
+  flex: 1;
+  resize: vertical;
+  font-family: inherit;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 4px 6px;
+}
+.review-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 4px 0 8px;
+}
+.review-viewed { margin-left: auto; color: var(--text-dim); cursor: pointer; }
+.diff-file.viewed .diff-file__name { color: var(--text-faint); }
+.diff-file.viewed .diff-file__name::after { content: ' ✓'; color: var(--text-faint); }
+
+/*
+ * A tab built for an agent before anyone opened it (see `wakeBrowserPane` in
+ * terminals.ts): its full size, so its pages lay out properly, and unseen.
+ */
+.woken {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+}

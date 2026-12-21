@@ -281,7 +281,7 @@ export function renderSidebar(): void {
  * breathing is right while you are still nearby, and too easy to stop seeing
  * once it has been waiting a while, so it turns into a quick double fade and a
  * pause, the pause shortening at the last step. Fades, never a hard on/off.
- * `ms` is one whole cycle and must match `.notice-step-*` in styles.css.
+ * `ms` is one whole cycle and must match `.notice-step-*` in styles/.
  * Visiting the workspace clears the notice, and with it the step.
  */
 const NOTICE_STEPS = [
@@ -294,7 +294,7 @@ const NOTICE_STEPS = [
 let nextNoticeStep = Infinity
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 
-/** One turn of the working spinner. Must match `.workspace-working` in styles.css. */
+/** One turn of the working spinner. Must match `.workspace-working` in styles/. */
 const WORKING_SPIN_MS = 900
 
 /** How far one level of nesting indents, in pixels. */
@@ -575,7 +575,7 @@ ${workspace.cwd}`
 
 /** How long a finished job's bar pulses. Must match `.workspace-jobs.flash`: 600 ms × 5. */
 const JOBS_FLASH_MS = 3000
-/** One pass of the indeterminate band. Must match `job-sweep` in styles.css. */
+/** One pass of the indeterminate band. Must match `job-sweep` in styles/. */
 const SWEEP_MS = 1400
 
 let jobBarsFrame = 0

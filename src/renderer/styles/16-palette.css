@@ -1,0 +1,168 @@
+/* ------------------------------------------------------------ command palette */
+
+.palette {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  /* Not centred: the list grows downward, and a box that moves as you type is
+     a box you have to keep re-finding. */
+  padding-top: 12vh;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.palette-box {
+  width: min(620px, 88vw);
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--bg-raised, var(--bg));
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+#palette-input {
+  flex: none;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: calc(14px * var(--ui-text, 1));
+  outline: none;
+}
+
+/* Which panes the history box is showing. Only the history mode has one, and
+   both choices are always drawn — the one that is off is a place to go, not a
+   thing that has disappeared. */
+.palette-scope {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.palette-scope__btn {
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 4px);
+  background: none;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  cursor: pointer;
+}
+
+.palette-scope__btn:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.palette-scope__btn.on {
+  border-color: var(--border);
+  background: var(--bg-active, rgba(255, 255, 255, 0.06));
+  color: var(--text);
+}
+
+.palette-scope__btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  /* Struck through as well as dimmed. Dim on its own reads as "not selected"
+     beside two other unselected buttons; a line through it reads as a slice
+     that is not there to be picked, which is the fact. Its tooltip says why. */
+  text-decoration: line-through;
+}
+
+/* The key that swaps them, said once where it is useful. */
+.palette-scope__hint {
+  margin-left: auto;
+  font-size: calc(10px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.palette-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.palette-empty {
+  padding: 20px;
+  text-align: center;
+  color: var(--text-faint);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.palette-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.palette-row.selected {
+  background: var(--bg-active);
+}
+
+.palette-label {
+  color: var(--text);
+  font-size: calc(13px * var(--ui-text, 1));
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-detail {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-kind {
+  flex: none;
+  color: var(--text-faint);
+  font-size: calc(10px * var(--ui-text, 1));
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Drawn only under the cursor: a column of crosses down a list you are reading
+   is an invitation to delete something by accident. */
+.palette-forget {
+  flex: none;
+  visibility: hidden;
+  padding: 0 4px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1;
+}
+
+.palette-row.selected .palette-forget,
+.palette-row:hover .palette-forget {
+  visibility: visible;
+}
+
+.palette-forget:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}

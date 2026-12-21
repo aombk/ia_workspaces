@@ -1,0 +1,606 @@
+/* --------------------------------------------------------- picking by line */
+
+/* The bar above the patch. It only ever says one of two things: what a tick
+   would do, or what the ticks you have made are about to do. */
+.hunk-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-raised);
+}
+
+.hunk-bar__note {
+  flex: 1;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.hunk {
+  border-bottom: 1px solid var(--border);
+}
+
+.hunk-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  background: var(--bg-active);
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.hunk-head__where {
+  color: var(--text-dim);
+}
+
+.hunk-head__counts {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The function or section the block is in, as git names it. Truncated rather
+   than wrapped: it is orientation, not content, and a second line here pushes
+   the code itself down the screen. */
+.hunk-head__context {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  opacity: 0.75;
+}
+
+.hunk-head__action {
+  flex: none;
+  margin-left: auto;
+}
+
+.hunk-body {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.5;
+}
+
+.hunk-line {
+  display: flex;
+  align-items: baseline;
+  padding: 0 10px;
+  white-space: pre;
+}
+
+.hunk-line__mark {
+  flex: none;
+  width: 1.2em;
+  color: var(--text-faint);
+  user-select: none;
+}
+
+.hunk-line__text {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.hunk-line--add {
+  background: rgba(63, 185, 80, 0.13);
+  color: #9fd6a5;
+}
+
+.hunk-line--del {
+  background: rgba(248, 81, 73, 0.13);
+  color: #f0a49f;
+}
+
+.hunk-line--ctx {
+  color: var(--text-dim);
+}
+
+.hunk-line--meta {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+/* Only the lines that can go into a save respond to a click. A context line
+   that highlighted on hover would be promising something it cannot do. */
+.hunk-line.pickable {
+  cursor: pointer;
+}
+
+.hunk-line.pickable:hover {
+  filter: brightness(1.25);
+}
+
+.hunk-line.pickable:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* A ticked line, marked on the left edge rather than by another background —
+   the background is already carrying whether it is an addition or a removal,
+   and a second colour on top makes both unreadable. */
+.hunk-line.ticked {
+  box-shadow: inset 3px 0 0 var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+/* A patch there is nothing to tick in — binary, a rename, an untracked file. */
+.diff-note {
+  padding: 8px 10px;
+  font-size: calc(11px * var(--ui-text, 1));
+  line-height: 1.5;
+  color: var(--text-faint);
+  border-bottom: 1px solid var(--border);
+}
+
+/* A file's size, right-aligned at the end of its row so a column of them
+   reads down the list. Tabular figures keep the digits lined up. */
+.diff-file__size {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* GitHub's own two lines: it warns at 50 MB and refuses at 100 MB. */
+.diff-file__size.large {
+  color: var(--warn);
+}
+
+.diff-file__size.refused {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* "Order: name · size", above the groups. Quiet until pointed at: it is a
+   preference, set once, not something to read on every glance. */
+.diff-order {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 6px 0;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.diff-order__label {
+  margin-right: 4px;
+}
+
+.diff-order__btn {
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-faint);
+  font: inherit;
+  cursor: pointer;
+}
+
+.diff-order__btn:hover {
+  color: var(--text);
+}
+
+.diff-order__btn.on {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* The group's total, after its heading: not uppercased like the heading, since
+   "MB" and "files" read worse shouted. */
+.diff-group__size {
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Every save that touched this file", on a changed file's row. */
+.diff-file__past {
+  flex: none;
+  border: 0;
+  padding: 0 4px;
+  background: none;
+  color: var(--text-faint);
+  font: inherit;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.diff-file:hover .diff-file__past,
+.diff-file__past:focus-visible {
+  opacity: 1;
+}
+
+/* ------------------------------------------------------------ the ways back */
+
+/* Under the two ways forward, never beside them, and never in the primary
+   style: these are for the minute after a save you did not mean to make. */
+.diff-foot__undo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.diff-foot__undo:empty {
+  display: none;
+}
+
+.diff-foot__undo-label {
+  flex: 1 1 100%;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+/* ---------------------------------------------------------- history search */
+
+.history-search {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-search__field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: calc(10px * var(--ui-text, 1));
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.history-search__field .text-input {
+  font-size: calc(12px * var(--ui-text, 1));
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* A checkbox in a row of text boxes. `flex: none` so it takes its own width and
+   leaves the three searches theirs, and pinned to the end of the row so it sits
+   on the inputs' line rather than floating up beside their captions. */
+.history-search__toggle {
+  flex: none;
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 5px;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-dim);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Greyed rather than gone: see `renderUnsentToggle`. */
+.history-search__toggle.disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.history-search__count {
+  padding: 1px 6px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-hover);
+  color: var(--text);
+  font-size: calc(10px * var(--ui-text, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+/* Says what the list has been narrowed to, and — the part that matters — that
+   the picture is missing because the lines between these saves are not here. */
+.history-filter-note {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-raised);
+  font-size: calc(11px * var(--ui-text, 1));
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.history-more {
+  display: block;
+  width: calc(100% - 8px);
+  margin: 6px 4px;
+  padding: 5px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  cursor: pointer;
+}
+
+.history-more:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.history-detail__actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.history-detail__filelist {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 0 10px 8px;
+}
+
+.history-detail__filelist .history-link {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(11px * var(--ui-text, 1));
+  text-decoration: none;
+}
+
+.history-detail__filelist .history-link:hover {
+  text-decoration: underline;
+}
+
+/* ----------------------------------------------------------------- publish */
+
+.publish-panel {
+  width: min(560px, calc(100vw - 48px));
+}
+
+.publish-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.publish-say {
+  margin: 0;
+  font-size: calc(13px * var(--ui-text, 1));
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+
+.publish-note {
+  font-size: calc(11px * var(--ui-text, 1));
+  line-height: 1.5;
+  color: var(--text-faint);
+}
+
+/* The one thing that makes publishing go wrong, said where it cannot be
+   missed: an empty project, or the push is refused and the whole
+   copy-into-a-fresh-clone habit starts. */
+.publish-warn {
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  color: var(--text);
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.5;
+}
+
+.publish-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.publish-field__label {
+  font-size: calc(11px * var(--ui-text, 1));
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.publish-hosts {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.publish-host {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-active);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: calc(12px * var(--ui-text, 1));
+  cursor: pointer;
+}
+
+.publish-host:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.publish-host.current {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+}
+
+/* Drops a saved weather place off the list, from the chip itself. Three
+   bookmarks do not need an edit mode, and the × is far enough into the corner
+   not to be hit on the way to picking one. */
+.publish-host__drop {
+  margin: 0 -4px 0 2px;
+  padding: 0 4px;
+  border-radius: 999px;
+  color: var(--text-faint);
+  font-size: calc(13px * var(--ui-text, 1));
+  line-height: 1;
+}
+
+.publish-host__drop:hover {
+  background: var(--danger);
+  color: var(--bg);
+}
+
+/* Marks a host whose own tool is signed in here — the route with no browser. */
+.publish-host__ready {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #3fb950;
+  color: #08170c;
+  font-size: calc(10px * var(--ui-text, 1));
+}
+
+/* Left-aligned, with Close pinned to the far end.
+
+   It was right-aligned, which meant every button in the row was positioned from
+   the right edge inwards — so a stage with one button and a stage with two put
+   their *primary* in two different places, and walking the ladder moved the
+   button you were repeatedly clicking. Anchoring from the left instead fixes the
+   primary at one edge and Close at the other, and only the optional middle
+   button varies, in a slot nothing else ever occupies. */
+.publish-actions {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.publish-actions > .publish-close {
+  margin-left: auto;
+}
+
+/* ------------------------------------------------------- what git is doing */
+
+/* Between the band and the body: below what the pane says about the project,
+   above what it is showing of it, and never in the path of a button that was
+   just clicked. */
+.git-progress {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-raised);
+}
+
+.git-progress__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.git-progress__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--text);
+}
+
+/* Tabular figures so a percentage counting up does not shuffle the text
+   beside it on every frame. */
+.git-progress__count {
+  flex: none;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(11px * var(--ui-text, 1));
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+/* Stop, at the end of the progress line. Outlined rather than filled: it is
+   an escape hatch, not the thing the bar is for. */
+.git-progress__stop {
+  flex: none;
+  padding: 1px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  cursor: pointer;
+}
+
+.git-progress__stop:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--text);
+}
+
+.git-progress__stop:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.git-progress__track {
+  position: relative;
+  height: 3px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg-active);
+}
+
+.git-progress__fill {
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  /* Fast enough to feel live, slow enough that the jump from 12% to 40% in one
+     event reads as movement rather than as a redraw. */
+  transition: width 140ms linear;
+}
+
+/* The phases git cannot put a number on — and the first seconds of every
+   operation, before it has said anything at all. A stripe that travels says
+   "working" without claiming to know how far along it is. */
+.git-progress__track.waiting .git-progress__fill {
+  width: 35%;
+  transition: none;
+  animation: git-progress-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes git-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(340%);
+  }
+}
+
+/* Somebody who has asked not to be shown movement gets a bar that is simply
+   there. The label and the counts still say everything it was saying. */
+@media (prefers-reduced-motion: reduce) {
+  .git-progress__fill {
+    transition: none;
+  }
+
+  .git-progress__track.waiting .git-progress__fill {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
+}

@@ -1,0 +1,190 @@
+/* ------------------------------------------------------------- theme editor */
+
+/* Two roles, side by side: the app, and the terminal's palette. The same themes
+   are listed in both, because a theme holds a full set of colours and the
+   column decides which half of it gets used. */
+/* One grid for both columns, three rows deep: heading, list, actions. The
+   columns are `display: contents`, so their parts are placed straight into the
+   shared rows — which is what keeps the two halves aligned. Nesting a flex
+   column each side could not: a two-line heading or a wrapped button row on one
+   side pushed everything below it out of step with the other. */
+.theme-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.theme-column {
+  display: contents;
+}
+
+.theme-column--0 > * {
+  grid-column: 1;
+}
+
+.theme-column--1 > * {
+  grid-column: 2;
+}
+
+.theme-column__head {
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-self: end;
+}
+
+/* Both lists share one grid row, so they are the same height whether one has
+   four themes in it and the other forty. */
+.theme-columns .theme-list {
+  grid-row: 2;
+  margin-bottom: 0;
+  min-height: 180px;
+}
+
+.theme-column .theme-actions {
+  grid-row: 3;
+  align-self: start;
+}
+
+.theme-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-bottom: 12px;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 4px;
+}
+
+.theme-row {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  font-size: calc(13px * var(--ui-text, 1));
+  text-align: left;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-row:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.theme-row.selected {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+/* A dot rather than a tick, so the row stays a plain list of names. */
+.theme-row.selected::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-dot);
+  background: var(--accent);
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.theme-row:not(.selected) {
+  padding-left: 23px;
+}
+
+.theme-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* The editor's file row: importing and exporting, kept clear of Done so the
+   one button that closes the editor is not lost among them. */
+.theme-actions--files {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.theme-actions--files + .theme-actions {
+  margin-top: 10px;
+}
+
+.theme-hint {
+  margin: 10px 0 0;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.theme-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.theme-name-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.theme-group {
+  margin-top: 14px;
+}
+
+.theme-group h4 {
+  margin: 0 0 8px;
+  font-size: calc(11px * var(--ui-text, 1));
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+}
+
+.color-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 6px;
+}
+
+.color-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.color-row input[type='color'] {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+  flex: none;
+}
+
+.color-label {
+  flex: 1;
+  font-size: calc(12px * var(--ui-text, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.color-hex {
+  width: 90px;
+  flex: none;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(11px * var(--ui-text, 1));
+  padding: 3px 6px;
+}

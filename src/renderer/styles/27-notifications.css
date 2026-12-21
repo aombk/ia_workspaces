@@ -1,0 +1,169 @@
+/* ------------------------------------------------------------ notifications */
+
+.notif-button {
+  position: relative;
+  width: 40px;
+  display: grid;
+  place-items: center;
+  color: var(--text-faint);
+  -webkit-app-region: no-drag;
+}
+
+.notif-button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.notif-button.has-unread {
+  color: var(--warn);
+}
+
+/* Inline SVG rather than an emoji, so it takes the theme colour instead of
+   rendering as a full-colour glyph. */
+.notif-button .bell {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.icon-btn .gear {
+  width: 14px;
+  height: 14px;
+  display: block;
+  flex: none;
+}
+
+.notif-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: var(--radius);
+  background: var(--warn);
+  color: #141414;
+  font-size: calc(9px * var(--ui-text, 1));
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+.notif-panel {
+  position: fixed;
+  top: calc(var(--titlebar-h) + 6px);
+  right: 12px;
+  z-index: 120;
+  width: min(380px, calc(100vw - 24px));
+  max-height: min(520px, calc(100vh - 80px));
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.notif-head h3 {
+  margin: 0;
+  font-size: calc(13px * var(--ui-text, 1));
+}
+
+.notif-head-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.notif-head-actions .btn {
+  padding: 3px 8px;
+  font-size: calc(11px * var(--ui-text, 1));
+}
+
+.notif-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.notif-empty {
+  margin: 0;
+  padding: 24px 12px;
+  text-align: center;
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.notif-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  text-align: left;
+  border-left: 2px solid transparent;
+}
+
+.notif-item:hover {
+  background: var(--bg-hover);
+}
+
+.notif-item.unread {
+  border-left-color: var(--warn);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.notif-item .notif-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  border: none;
+}
+
+.notif-title {
+  font-size: calc(12px * var(--ui-text, 1));
+  font-weight: 600;
+  color: var(--text);
+}
+
+.notif-when {
+  font-size: calc(10px * var(--ui-text, 1));
+  color: var(--text-faint);
+  flex: none;
+}
+
+.notif-body {
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notif-where {
+  font-size: calc(10px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.notif-foot {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.status-panes {
+  font-variant-numeric: tabular-nums;
+}

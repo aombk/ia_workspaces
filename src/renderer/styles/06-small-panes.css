@@ -1,0 +1,73 @@
+/* ---------------------------------------------------------- token stats pane
+
+   A tab of numbers about one workspace. Laid out as cards down a scrolling
+   column, the same shape the machine panel uses, because the reading pattern is
+   the same: glance at the headline, and read a table only if the headline
+   surprised you. */
+
+/* The one mark Relay makes: another machine has work you have not seen. Only
+   ever drawn when that is true, so it is allowed to be loud. */
+.workspace-relay-warn {
+  margin-left: 6px;
+  font-size: calc(11px * var(--ui-text, 1));
+  line-height: 1;
+  color: var(--warn);
+  cursor: help;
+  flex: none;
+}
+
+/* ------------------------------------------------------------ selectable text
+
+   `body` turns selection off — see the rule near the top and the reason with
+   it: a drag across a tab strip or a pane header would otherwise smear
+   highlight over the chrome, and headers here are drag handles.
+
+   That is the right default for *chrome* and the wrong one for *content*. Text
+   you cannot copy is text you retype, and the worst case is the one that
+   matters most: git's own error message, which is the thing you want to paste
+   into a search box at exactly the moment you cannot.
+
+   So this turns it back on for the places that hold prose, figures and
+   messages, and leaves it off for everything that is a control. Anything with
+   its own `user-select: text` elsewhere in this file predates this block and
+   still stands.
+
+   `cursor: text` deliberately comes with it. A cursor that stays an arrow over
+   selectable text is a place nobody tries to select. */
+
+.settings-body .field-label,
+.settings-body .field-value,
+.settings-body .callout,
+.git-pane .history-note,
+.git-pane .diff-message,
+.git-pane .diff-caption,
+.git-pane .diff-file__name,
+.git-pane .diff-group__note,
+.git-pane .diff-foot__note,
+.git-pane .history-detail__subject,
+.git-pane .history-detail__body,
+.git-pane .history-detail__facts,
+.git-pane .history-detail__who,
+.git-pane .history-detail__filelist,
+.git-pane .diff-body,
+.toast-body,
+.toast-title,
+.pane-about,
+.relay-note,
+.runbook-note,
+.runbook-hint,
+.prompts-note,
+.prompts-text,
+.tokens-note,
+.tokens-table,
+.tokens-folders {
+  user-select: text;
+  cursor: text;
+}
+
+/* A row that is also a button keeps the pointer that says so — but its command
+   is still worth copying, so the text inside it selects while the row does not. */
+.runbook-row .runbook-command,
+.history-row .history-detail__subject {
+  user-select: text;
+}

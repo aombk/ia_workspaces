@@ -1,0 +1,283 @@
+/* ---------------------------------------------------------------- images pane */
+
+.images-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.images-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.images-btn {
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: calc(11.5px * var(--ui-text, 1));
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.images-btn:hover {
+  color: var(--text);
+  border-color: var(--text-dim);
+}
+
+/* A toggle that is on is filled rather than merely outlined: these sit in a row
+   of otherwise identical buttons, where a border change alone does not read. */
+.images-btn.active {
+  color: var(--bg);
+  background: var(--workspace-color, var(--accent));
+  border-color: var(--workspace-color, var(--accent));
+}
+
+.images-status {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: calc(11.5px * var(--ui-text, 1));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The scroll container. Cells are absolutely positioned inside it, so its own
+   height is set from the solved layout rather than by its contents. */
+.images-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px;
+}
+
+.images-cell {
+  position: absolute;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.images-thumb {
+  width: 100%;
+  height: 100%;
+  display: block;
+  /* The layout already solved for this image's true ratio, so the box and the
+     picture agree and there is nothing to crop. `cover` rather than `contain`
+     only to absorb sub-pixel rounding at the edges. */
+  object-fit: cover;
+}
+
+.images-cell.broken {
+  border: 1px dashed var(--danger);
+  background: none;
+}
+
+.images-cell-board {
+  cursor: grab;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.images-cell-board.dragging {
+  cursor: grabbing;
+  z-index: 2;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+}
+
+/* The resize corner. Only drawn on hover: a grip on every image at once turns a
+   board of photographs into a board of handles. */
+.images-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--workspace-color, var(--accent)) 50%);
+  opacity: 0;
+}
+
+.images-cell-board:hover .images-grip {
+  opacity: 0.85;
+}
+
+/* Single-image view: one file, selected in the tree, shown whole. */
+.images-single {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 12px;
+}
+
+.images-single-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.images-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-dim);
+  font-size: calc(12px * var(--ui-text, 1));
+  text-align: center;
+  padding: 24px;
+}
+
+/* The maximised viewer. The same element as the tree-selection single view,
+   with a bar and a darker backdrop when it was opened deliberately. */
+.images-single.maximized {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.images-single-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.images-single-name {
+  flex: 1;
+  color: var(--text-dim);
+  font-size: calc(11.5px * var(--ui-text, 1));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* min-height: 0 so the image is bounded by the row rather than by its own
+   intrinsic height, which is what keeps a tall photograph inside the pane. */
+.images-single.maximized .images-single-img {
+  flex: 1;
+  min-height: 0;
+  margin: 12px;
+  max-height: none;
+  /* Stretched to the row, so without Fit it must not upscale the picture. */
+  object-fit: scale-down;
+}
+
+/* Fit: the element fills the pane and `contain` scales the picture up or down
+   to the largest size that shows all of it. The box stays the full pane, so
+   zoom still scales about the same centre. */
+.images-single.fit .images-single-img {
+  align-self: stretch;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.images-single.maximized.fit .images-single-img {
+  width: auto;
+  height: auto;
+}
+
+/* Delete, in the maximised bar. Coloured only on hover: a permanently red
+   button in a bar you sit looking at reads as a warning about the image. */
+.images-btn.danger:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: none;
+}
+
+.images-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.images-btn:disabled:hover {
+  color: var(--text-dim);
+  border-color: var(--border);
+}
+
+/* Zoomed image. `transform-origin: center` is what the zoom-at-cursor maths in
+   imagesPane assumes, so it is set rather than left to the default. */
+.images-single-img {
+  transform-origin: center center;
+}
+
+/* Nothing escapes the pane when zoomed in — the transform is clipped rather
+   than scrolled, because panning is by dragging. */
+.images-single {
+  overflow: hidden;
+}
+
+/* The element stays the fitted size and `transform` magnifies it — a transform
+   does not affect layout, so the box never moves and there is nothing to
+   reflow. Overriding max-width here would resize the element itself and the
+   image would jump on the first notch. */
+.images-single-img.zoomed {
+  cursor: grab;
+}
+
+.images-single.panning .images-single-img.zoomed {
+  cursor: grabbing;
+}
+
+/* Nearest-neighbour resampling, for pixel art.
+   `pixelated` is the CSS keyword that maps to nearest-neighbour on upscale.
+   `crisp-edges` is its cousin and is inconsistently implemented, so it is not
+   used. Applies to the gallery and the single view alike, which is the point of
+   putting it on the pane root rather than on each image. */
+.images-pane.pixelated .images-thumb,
+.images-pane.pixelated .images-single-img {
+  image-rendering: pixelated;
+}
+
+/* Hidden entries (dotfiles, Windows hidden/system) sit a step dimmer than
+   the rest, folders included, so they read as secondary at a glance. */
+.files-row.hidden-entry:not(:hover, .selected),
+.files-row.hidden-entry:not(:hover, .selected).dir .files-name {
+  color: var(--text-faint);
+}
+
+/* A cut row, until it is pasted. Faded rather than removed: the file is still
+   there, and this is the only thing on screen saying it is about to move. */
+.files-row.cut {
+  opacity: 0.45;
+}
+
+/* The folder a drag would drop into.
+   The whole row, filled and outlined, rather than a line between rows: this
+   gesture moves files on disk, and the one thing it must never be is ambiguous
+   about which folder it means. A hairline insertion marker reads as "between
+   these two" — which is what a reordering tree means by it, and this tree does
+   not reorder anything. */
+.files-row.drop-into {
+  background-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+
+/* The empty space under the rows, which means the folder the tree is showing.
+   Inset so the outline is visible against the pane's own edge. */
+.files-list.drop-into {
+  box-shadow: inset 0 0 0 1px var(--accent);
+  border-radius: var(--radius-sm);
+}

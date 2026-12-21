@@ -1,0 +1,325 @@
+/* -------------------------------------------------------------- canvas pane
+
+   Connected notes on a pan/zoom surface, saved as Obsidian's `.canvas` JSON in
+   the project folder. The transform lives on one element so panning and zooming
+   are a single compositor operation rather than a layout of every note. */
+
+.canvas-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+}
+
+.canvas-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.canvas-hint {
+  /* The bar is the hint and one button now, so the sentence takes the room and
+     the control sits at the far end of it. */
+  margin-right: auto;
+  font-size: calc(10.5px * var(--ui-text, 1));
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-fit {
+  flex: none;
+}
+
+.canvas-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  /* A grid, so panning an empty canvas visibly moves rather than looking
+     frozen — the one cue that says this surface is bigger than the window. */
+  background-image: radial-gradient(circle, var(--border) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.canvas-viewport:active {
+  cursor: grabbing;
+}
+
+.canvas-scene {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.canvas-wires {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.canvas-wire {
+  stroke: var(--text-faint);
+  stroke-width: 1.6;
+}
+
+/* A plate behind an edge's label, so words over a line stay readable. */
+.canvas-wire__plate {
+  fill: var(--bg);
+}
+
+.canvas-wire__label {
+  fill: var(--text-faint);
+  font-family: var(--ui-font, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif);
+  font-size: calc(11px * var(--ui-text, 1));
+}
+
+/* A group is a container for what sits on it, and the spec puts groups first in
+   the array — which is to say underneath. So it is drawn as an outline rather
+   than a filled card, or it would hide its own contents. */
+.canvas-node--group {
+  background: none;
+  border-style: dashed;
+}
+
+.canvas-node--group .canvas-node__body {
+  align-self: flex-start;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+/* Markdown inside a note. The document styles are for a page; a note is a card,
+   so the first heading must not push everything down with a margin. */
+.canvas-node__body.markdown > :first-child {
+  margin-top: 0;
+}
+
+.canvas-node__body.markdown h1,
+.canvas-node__body.markdown h2,
+.canvas-node__body.markdown h3 {
+  font-size: calc(13px * var(--ui-text, 1));
+  margin: 6px 0 4px;
+}
+
+.canvas-node__body.markdown p {
+  margin: 0 0 6px;
+}
+
+.canvas-node {
+  position: absolute;
+  display: flex;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised, var(--bg));
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  cursor: move;
+  overflow: hidden;
+}
+
+.canvas-node.selected {
+  border-color: var(--accent);
+}
+
+/* Holding what the find bar is looking for. A wash rather than a border, so a
+   card that is both a match and the selected one still shows both. */
+.canvas-node--match {
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 2px var(--warn, #d9a441);
+}
+
+/* A canvas drawn on a canvas: boxes and lines, no words. Dim, because it is a
+   picture of somewhere else and must not compete with the notes around it. */
+.canvas-thumb {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.canvas-thumb__node {
+  fill: var(--bg-hover);
+  stroke: var(--border-strong, var(--border));
+  stroke-width: 3;
+}
+
+/* A group is the container the others sit on, so it is drawn as an outline. */
+.canvas-thumb__node--group {
+  fill: none;
+  stroke-dasharray: 10 8;
+}
+
+.canvas-thumb__wire {
+  stroke: var(--text-faint);
+  stroke-width: 2.5;
+}
+
+/* The picture is the content, so it gets the room the padding would take. */
+.canvas-node--nested .canvas-node__body {
+  padding: 4px 6px 6px;
+}
+
+/* The name of the canvas, at the left of its bar. */
+.canvas-name {
+  flex: none;
+  font-weight: 600;
+}
+
+.canvas-node__body {
+  flex: 1;
+  padding: 8px 10px;
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.45;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow: hidden;
+}
+
+.canvas-node__edit {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  resize: none;
+  outline: none;
+}
+
+/* The handle a connection is dragged from. On the right edge, where a
+   left-to-right reader expects a line to leave. */
+.canvas-node__link {
+  position: absolute;
+  top: 50%;
+  right: -5px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  cursor: crosshair;
+}
+
+.canvas-node:hover .canvas-node__link,
+.canvas-pane--linking .canvas-node__link {
+  opacity: 1;
+}
+
+/* The size grip. Bottom-right, where every window on this machine puts it, and
+   drawn as two short strokes rather than a filled block so it reads as a grip
+   and not as content of the note. Revealed on hover like the link handle: a
+   canvas of forty notes with a permanent corner mark on each is a canvas with
+   forty pieces of chrome in it. */
+.canvas-node__resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  opacity: 0;
+  cursor: nwse-resize;
+  background:
+    linear-gradient(135deg, transparent 46%, var(--text-faint) 46%, var(--text-faint) 54%, transparent 54%),
+    linear-gradient(135deg, transparent 70%, var(--text-faint) 70%, var(--text-faint) 78%, transparent 78%);
+}
+
+.canvas-node:hover .canvas-node__resize,
+.canvas-node.selected .canvas-node__resize {
+  opacity: 1;
+}
+
+/* Never while a connection is being dragged: every note is a drop target then,
+   and a resize grip under the cursor at the moment of release is a corner you
+   grab by accident instead of the note you were aiming at. */
+.canvas-pane--linking .canvas-node__resize {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* While a connection is being dragged, every note is a target. */
+.canvas-pane--linking .canvas-node {
+  cursor: crosshair;
+}
+
+/* The line that follows the cursor before it lands. Dashed and in the accent
+   colour, so it reads as a connection being *proposed* rather than one that
+   is already there. */
+.canvas-wire--ghost {
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+
+/* A markdown file node is the note itself, so its card is laid out like one:
+   the file's name as a header strip, its contents below. */
+.canvas-node--note {
+  flex-direction: column;
+}
+
+.canvas-node__file {
+  flex: none;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: calc(10.5px * var(--ui-text, 1));
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A note that is empty, or whose file has gone. Said in words rather than left
+   blank: a blank card reads as an empty note, which is a different and much
+   more alarming thing than a missing one. */
+.canvas-node__missing {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+/* A picture fills its card and keeps its shape. */
+.canvas-node--image .canvas-node__body {
+  padding: 0;
+  display: flex;
+  min-height: 0;
+}
+
+.canvas-node__image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--bg);
+}
+
+/* The first page of a source file. Small, and it does not wrap: a wrapped line
+   of code stops looking like code, which is the whole of what this conveys. */
+.canvas-node__code {
+  margin: 0;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(10px * var(--ui-text, 1));
+  line-height: 1.45;
+  color: var(--text-faint);
+  white-space: pre;
+  overflow: hidden;
+}
+
+/* A file or a link is a pointer at something, not a paragraph — one line, and
+   it says so by not wrapping. */
+.canvas-node--file:not(.canvas-node--note) .canvas-node__body,
+.canvas-node--link .canvas-node__body {
+  align-self: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}

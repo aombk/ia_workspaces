@@ -1,0 +1,533 @@
+/* ---------------------------------------------------------------------- main */
+
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The strip and, at its right end, the lone pane's tools. The row owns the
+   height, background and rule, so the tools sit on the same surface as the
+   tabs rather than on a box of their own. */
+.tabbar {
+  height: var(--tabstrip-h);
+  min-height: var(--tabstrip-h);
+  display: flex;
+  align-items: stretch;
+  background: var(--bg-raised);
+  border-bottom: 1px solid var(--border);
+}
+
+.tab-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+}
+
+.tab-tools:empty {
+  display: none;
+}
+
+.tabstrip {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.tabstrip::-webkit-scrollbar {
+  height: 0;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 12px;
+  max-width: 220px;
+  min-width: 110px;
+  border-right: 1px solid var(--border);
+  color: var(--text-dim);
+  cursor: pointer;
+  flex: none;
+}
+
+.tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.tab.active {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.tab.active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: var(--workspace-color, var(--accent));
+}
+
+.tab.drop-before {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.tab.drop-after {
+  box-shadow: inset -2px 0 0 var(--accent);
+}
+
+.tab-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.tab-title-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 4px;
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.tab-close {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+  flex: none;
+  opacity: 0;
+}
+
+.tab:hover .tab-close,
+.tab.active .tab-close {
+  opacity: 1;
+}
+
+.tab-close:hover {
+  background: rgba(248, 81, 73, 0.18);
+  color: var(--danger);
+}
+
+.new-tab {
+  width: 34px;
+  display: grid;
+  place-items: center;
+  color: var(--text-faint);
+  font-size: calc(16px * var(--ui-text, 1));
+  flex: none;
+}
+
+.new-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.terminal-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--bg);
+}
+
+/*
+ * No inset. The content area used to be held off the chrome by a few pixels of
+ * padding on every side, which reads as a gap rather than as a boundary — a
+ * single hairline in the theme's own border colour says the same thing and
+ * gives the space back to the terminal.
+ */
+.terminal-host {
+  position: absolute;
+  inset: 0;
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+}
+
+/* Every terminal stays mounted so scrollback survives tab switches. */
+/* Back to real pixels. A terminal's size is its own setting, and a grid drawn
+   at 1.25x then measured in CSS pixels reports the wrong number of columns. */
+.pane {
+  zoom: calc(1 / var(--ui-scale, 1));
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  /* Just enough that the first column of glyphs is not welded to the edge;
+     the old value also padded the top and left, which is what read as a gutter. */
+  padding: 2px 0 2px 4px;
+  overflow: hidden;
+}
+
+.empty-state {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 6px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.empty-title {
+  margin: 0;
+  font-size: calc(14px * var(--ui-text, 1));
+  color: var(--text-dim);
+}
+
+.empty-hint {
+  margin: 0;
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+kbd {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(11px * var(--ui-text, 1));
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  padding: 1px 5px;
+}
+
+/* ------------------------------------------------------------------- findbar */
+
+.findbar {
+  position: absolute;
+  top: calc(var(--titlebar-h) + var(--tabstrip-h) + 8px);
+  right: 20px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: calc(100% - 40px);
+  padding: 6px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.findbar-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.findbar input {
+  width: 220px;
+  min-width: 0;
+}
+
+/* "3 of 12", or "No results" in the warning colour so a miss is seen without
+   reading it. */
+.find-count {
+  min-width: 64px;
+  padding: 0 4px;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-dim);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.find-count.none {
+  color: var(--warn);
+}
+
+/* Which text is being searched: a word rather than an icon, because the two
+   modes find different things and that difference is the thing to see. */
+.findbar button.find-where {
+  width: auto;
+  padding: 0 8px;
+  font-size: calc(11px * var(--ui-text, 1));
+  border: 1px solid var(--border);
+}
+
+/* Messages of a Claude conversation that match, newest first. */
+.find-results {
+  width: 560px;
+  max-width: 100%;
+  max-height: min(60vh, 560px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.find-hit {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.find-hit:hover {
+  background: var(--bg-hover);
+}
+
+.find-hit.current {
+  cursor: auto;
+  background: var(--bg-hover);
+  box-shadow: inset 2px 0 0 #d29922;
+}
+
+.find-hit-head {
+  display: flex;
+  gap: 8px;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-dim);
+  margin-bottom: 2px;
+}
+
+.find-hit-who {
+  font-weight: 600;
+}
+
+.find-hit-who.claude {
+  color: #d97757;
+}
+
+.find-hit-text {
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The message Enter is on, whole and selectable, scrolling inside itself so a
+   long reply does not push the rest of the list away. */
+.find-hit-text.full {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 32vh;
+  overflow-y: auto;
+  user-select: text;
+  font-family: var(--mono, monospace);
+}
+
+/* The same amber every other match in the app is marked with. */
+.find-hit-text mark {
+  background: rgba(210, 153, 34, 0.32);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+}
+
+.findbar button {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+}
+
+.findbar button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* ----------------------------------------------------------------- statusbar */
+
+.statusbar {
+  height: var(--status-h);
+  min-height: var(--status-h);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  background: var(--bg-raised);
+  border-top: 1px solid var(--border);
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.status-spacer {
+  flex: 1;
+}
+
+.status-cwd {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.status-cwd:hover {
+  color: var(--text-dim);
+  text-decoration: underline;
+}
+
+.status-runtime {
+  padding: 1px 6px;
+  border-radius: var(--radius-lg);
+  background: rgba(88, 166, 255, 0.12);
+  color: var(--accent);
+  font-size: calc(10px * var(--ui-text, 1));
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* -------------------------------------------------------------- context menu */
+
+.context-menu {
+  position: fixed;
+  z-index: 100;
+  min-width: 190px;
+  padding: 4px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+
+/*
+ * Labels start at the left, always.
+ *
+ * This was `justify-content: space-between`, which is right for an item with a
+ * shortcut — label at one end, `Ctrl+T` at the other — and wrong for everything
+ * else. On an item carrying a state dot it pushed the two children apart, so
+ * the label ended up hard against the right edge while its neighbours sat left,
+ * and a long menu of "Reopen as…" entries read as a ragged column.
+ *
+ * The rule that fixes both: nothing is spread, the label takes the slack, and
+ * anything trailing is pushed out by that rather than by the container.
+ */
+.context-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--text);
+  text-align: left;
+}
+
+.context-menu button .label {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+}
+
+/*
+ * Which one you are on, as a dot in the workspace's own colour.
+ *
+ * A fixed slot whether or not it is filled, so every label in the group lines
+ * up and the column does not move as the selection changes. The hollow ring on
+ * the others is what makes the filled one read as "this one" rather than as a
+ * decoration that happens to be there.
+ */
+.context-menu .check {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-dot);
+  border: 1px solid var(--text-faint);
+  box-sizing: border-box;
+}
+
+.context-menu .check.on {
+  background: var(--workspace-color, var(--accent));
+  border-color: var(--workspace-color, var(--accent));
+}
+
+.context-menu button:hover {
+  background: var(--bg-active);
+}
+
+.context-menu button.danger:hover {
+  background: rgba(248, 81, 73, 0.16);
+  color: var(--danger);
+}
+
+.context-menu .shortcut {
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+}
+
+.context-menu .sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+/* Eight per row, so the palette wraps into rows rather than stretching the
+   menu as wide as the number of colours. */
+.context-menu .swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 16px);
+  gap: 6px;
+  padding: 6px 10px;
+}
+
+.context-menu .swatch {
+  /* flex: none, or the row squashes these into ellipses. */
+  flex: none;
+  width: 16px;
+  height: 16px;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: var(--radius-dot);
+  border: 2px solid transparent;
+}
+
+.context-menu .swatch.selected {
+  border-color: var(--text);
+}
+
+.context-menu .icon-grid {
+  display: grid;
+  grid-template-columns: repeat(10, 28px);
+  gap: 2px;
+  padding: 4px;
+  max-height: min(380px, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.context-menu .icon-group {
+  grid-column: 1 / -1;
+  padding: 6px 4px 2px;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-dim);
+}
+
+.context-menu .icon-search {
+  display: block;
+  width: calc(100% - 8px);
+  height: 26px;
+  margin: 4px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.context-menu .icon-choice {
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  justify-content: center;
+  color: var(--workspace-color, var(--accent));
+}
+
+.context-menu .icon-choice.selected {
+  box-shadow: inset 0 0 0 1px var(--text);
+}

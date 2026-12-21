@@ -1,0 +1,132 @@
+:root {
+  /*
+   * Every native control the browser tints itself — checkboxes, radios, range
+   * sliders, progress bars — takes the app's accent, decided here rather than
+   * per control. It was set on exactly one checkbox before, so every other one
+   * in the app was drawing in the platform's blue.
+   *
+   * Our own `.switch` paints itself and is unaffected.
+   */
+  accent-color: var(--accent);
+  --bg: #141414;
+  --bg-raised: #1c1c1c;
+  --bg-hover: #262626;
+  --bg-active: #303030;
+  --border: #2a2a2a;
+  --border-strong: #3a3a3a;
+  --text: #dcdcdc;
+  --text-dim: #9a9a9a;
+  --text-faint: #6f6f6f;
+  --accent: #9e9e9e;
+  --danger: #d16a63;
+  --warn: #d1a45f;
+  --titlebar-h: 36px;
+  /*
+    The tab strip, and the system monitor's title bar, which sit side by side
+    whenever the panel is docked left or right — so a difference of even three
+    pixels reads as one of them being crooked.
+
+    They were sized independently and drifted: the strip declared 36px and the
+    header was whatever its padding happened to add up to, which was 33. Both
+    now take this, so the next change to either moves both.
+  */
+  --tabstrip-h: 33px;
+  /* The system monitor's pull-tab. Wide enough to hit without aiming, narrow
+     enough to sit over a scrollbar without hiding much of it. */
+  --handle-w: 16px;
+  --status-h: 24px;
+  /* Corner rounding, in three tiers, overwritten by the theme's roundness.
+     `sm` is badges and chips, `md` is panels, rows and inputs, `lg` is what
+     floats — dialogs, menus, toasts. These are the `full` values; the theme
+     writes them all on :root at startup, so nothing here needs to change for
+     `subtle` or `square`.
+
+     `--radius-knob` is the switch's slider and follows its track. `--radius-dot`
+     is everything circular by meaning — a workspace colour, an attention mark,
+     the tick on the selected mode — which stays a circle at `subtle` and goes
+     square only at `square`, where nothing in the window is round. Nothing in
+     this file should hard-code a radius again; that is what put a round knob in
+     a square trough the first time. */
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --radius-knob: 50%;
+  --radius-dot: 50%;
+  --radius-workspace-dot: 50%;
+  --guide-line: #4a4a4a;
+  /* Overwritten by the active theme at startup; here so the monitor is never
+     unstyled on the first frame. See `applyChrome`. */
+  --mon-load: #40c0ff;
+  --mon-memory: #80ff00;
+  --mon-temp: #ff8000;
+  /* The bottom three rungs of the air quality ramp, which the themes do not
+     set: they are not this app's colours to choose. Green, lime and yellow are
+     what every agency prints the same bands in, and the top two rungs are the
+     panel's own `--warn` and `--danger` so an alarming reading looks alarming
+     in the way the rest of the window already does. */
+  --mon-good: #80ff00;
+  --mon-fair: #c0e000;
+  --mon-mid: #e8d000;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/*
+ * A class that sets `display` outranks the UA stylesheet's `[hidden]` rule, so
+ * elements like .findbar (display:flex) stayed visible despite the attribute.
+ * This makes `hidden` authoritative everywhere.
+ */
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--ui-font, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif);
+  font-size: calc(13px * var(--ui-text, 1));
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+input,
+textarea.text-input,
+select {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 5px 8px;
+  outline: none;
+}
+
+input:focus,
+textarea.text-input:focus,
+select:focus {
+  border-color: var(--accent);
+}
+
+/* The theme's interface size. `zoom` rather than a font size, because a bigger
+   interface is bigger controls and padding too -- text alone grows into buttons
+   that no longer fit it. Terminals opt out below: they have their own size. */
+.app {
+  zoom: var(--ui-scale, 1);
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}

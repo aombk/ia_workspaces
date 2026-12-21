@@ -1,0 +1,513 @@
+/* ---------------------------------------------------------------- browser */
+
+.browser-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+  position: relative;
+}
+
+.browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.browser-btn {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: calc(14px * var(--ui-text, 1));
+  line-height: 1;
+  cursor: pointer;
+}
+
+.browser-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.browser-btn:disabled {
+  color: var(--text-faint);
+  opacity: 0.4;
+  cursor: default;
+}
+
+.browser-address {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-input, var(--bg-hover));
+  color: var(--text);
+  font-family: inherit;
+  font-size: calc(12px * var(--ui-text, 1));
+  outline: none;
+}
+
+.browser-address:focus {
+  border-color: var(--accent);
+}
+
+/* Suggestions from history, under the address field while you type. */
+.browser-bar {
+  position: relative;
+}
+
+.browser-suggest {
+  position: absolute;
+  top: calc(100% - 4px);
+  z-index: 20;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.browser-suggest[hidden] {
+  display: none;
+}
+
+.browser-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.browser-suggestion:hover,
+.browser-suggestion.selected {
+  background: var(--bg-hover);
+}
+
+.browser-suggestion-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.browser-suggestion-url {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+
+.browser-suggestion-forget {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  visibility: hidden;
+  cursor: pointer;
+}
+
+.browser-suggestion:hover .browser-suggestion-forget,
+.browser-suggestion.selected .browser-suggestion-forget {
+  visibility: visible;
+}
+
+.browser-suggestion-forget:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/*
+ * The guest.
+ *
+ * `<webview>` defaults to inline, which leaves a descender gap under it and a
+ * scrollbar on the pane that owns it. It also has no intrinsic size, so without
+ * an explicit basis it collapses to nothing inside a flex column.
+ */
+.browser-view {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  background: #fff;
+}
+
+/*
+ * Tabs. Every tab's page stays laid out at full size underneath the one on
+ * show, rather than `display: none`: a page with no size is one that cannot
+ * load in the background, and would resize and reflow on being shown.
+ */
+.browser-views {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.browser-views > .browser-view {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+
+/*
+ * A page seen as a phone or tablet: the device's width, in the middle, with
+ * the pane's own colour either side, so its edges show.
+ */
+.browser-views.device {
+  background: var(--bg-sunken, var(--bg));
+}
+
+.browser-views.device > .browser-view {
+  left: 50%;
+  right: auto;
+  width: var(--device-width, 100%);
+  transform: translateX(-50%);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.browser-views > .browser-view.background {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.browser-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 4px 8px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.browser-pick {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.browser-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.browser-pick-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+  font-family: var(--font-mono, monospace);
+}
+
+.browser-pick-note {
+  width: 100%;
+  resize: vertical;
+}
+
+.browser-pick[hidden],
+.browser-tabs[hidden],
+.browser-find[hidden],
+.browser-downloads[hidden],
+.browser-btn[hidden] {
+  display: none;
+}
+
+.browser-tab {
+  flex: 0 1 180px;
+  min-width: 70px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 4px 0 10px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  cursor: pointer;
+}
+
+.browser-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.browser-tab.active {
+  background: var(--bg-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.browser-tab.dragging {
+  opacity: 0.75;
+  cursor: grabbing;
+}
+
+.browser-tab.loading .browser-tab-label {
+  opacity: 0.6;
+}
+
+.browser-tab-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.browser-tab-close {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius);
+  color: var(--text-faint);
+}
+
+.browser-tab-close:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Downloads: a list under the address bar. */
+.browser-btn.active {
+  color: var(--accent);
+}
+
+.browser-downloads-btn.busy {
+  color: var(--accent);
+}
+
+.browser-downloads {
+  flex: none;
+  max-height: 40%;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.browser-downloads-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  color: var(--text-dim);
+}
+
+.browser-downloads-head > span {
+  flex: 1;
+}
+
+.browser-downloads-list {
+  overflow-y: auto;
+  padding: 0 8px 6px;
+}
+
+.browser-download {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.browser-download + .browser-download {
+  border-top: 1px solid var(--border);
+}
+
+.browser-download-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.browser-download-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.browser-download.cancelled .browser-download-name,
+.browser-download.interrupted .browser-download-name {
+  color: var(--text-dim);
+  text-decoration: line-through;
+}
+
+.browser-download-meta {
+  color: var(--text-dim);
+  font-size: calc(11px * var(--ui-text, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+.browser-download-bar {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--done, 0%), var(--border) var(--done, 0%));
+}
+
+.browser-text-btn {
+  flex: none;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  cursor: pointer;
+}
+
+.browser-text-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.browser-text-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Find in page: a strip under the address bar while it is open. */
+.browser-find {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.browser-find-input {
+  flex: 0 1 260px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-input, var(--bg-hover));
+  color: var(--text);
+  font-family: inherit;
+  font-size: calc(12px * var(--ui-text, 1));
+  outline: none;
+}
+
+.browser-find-input:focus {
+  border-color: var(--accent);
+}
+
+.browser-find-count {
+  min-width: 64px;
+  color: var(--text-dim);
+  font-size: calc(11px * var(--ui-text, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * A page that would not load. Sits over the guest rather than pushing it down,
+ * so the layout does not jump when a dev server comes and goes.
+ */
+.browser-status {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text-dim);
+  font-size: calc(11px * var(--ui-text, 1));
+  display: none;
+}
+
+.browser-status.visible {
+  display: block;
+}
+
+.unavailable-pane {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 32px;
+  background: var(--bg);
+  color: var(--text-faint);
+  text-align: center;
+}
+
+.unavailable-title {
+  font-size: calc(13px * var(--ui-text, 1));
+  color: var(--text-dim);
+}
+
+.unavailable-body {
+  font-size: calc(11px * var(--ui-text, 1));
+  line-height: 1.5;
+  max-width: 42ch;
+  margin: 0 auto;
+}
+
+/* A pane being dragged out of its split can land at the end of the strip. */
+.tab-strip.drop-end {
+  box-shadow: inset -3px 0 0 var(--accent);
+}
+
+/* Shown only when the page is not at 100%, like a browser's own indicator. */
+.browser-zoom {
+  flex: none;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.browser-zoom:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}

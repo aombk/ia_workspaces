@@ -1,0 +1,284 @@
+/* ------------------------------------------------- sidebar: inbox and usage */
+
+/* The waiting-for-you button lives with Settings: both are app-wide, neither
+   belongs to the workspace you happen to be looking at. */
+#open-inbox .inbox-glyph {
+  font-size: calc(11px * var(--ui-text, 1));
+  flex: none;
+}
+
+#open-inbox.has-waiting {
+  color: var(--danger);
+}
+
+#open-inbox.active {
+  background: var(--bg-active);
+}
+
+.inbox-count {
+  margin-left: auto;
+  font-size: calc(10px * var(--ui-text, 1));
+  font-variant-numeric: tabular-nums;
+  background: var(--danger);
+  color: #fff;
+  border-radius: var(--radius-lg);
+  padding: 0 6px;
+}
+
+/* Waiting, but not holding anything up. */
+.inbox-count.suggested {
+  background: var(--bg-active);
+  color: var(--text-dim);
+}
+
+.inbox-count.suggested:not([hidden]) + .inbox-count {
+  margin-left: 4px;
+}
+
+.inbox-panel {
+  /* Anchored to the sidebar rather than the title bar, since that is what
+     opened it. */
+  left: 12px;
+  right: auto;
+  width: min(460px, 60vw);
+}
+
+.sidebar-usage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px 6px;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+
+.sidebar-usage.muted {
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+}
+
+.usage-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: calc(10px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.usage-row__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.usage-row__label {
+  flex: none;
+}
+
+/* Anthropic's status page, at the foot of the limits and in the corner of the
+   monitor block. Quiet — it is a way out to a web page, not a reading. */
+.usage-agent {
+  margin-top: 6px;
+  opacity: 0.7;
+}
+
+.usage-status-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.usage-status {
+  margin-left: auto;
+  flex: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: calc(10px * var(--ui-text, 1));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.usage-status:hover {
+  color: var(--accent);
+}
+
+.usage-row__reset {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usage-row__track {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.usage-row__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-sm);
+  /* Claude's own orange: these are Claude's limits. */
+  background: #d97757;
+}
+
+.usage-row__value {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Only the top band is loud. A sidebar that is always shouting stops meaning
+   anything. */
+.usage-row--warn .usage-row__fill {
+  background: var(--warn);
+}
+.usage-row--warn .usage-row__value {
+  color: var(--warn);
+}
+.usage-row--high .usage-row__fill {
+  background: var(--danger);
+}
+.usage-row--high .usage-row__value {
+  color: var(--danger);
+}
+
+/* ------------------------------------------------ this machine, in the rail
+
+   Deliberately the same shape as the usage rows above: label, number, bar.
+   They are neighbouring halves of one question — how much of your Claude limit
+   is left, and how much of your machine — and two visual languages for that
+   would hide the relationship. */
+
+/*
+  Whether an agent is holding the machine awake. Sits with the usage and system
+  rows because it is the same kind of fact — a thing about this machine rather
+  than about any one workspace — and is hidden entirely unless it has something
+  surprising to say.
+*/
+.sidebar-awake {
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+  /* One line. The full sentence is in the title attribute, where it can be as
+     long as it needs to be without pushing the sidebar around. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+  The states somebody switched this on and would not expect: on battery under
+  mains-only, an agent that went quiet, a host that cannot block at all. Warmer
+  than the resting colour without being an error — nothing has gone wrong, the
+  machine is simply free to sleep when the user may be assuming otherwise.
+*/
+.sidebar-awake.warn {
+  color: var(--warn, #d08b3c);
+}
+
+.sidebar-system {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px 6px;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar-system.muted {
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+}
+
+.system-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: calc(10px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.system-row__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+/* Traffic has no ceiling to draw against, so its row is text alone and lays
+   itself out in one line rather than two. */
+.system-row--text {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.system-row__label {
+  flex: none;
+}
+
+.system-row__value {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.system-row__track {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.system-row__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--text-dim);
+  transition: width 240ms ease-out;
+}
+
+.system-row--warn .system-row__fill {
+  background: var(--warn);
+}
+.system-row--warn .system-row__value {
+  color: var(--warn);
+}
+.system-row--high .system-row__fill {
+  background: var(--danger);
+}
+.system-row--high .system-row__value {
+  color: var(--danger);
+}
+
+.system-more {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: calc(10px * var(--ui-text, 1));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.system-more:hover {
+  color: var(--accent);
+}
+
+/* The rail has no room for any of this. */
+.app.sidebar-collapsed .sidebar-usage,
+.app.sidebar-collapsed .sidebar-system,
+.app.sidebar-collapsed .inbox-count {
+  display: none;
+}

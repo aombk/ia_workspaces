@@ -1,0 +1,668 @@
+/* -------------------------------------------------------------------- toasts */
+
+.toast-host {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  min-width: 240px;
+  max-width: 340px;
+  padding: 10px 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+  cursor: pointer;
+  animation: toast-in 0.18s ease-out;
+}
+
+/*
+ * A toast that goes somewhere says so.
+ *
+ * The click has always worked — an alert toast jumps to the pane that raised
+ * it — and nothing on screen admitted it: `.toast` sets `cursor: pointer`, and
+ * the title and body inside it, which cover nearly the whole thing, override
+ * that with `cursor: text` so they can be selected. The pointer only appeared
+ * over a few pixels of padding, so the feature was there and invisible.
+ *
+ * Only the ones that lead somewhere. Plenty of toasts are just a message, and
+ * a hand cursor over one of those is a promise nothing keeps.
+ */
+.toast.clickable,
+.toast.clickable .toast-title,
+.toast.clickable .toast-body {
+  cursor: pointer;
+}
+
+.toast.clickable:hover {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+}
+
+.toast.warn {
+  border-left-color: var(--warn);
+}
+
+.toast.error {
+  border-left-color: var(--danger);
+}
+
+.toast-title {
+  font-size: calc(12px * var(--ui-text, 1));
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.toast-body {
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* --------------------------------------------------------------- scrollbars */
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #30363d;
+  border-radius: var(--radius);
+  border: 2px solid var(--bg-raised);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #484f58;
+}
+
+/*
+ * The square where a horizontal and a vertical scrollbar meet.
+ *
+ * It is a separate pseudo-element from the track, and Chromium paints it the
+ * default *light* scheme's colour — white — no matter how dark the track above
+ * it is. Every pane that can scroll both ways was lighting a 10x10 white block
+ * in its bottom-right corner because of it. The resizer is the same story for
+ * anything with `resize:` set, and is cleared here for the same reason.
+ */
+::-webkit-scrollbar-corner,
+::-webkit-resizer {
+  background: transparent;
+}
+
+.xterm .xterm-viewport::-webkit-scrollbar-thumb {
+  border-color: var(--bg);
+}
+
+/* --------------------------------------------------------------- workspaces */
+
+.workspace-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.workspace-branch {
+  font-size: calc(10px * var(--ui-text, 1));
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app.sidebar-collapsed .workspace-branch,
+.app.sidebar-collapsed .workspace-label {
+  display: none;
+}
+
+/* -------------------------------------------------------------- split panes */
+
+.terminal-host {
+  display: flex;
+}
+
+/* Parks panes belonging to tabs that aren't on screen. */
+.pane-pool {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.pane-split {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pane-split.row {
+  flex-direction: row;
+}
+
+.pane-split.column {
+  flex-direction: column;
+}
+
+.pane-slot {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-basis: 0;
+}
+
+/* Only mark the focused pane once a tab actually has more than one. */
+.pane-split .pane {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  border-radius: var(--radius-sm);
+}
+
+.pane-split .pane.active {
+  outline-color: var(--workspace-color, var(--accent));
+}
+
+.pane-divider {
+  flex: none;
+  background: var(--border);
+  z-index: 4;
+  background-clip: padding-box;
+}
+
+.pane-divider.row {
+  width: 5px;
+  cursor: col-resize;
+  border-left: 2px solid transparent;
+  border-right: 2px solid transparent;
+}
+
+.pane-divider.column {
+  height: 5px;
+  cursor: row-resize;
+  border-top: 2px solid transparent;
+  border-bottom: 2px solid transparent;
+}
+
+.pane-divider:hover,
+.pane-divider.dragging {
+  background: var(--accent);
+}
+
+/* A pane needing attention gets a ring, so it reads across splits. */
+.pane.attention {
+  outline: 2px solid var(--warn) !important;
+}
+
+/*
+ * No ring for a blocked pane.
+ *
+ * It used to get a 2px danger outline on top of a pulsing dot, a tinted tab, a
+ * tinted sidebar row, a bar across the bottom of the pane and a bell — five
+ * things shouting one fact. The blinking dot carries it; the rest was volume,
+ * and volume is what makes an alert something you learn to ignore.
+ */
+
+/* --------------------------------------------------------- pane agent state */
+
+.pane-state {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-dot);
+  flex: none;
+  margin-right: 2px;
+}
+
+.pane-state--active {
+  background: var(--text-faint);
+}
+
+.pane-state--working {
+  background: var(--accent);
+  animation: pulse 2.2s ease-in-out infinite;
+}
+
+.pane-state--blocked {
+  background: var(--danger);
+  animation: pulse 1.1s ease-in-out infinite;
+}
+
+/*
+ * A turn that ended badly.
+ *
+ * The same red as blocked and deliberately *still*, because the difference
+ * between them is urgency and not kind: blocked is a question holding
+ * everything up, and pulses; failed is a verdict about work that is already
+ * over, and waits. Two reds told apart by movement rather than by hue, which
+ * is the distinction that survives colour-blindness and a dimmed screen.
+ *
+ * No ring, no tinted tab, no bell — see the note above about five things
+ * shouting one fact. The dot carries it.
+ */
+.pane-state--failed {
+  background: var(--danger);
+}
+
+/*
+ * How far through the work the agent says it is.
+ *
+ * Along the very top of the pane, absolutely positioned so it never enters
+ * xterm's size measurement — the same rule the two bars at the bottom follow,
+ * and for the same reason: a strip that changed the grid would reflow the
+ * scrollback every time the number moved.
+ *
+ * Two pixels, no background track, no percentage in text. It is a glance, and
+ * a glance is all it can honestly be: the number came from the agent, and the
+ * app has no way to check it.
+ */
+.pane-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 2px;
+  z-index: 6;
+  background: var(--accent);
+  border-radius: 0 1px 1px 0;
+  transition: width 0.3s ease-out;
+  pointer-events: none;
+}
+
+/*
+ * The answer bar. Absolutely positioned so it never enters xterm's own size
+ * measurement — a bar that changed the grid size would reflow the whole
+ * scrollback every time an agent asked a question.
+ */
+.pane-blocked {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  background: var(--bg-raised);
+  border-top: 1px solid var(--border-strong);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.pane-blocked__reason {
+  color: var(--text);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pane-blocked__choice {
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  color: var(--text);
+  cursor: pointer;
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.pane-blocked__choice:hover {
+  border-color: var(--accent);
+}
+
+.pane-blocked__choice.default {
+  border-color: var(--accent);
+}
+
+.pane-blocked__sent {
+  flex: none;
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+}
+
+.pane-blocked__dismiss {
+  flex: none;
+  margin-left: auto;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  font-size: calc(14px * var(--ui-text, 1));
+  line-height: 1;
+}
+
+.pane-blocked__dismiss:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/*
+ * Long-running jobs started from the pane — `iaw job`.
+ *
+ * At the very bottom, in the padding the blocked bar already uses, and taking
+ * rows from the terminal the same way rather than covering them: what sits at
+ * the bottom of a terminal is the prompt, and a strip over the prompt is a
+ * strip over the thing you came to read.
+ *
+ * Quieter than the blocked bar — dimmer type, no buttons — because it never
+ * needs anything from you except, once, a look at a failure.
+ */
+.pane-jobs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  padding: 3px 10px;
+  background: var(--bg-raised);
+  border-top: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: calc(11px * var(--ui-text, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  cursor: pointer;
+  user-select: none;
+}
+
+.pane-jobs:hover {
+  background: var(--bg-hover);
+}
+
+.pane-jobs__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/*
+ * Open, it is one grid rather than a stack of rows, so the bars, numbers and
+ * clocks line up down the strip and two jobs can be compared at a glance.
+ */
+.pane-jobs.expanded {
+  display: grid;
+  grid-template-columns: minmax(4em, max-content) 80px auto auto auto auto minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.pane-jobs__row {
+  display: contents;
+}
+
+.pane-jobs__title {
+  color: var(--text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pane-jobs__line .pane-jobs__title {
+  flex: 0 1 auto;
+}
+
+.pane-jobs__bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-active);
+  overflow: hidden;
+}
+
+.pane-jobs__line .pane-jobs__bar {
+  flex: 0 0 90px;
+}
+
+.pane-jobs__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  transition: width 0.25s ease-out;
+}
+
+.pane-jobs__pct,
+.pane-jobs__count,
+.pane-jobs__elapsed {
+  text-align: right;
+}
+
+.pane-jobs__count,
+.pane-jobs__elapsed,
+.pane-jobs__note {
+  color: var(--text-faint);
+}
+
+.pane-jobs__note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pane-jobs__line .pane-jobs__outcome {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pane-jobs__more {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.pane-jobs__toggle {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-faint);
+}
+
+/* Done: green, briefly, then gone. */
+.pane-jobs [data-state='done'] .pane-jobs__fill {
+  background: var(--ok, #7fb069);
+}
+
+.pane-jobs [data-state='done'] > .pane-jobs__outcome {
+  color: var(--ok, #7fb069);
+}
+
+/* Failed: the red every other failure in the app uses, and the reason in it. */
+.pane-jobs [data-state='failed'] .pane-jobs__fill {
+  background: var(--danger);
+}
+
+.pane-jobs [data-state='failed'] > .pane-jobs__outcome,
+.pane-jobs__row[data-state='failed'] > .pane-jobs__note,
+.pane-jobs__more[data-state='failed'] {
+  color: var(--danger);
+}
+
+/*
+ * Stale: the bar fades rather than freezing at full strength, and the words
+ * say how long it has been quiet. A confident bar nobody is updating is the
+ * thing this state exists to avoid.
+ */
+.pane-jobs [data-state='stale'] .pane-jobs__fill {
+  opacity: 0.35;
+}
+
+.pane-jobs [data-state='stale'] > .pane-jobs__outcome,
+.pane-jobs__row[data-state='stale'] > .pane-jobs__note,
+.pane-jobs__more[data-state='stale'] {
+  color: var(--warn);
+}
+
+/*
+ * Said by the program itself, over OSC 9;4 (see `main/oscProgress.ts`).
+ * Error is red while it is still running — the program may yet recover — and
+ * paused takes the stale colour without the fade: not moving, but on purpose.
+ */
+.pane-jobs [data-state='error'] .pane-jobs__fill {
+  background: var(--danger);
+}
+
+.pane-jobs [data-state='error'] > .pane-jobs__outcome,
+.pane-jobs__more[data-state='error'] {
+  color: var(--danger);
+}
+
+.pane-jobs [data-state='paused'] .pane-jobs__fill {
+  background: var(--warn);
+}
+
+.pane-jobs [data-state='paused'] > .pane-jobs__outcome {
+  color: var(--warn);
+}
+
+/*
+ * Working, and unable to say how far: a band moving along the track rather
+ * than a fill, because a fill is a position and there is not one. Shared with
+ * the sidebar's bar below. `--sweep-delay` is set from the clock so a redraw
+ * carries on the sweep instead of restarting it.
+ */
+.pane-jobs__bar.indeterminate::after,
+.workspace-jobs.indeterminate::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 35%;
+  border-radius: inherit;
+  background: var(--accent);
+  opacity: 0.8;
+  animation: job-sweep 1400ms ease-in-out infinite;
+  animation-delay: var(--sweep-delay, 0ms);
+}
+
+@keyframes job-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane-jobs__bar.indeterminate::after,
+  .workspace-jobs.indeterminate::after {
+    animation: none;
+    left: 0;
+    width: 100%;
+    opacity: 0.35;
+  }
+}
+
+/*
+ * The same jobs, summed up per workspace, along the bottom of its row in the
+ * sidebar — see `jobsSummary` in `shared/jobs.ts` for what the one bar means.
+ *
+ * Two pixels and no words: the sidebar is a list of places, and this only has
+ * to answer "is something in there still going, and has it gone wrong". The
+ * tooltip says the rest. Inset to the name's column so it reads as belonging
+ * to this row and not as a rule between two.
+ */
+.workspace-jobs {
+  position: absolute;
+  right: 8px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--bg-active);
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.workspace.active .workspace-jobs {
+  background: color-mix(in srgb, var(--text-faint) 30%, transparent);
+}
+
+.workspace-jobs__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  transition: width 0.25s ease-out;
+}
+
+.workspace-jobs[data-state='error'] .workspace-jobs__fill,
+.workspace-jobs[data-state='failed'] .workspace-jobs__fill {
+  background: var(--danger);
+}
+
+.workspace-jobs[data-state='done'] .workspace-jobs__fill {
+  background: var(--ok, #7fb069);
+}
+
+.workspace-jobs[data-state='paused'] .workspace-jobs__fill {
+  background: var(--warn);
+}
+
+/* Gone quiet: still there, no longer confident. Same as the strip. */
+.workspace-jobs[data-state='stale'] .workspace-jobs__fill,
+.workspace-jobs[data-state='stale'].indeterminate::after {
+  opacity: 0.35;
+}
+
+/* The rail: no name column to line up with, so the width of the dot's cell. */
+.app.sidebar-collapsed .workspace-jobs {
+  left: 10px !important;
+  right: 10px;
+}
+
+/* A failure beside work still running: the track says it, the fill keeps going. */
+.workspace-jobs.has-failure {
+  background: color-mix(in srgb, var(--danger) 45%, transparent);
+}
+
+/*
+ * The moment a job ends, the bar pulses in its outcome colour for a few
+ * seconds and then holds it, for as long as the strip keeps the row. Phased
+ * off the clock like the workspace spinner, so a rebuild mid-pulse does not
+ * start it again.
+ */
+.workspace-jobs.flash {
+  animation: workspace-jobs-flash 600ms ease-in-out 5;
+  animation-delay: var(--flash-delay, 0ms);
+}
+
+@keyframes workspace-jobs-flash {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-jobs.flash {
+    animation: none;
+  }
+}

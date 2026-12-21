@@ -1,0 +1,476 @@
+/* ---------------------------------------------------------------- reader pane */
+
+.reader-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.reader-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.reader-path {
+  flex: 1;
+  min-width: 0;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* The end of a path is the useful end. */
+  direction: rtl;
+  text-align: left;
+}
+
+.reader-btn {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-active);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  cursor: pointer;
+}
+
+.reader-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.reader-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 20px;
+}
+
+.reader-error {
+  color: var(--danger);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.reader-plain {
+  margin: 0;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A PDF, drawn by the engine's own viewer.
+
+   The body gives up its padding and its scrolling for this one. The viewer
+   arrives with a toolbar, a page gutter and a scrollbar of its own, and a pane
+   that scrolls it from the outside as well ends up with two scrollbars where
+   only the inner one moves the pages. Flex rather than `height: 100%`, because
+   a percentage height wants a parent with a stated one and this parent gets
+   its height from flex layout — the stretch does the same job with nothing to
+   go wrong. */
+.reader-body.document {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+
+.reader-document {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  /* The viewer paints its own surround once it has the file. This is what
+     shows before then, and the app background makes that moment a pause rather
+     than a white flash. */
+  background: var(--bg);
+}
+
+/* A font file: each face's names, its characters, and a line at several sizes.
+   The faces are the file's own, loaded under names of ours (see readerPane). */
+.font-view {
+  color: var(--text);
+}
+
+.images-font {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px;
+}
+
+.font-sample-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: calc(13px * var(--ui-text, 1));
+}
+
+.font-count,
+.font-meta {
+  color: var(--text-dim);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.font-face {
+  padding: 14px 0 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.font-name {
+  margin: 0 0 4px;
+  font-size: calc(15px * var(--ui-text, 1));
+  font-weight: 600;
+}
+
+.font-glyphs {
+  margin-top: 8px;
+  font-size: 22px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.font-size-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.font-size-label {
+  flex: none;
+  width: 24px;
+  text-align: right;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.font-sample {
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A picture. Centred with margins and not with `justify-content`, which puts
+   the left and top of one larger than the pane where no scrollbar reaches. */
+.reader-body.image {
+  display: flex;
+  padding: 0;
+}
+
+.reader-image {
+  flex: none;
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  cursor: zoom-in;
+}
+
+.reader-image.full {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+
+/* Sound and video. Centred rather than stretched: a video scaled past its own
+   pixels is worse than one sitting in the middle of the pane, and an audio
+   element has a fixed height whatever you tell it. */
+.reader-body.media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.reader-media {
+  max-width: 100%;
+  max-height: 100%;
+  outline: none;
+}
+
+/* `object-fit: contain` keeps the aspect ratio when the pane is a different
+   shape from the picture — without it a split pane stretches faces sideways. */
+.reader-media--video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+/* An audio element will not grow past its natural height, so the only useful
+   direction is wide: a scrubber the width of the pane is a scrubber you can
+   actually land on. */
+.reader-media--audio {
+  width: 100%;
+  max-width: 640px;
+}
+
+/* Said inside the pane rather than instead of it — the header, and with it the
+   Open in editor button, is the way out of this state. Left at the top rather
+   than centred like `.unavailable-pane`: that one owns a whole pane, this one
+   sits under a toolbar that is still doing its job. */
+.reader-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 42ch;
+  color: var(--text-faint);
+}
+
+.reader-notice-title {
+  font-size: calc(13px * var(--ui-text, 1));
+  color: var(--text-dim);
+}
+
+.reader-notice-body {
+  font-size: calc(11px * var(--ui-text, 1));
+  line-height: 1.5;
+}
+
+/* Rendered markdown. Measured column, because a README across a 1400px pane is
+   unreadable however good the typography is. */
+.reader-body.markdown {
+  color: var(--text);
+  font-size: calc(13.5px * var(--ui-text, 1));
+  line-height: 1.65;
+  max-width: 78ch;
+}
+
+.reader-body.markdown h1,
+.reader-body.markdown h2,
+.reader-body.markdown h3,
+.reader-body.markdown h4,
+.reader-body.markdown h5,
+.reader-body.markdown h6 {
+  margin: 1.4em 0 0.5em;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.reader-body.markdown h1 {
+  font-size: 1.7em;
+}
+.reader-body.markdown h2 {
+  font-size: 1.35em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--border);
+}
+.reader-body.markdown h3 {
+  font-size: 1.15em;
+}
+
+.reader-body.markdown > *:first-child {
+  margin-top: 0;
+}
+
+.reader-body.markdown p,
+.reader-body.markdown ul,
+.reader-body.markdown ol {
+  margin: 0 0 0.9em;
+}
+
+.reader-body.markdown ul,
+.reader-body.markdown ol {
+  padding-left: 1.5em;
+}
+
+.reader-body.markdown li {
+  margin: 0.2em 0;
+}
+
+.reader-body.markdown code {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.88em;
+  background: rgba(255, 255, 255, 0.07);
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+
+.reader-body.markdown pre {
+  margin: 0 0 0.9em;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.25);
+  overflow-x: auto;
+}
+
+.reader-body.markdown pre code {
+  background: none;
+  padding: 0;
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.5;
+  overflow-wrap: normal;
+}
+
+.reader-body.markdown blockquote {
+  margin: 0 0 0.9em;
+  padding-left: 12px;
+  border-left: 3px solid var(--border);
+  color: var(--text-dim);
+}
+
+.reader-body.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1.4em 0;
+}
+
+.reader-body.markdown h4 {
+  font-size: 1.05em;
+}
+.reader-body.markdown h5,
+.reader-body.markdown h6 {
+  font-size: 1em;
+  color: var(--text-dim);
+}
+
+/* A list inside a list item sits close to it, and a loose item's paragraphs
+   do not each add a full paragraph's gap. */
+.reader-body.markdown li > ul,
+.reader-body.markdown li > ol {
+  margin: 0.2em 0 0;
+}
+.reader-body.markdown li > p {
+  margin: 0 0 0.4em;
+}
+
+.reader-body.markdown blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+/* Tables. Wider than the 78ch text column when they need to be — a guide whose
+   content is mostly five-column tables is unreadable squeezed into a measure
+   chosen for prose — and scrolling on their own when even the pane is too
+   narrow, rather than widening the page under every paragraph. */
+.markdown .md-table {
+  margin: 0 0 1em;
+  overflow-x: auto;
+  width: max-content;
+  max-width: 100%;
+}
+.reader-body.markdown .md-table {
+  max-width: min(100%, 140ch);
+  min-width: min(100%, 78ch);
+}
+.reader-body.markdown:has(.md-table) {
+  max-width: 140ch;
+}
+.reader-body.markdown:has(.md-table) > :not(.md-table) {
+  max-width: 78ch;
+}
+
+.markdown table {
+  border-collapse: collapse;
+  font-size: 0.95em;
+  line-height: 1.5;
+}
+
+.markdown th,
+.markdown td {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown th {
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* Every other row a shade apart, which is what keeps the eye on its line across
+   a wide table. */
+.markdown tbody tr:nth-child(even) td {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.markdown del {
+  color: var(--text-dim);
+}
+
+.markdown kbd {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.85em;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.markdown mark {
+  padding: 0 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  color: inherit;
+}
+
+/* A link to a heading in the same document — a table of contents, a footnote. */
+.markdown a.md-anchor {
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+
+.markdown .md-footnote-ref {
+  font-size: 0.75em;
+  line-height: 0;
+}
+
+.markdown .md-footnotes {
+  font-size: 0.9em;
+  color: var(--text-dim);
+}
+
+.reader-body.markdown a[data-href] {
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* A link we would not follow — relative, or a scheme we do not open. Shown as
+   text so the label still reads, without pretending to be clickable. */
+.reader-body.markdown .md-link-inert {
+  color: var(--text-dim);
+}
+
+/* Never wider than the column, and never taller than most of the pane: a
+   1600px screenshot in a narrow split should shrink to fit, not set the width
+   of the document and put a horizontal scrollbar under every paragraph. */
+.reader-body.markdown .md-image {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  height: auto;
+  margin: 0.2em 0 1em;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+/* An image that did not load reads as its caption rather than a torn icon. */
+.reader-body.markdown .md-image-missing {
+  color: var(--text-dim);
+  font-style: italic;
+}

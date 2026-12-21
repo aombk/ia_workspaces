@@ -1,0 +1,145 @@
+/* ------------------------------------------------------------ wiki links
+
+   `[[note]]` in any markdown file. A button rather than an anchor, for the same
+   reason every other link here is one: the renderer's CSP allows no navigation,
+   so an anchor would either do nothing or replace the app with a page. */
+
+.md-wikilink {
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--accent);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.md-wikilink:hover {
+  border-bottom-style: solid;
+  filter: brightness(1.2);
+}
+
+/* ------------------------------------------------------------- task lists
+
+   `- [ ] thing`, drawn as the box it is written as. No bullet: the box is the
+   marker, and a list with both reads as two markers for one item.
+
+   The box is a real checkbox rather than a drawn glyph, which is what makes it
+   tickable with the keyboard and what gives it the platform's own focus ring.
+   Disabled where nothing can be written back — see `MarkdownOptions.onToggle`
+   — because a box that moves under the pointer and changes no file is a lie
+   told by a stylesheet. */
+
+.reader-body.markdown .md-tasklist,
+.md-tasklist {
+  list-style: none;
+  padding-left: 0.2em;
+}
+
+.md-task {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+}
+
+.md-check {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  /* Baselines and boxes do not agree: the input sits on the text baseline as a
+     glyph would, which leaves it a shade high against the line beside it. */
+  translate: 0 2px;
+  cursor: pointer;
+}
+
+.md-check:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Done is said twice on purpose — struck through and faded — because a
+   checklist is read at a glance and the box alone is 13 pixels of it. */
+.md-check:checked + .md-task__text {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+
+/* What links here, under the document. The half of a wiki worth keeping: a link
+   written in March is only useful in June if the thing linked *to* knows. */
+.reader-backlinks {
+  margin: 24px 0 0;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.reader-backlinks h3 {
+  width: 100%;
+  margin: 0 0 2px;
+  font-size: calc(11px * var(--ui-text, 1));
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+  color: var(--text-faint);
+}
+
+/* ---------------------------------------------------------------- flowchart
+
+   Diagrams written as text in a markdown fence, drawn by `flowchart.ts`. Every
+   colour is a theme token so a diagram reads in a light theme and a dark one
+   without the source knowing which it is in — the thing an exported PNG from a
+   drawing tool can never do. */
+
+.flowchart-figure {
+  margin: 12px 0;
+  /* A wide diagram scrolls rather than squashing: shrinking it to fit is how a
+     flowchart becomes unreadable while still technically being on screen. */
+  overflow-x: auto;
+}
+
+.flowchart {
+  max-width: 100%;
+  height: auto;
+}
+
+.flow-node > rect,
+.flow-node > polygon,
+.flow-node > ellipse {
+  fill: var(--bg-raised, var(--bg));
+  stroke: var(--border-strong, var(--border));
+  stroke-width: 1.2;
+}
+
+.flow-node__label {
+  fill: var(--text);
+  font-family: var(--ui-font, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.flow-edge {
+  stroke: var(--text-faint);
+  stroke-width: 1.4;
+}
+
+.flow-edge--dotted {
+  stroke-dasharray: 4 4;
+}
+
+.flow-edge--thick {
+  stroke-width: 2.6;
+}
+
+/* The plate behind an edge's label, so words over a line stay readable. */
+.flow-edge__plate {
+  fill: var(--bg);
+}
+
+.flow-edge__label {
+  fill: var(--text-faint);
+  font-family: var(--ui-font, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif);
+  font-size: calc(10.5px * var(--ui-text, 1));
+}

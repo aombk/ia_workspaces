@@ -1,0 +1,511 @@
+/* ------------------------------------------------------------------- sidebar */
+
+.sidebar {
+  width: 230px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-raised);
+  border-right: 1px solid var(--border);
+  min-width: 0;
+}
+
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px 6px 14px;
+}
+
+.sidebar-title {
+  font-size: calc(11px * var(--ui-text, 1));
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+}
+
+.icon-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.icon-btn.wide {
+  width: auto;
+  gap: 8px;
+  grid-auto-flow: column;
+  justify-content: start;
+  padding: 0 10px;
+  height: 30px;
+  width: 100%;
+}
+
+.workspace-list {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 6px;
+}
+
+.workspace {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: var(--radius);
+  color: var(--text-dim);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.workspace:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.workspace.active {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+/* Accent rail on the active project, tinted per project colour. */
+.workspace.active::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--workspace-color, var(--accent));
+}
+
+.workspace.drop-before {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.workspace.drop-after {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* The fold. Always present so names line up whether a row has children or not. */
+/*
+ * The elbow marking a nested workspace.
+ *
+ * Segoe UI Symbol is named ahead of the inherited UI font on purpose: U+2937 is
+ * not in Segoe UI Variable, and a missing glyph is a tofu box rather than a
+ * fallback to something similar. Segoe UI Symbol ships with every supported
+ * Windows and does have it. The last resort is the arrow the sharper of the two
+ * candidates uses, which is in far more fonts — a box would be worse than a
+ * corner that is merely square.
+ */
+.workspace-elbow {
+  width: 10px;
+  flex: none;
+  text-align: center;
+  font-family: 'Segoe UI Symbol', var(--ui-font, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif);
+  font-size: calc(11px * var(--ui-text, 1));
+  line-height: 1;
+  color: var(--text-faint);
+  /* Sits low in its em box, so it lines up with the name rather than the cap. */
+  transform: translateY(-1px);
+  /*
+   * These two numbers are what put the glyph under the parent's colour dot.
+   *
+   * The row is a 9px-gap flex line; trimming to 8px before and 3px after makes
+   * the elbow's whole footprint 21px against the 9px the gap alone would be —
+   * exactly one level of indent more. `workspaceRow` gives that level back by
+   * dropping this row's padding by the same 12px, so the glyph lands in the
+   * space the indent would have wasted: centred on the column the parent's dot
+   * sits in, and close enough to this row's dot to read as joined to it. The
+   * dot and the name still step by a clean 12px per level.
+   */
+  margin-left: -1px;
+  margin-right: -6px;
+}
+
+.workspace-twisty {
+  width: 10px;
+  flex: none;
+  text-align: center;
+  font-size: calc(10px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.workspace-twisty:hover {
+  color: var(--text);
+}
+
+/* Dropping into the middle of a row nests under it; the edges reorder. */
+.workspace.drop-into {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.workspace-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-workspace-dot);
+  background: var(--workspace-color, var(--accent));
+  flex: none;
+}
+
+/* An icon in the dot's place, in the same colour. Wider than the dot, and the
+   margin gives the difference back, so names line up whichever a row wears. */
+.workspace-dot.has-icon,
+.overview-swatch.has-icon {
+  width: 16px;
+  height: 16px;
+  margin: 0 -4px;
+  border-radius: 0;
+  background: none;
+  color: var(--workspace-color, var(--accent));
+}
+
+.workspace-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Ctrl+scroll over the list scales it, and does so with CSS `zoom` on the list
+   itself — so nothing here knows about it and every size below stays the one
+   number it was designed as. See `wireListZoom` in sidebar.ts. */
+.workspace-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(13px * var(--ui-text, 1));
+}
+
+.workspace-name-input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  font-size: calc(13px * var(--ui-text, 1));
+}
+
+.workspace-size {
+  flex: none;
+  font-size: calc(10px * var(--ui-text, 1));
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.workspace-count {
+  font-size: calc(10px * var(--ui-text, 1));
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: var(--radius-lg);
+  padding: 1px 6px;
+  flex: none;
+}
+
+/* An agent at work in this workspace. A ring with a gap, turning — the
+   universal "busy", and quiet enough to sit beside a name all afternoon. The
+   duration is mirrored by `WORKING_SPIN_MS` in sidebar.ts. */
+.workspace-working {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--workspace-color, var(--accent)) 30%, transparent);
+  border-top-color: var(--workspace-color, var(--accent));
+  animation: workspace-spin 900ms linear infinite;
+}
+
+/* A command running instead — a build, a test run. Same motion, in the text
+   colour rather than the workspace's: still busy, but nothing that will ask
+   you anything. */
+.workspace-working.command {
+  border-color: color-mix(in srgb, var(--text-dim) 30%, transparent);
+  border-top-color: var(--text-dim);
+}
+
+@keyframes workspace-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-working {
+    animation: none;
+  }
+}
+
+.attention-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-dot);
+  background: var(--warn);
+  flex: none;
+  animation: pulse 2.2s ease-in-out infinite;
+}
+
+/*
+ * A question, rather than something that merely happened. It gets the blocked
+ * colour and a halo so it reads at a glance across a full sidebar, and it stays
+ * put while you look at it — see `paneNeedsInput`.
+ */
+.attention-dot--input {
+  width: 8px;
+  height: 8px;
+  background: var(--danger);
+}
+
+/*
+ * A turn that ended badly.
+ *
+ * The same red as a question and deliberately still, while the others pulse.
+ * The difference between them is urgency, not kind: a question is holding
+ * everything up and moves; a verdict about work that is already over waits.
+ * Movement rather than hue, so it survives a colour-blind reader and a dimmed
+ * screen — the same pairing the pane's own dot uses.
+ */
+.attention-dot--failed {
+  background: var(--danger);
+  animation: none;
+}
+
+/*
+ * A workspace already has a mark standing for it, so the sidebar pulses that
+ * one instead of growing a second dot beside it. Its own colour is kept — the
+ * blink is the signal, and swapping the colour would cost the one thing that
+ * tells the workspaces apart at a glance.
+ */
+.workspace.has-attention .workspace-dot {
+  animation: pulse 2.2s ease-in-out infinite;
+}
+
+/*
+ * Left waiting, the breathing turns into a double flash: two quick fades out
+ * and back (about 150ms each way), then stillness. A sudden movement after a
+ * pause is what the corner of the eye catches; a steady throb, however fast,
+ * becomes background again. After a couple of minutes the pair comes every
+ * 3.6s; after ten, every 1.8s, and the row's edge flashes with it in the
+ * workspace's own colour so it is never mistaken for a question's red. The
+ * cycle lengths are mirrored by `NOTICE_STEPS` in sidebar.ts.
+ */
+.workspace.has-attention.notice-step-1 .workspace-dot {
+  animation: flash-twice-slow 3.6s ease-in-out infinite;
+}
+
+.workspace.has-attention.notice-step-2 .workspace-dot {
+  animation: flash-twice 1.8s ease-in-out infinite;
+}
+
+.workspace.has-attention.notice-step-2 {
+  animation: flash-twice-edge 1.8s ease-in-out infinite;
+}
+
+/* 3.6s: each fade 150ms ≈ 4.2%, the pair over in 0.6s, then 3s still. */
+@keyframes flash-twice-slow {
+  0%,
+  8.4%,
+  16.8%,
+  100% {
+    opacity: 1;
+  }
+  4.2%,
+  12.6% {
+    opacity: 0.08;
+  }
+}
+
+/* 1.8s: each fade 150ms ≈ 8.3%, the pair over in 0.6s, then 1.2s still. */
+@keyframes flash-twice {
+  0%,
+  16.7%,
+  33.3%,
+  100% {
+    opacity: 1;
+  }
+  8.3%,
+  25% {
+    opacity: 0.08;
+  }
+}
+
+@keyframes flash-twice-edge {
+  0%,
+  16.7%,
+  33.3%,
+  100% {
+    box-shadow: inset 2px 0 0 var(--workspace-color, var(--accent));
+  }
+  8.3%,
+  25% {
+    box-shadow: inset 2px 0 0 transparent;
+  }
+}
+
+/*
+ * Slow, and no halo.
+ *
+ * A blink is noticed by moving, not by being bright, and a 1.1s throb with a
+ * red ring around it read as an emergency across the whole sidebar. At this
+ * speed it is visible when you look and ignorable when you don't — which is
+ * the honest weight for "an agent is waiting", something that will keep
+ * until you get there.
+ */
+.workspace.needs-input .workspace-dot {
+  animation: pulse 1.1s ease-in-out infinite;
+}
+
+/*
+ * Two speeds, and the question is the faster one.
+ *
+ * Everything used to blink at 1.6s — a pane that merely finished, a pane that
+ * is working, and a pane that is stuck on you, all at one urgency. Now
+ * something that merely happened breathes at 2.2s and a question blinks at
+ * 1.1s, so the rate itself ranks them and the sidebar has a foreground and a
+ * background instead of one flat alarm.
+ */
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/*
+ * The row or tab holding a question: a slow blink on its edge, and no wash.
+ *
+ * The wash behind the row was the loudest part of the whole thing — a red
+ * block in the sidebar for something that will keep until you get there. The
+ * edge blinks on the same clock as the dot, so a sidebar with a question in it
+ * moves in one rhythm rather than flickering in three.
+ *
+ * Nothing here changes what the row *says*; it settles when you visit it, and
+ * the question itself is still the agent's to release. See `seenInput` in
+ * `state.ts`.
+ */
+.workspace.needs-input,
+.tab.needs-input {
+  box-shadow: inset 2px 0 0 var(--danger);
+  animation: edge-blink 1.1s ease-in-out infinite;
+}
+
+@keyframes edge-blink {
+  0%,
+  100% {
+    box-shadow: inset 2px 0 0 var(--danger);
+  }
+  50% {
+    box-shadow: inset 2px 0 0 color-mix(in srgb, var(--danger) 25%, transparent);
+  }
+}
+
+.add-workspace {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 4px 6px;
+  padding: 0 8px;
+  height: 32px;
+  border-radius: var(--radius);
+  color: var(--text-faint);
+  font-size: calc(13px * var(--ui-text, 1));
+}
+
+.add-workspace:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.add-workspace .plus {
+  width: 8px;
+  text-align: center;
+  font-size: calc(15px * var(--ui-text, 1));
+  line-height: 1;
+}
+
+.sidebar-foot {
+  padding: 6px;
+  border-top: 1px solid var(--border);
+}
+
+/* Collapsed rail: icons only. */
+.app.sidebar-collapsed .sidebar {
+  width: 52px !important;
+}
+
+.app.sidebar-collapsed .sidebar-title,
+.app.sidebar-collapsed .workspace-name,
+.app.sidebar-collapsed .workspace-count,
+.app.sidebar-collapsed .workspace-size,
+.app.sidebar-collapsed .add-workspace .label,
+.app.sidebar-collapsed .sidebar-foot .label {
+  display: none;
+}
+
+.app.sidebar-collapsed .workspace,
+.app.sidebar-collapsed .add-workspace,
+.app.sidebar-collapsed .icon-btn.wide {
+  justify-content: center;
+  padding: 0;
+}
+
+/*
+ * Collapsed, the sidebar is a column of dots with no room for a name, so the
+ * fold and the indent have nothing to say. Children stay listed: hiding them
+ * would make a shut parent look like workspaces that had vanished.
+ */
+.app.sidebar-collapsed .workspace-twisty {
+  display: none;
+}
+
+.app.sidebar-collapsed .workspace {
+  padding-left: 0 !important;
+}
+
+.app.sidebar-collapsed #collapse-sidebar {
+  transform: rotate(180deg);
+}
+
+/* Only the sidebar's own grip goes dead when the sidebar is shut — the same
+   class dresses the docked tree's grip and the two inside the git pane, and
+   none of those care whether the sidebar is folded. */
+.app.sidebar-collapsed #sidebar-resizer {
+  pointer-events: none;
+}
+
+.sidebar-resizer {
+  width: 4px;
+  margin-left: -2px;
+  margin-right: -2px;
+  z-index: 5;
+  cursor: col-resize;
+  background: transparent;
+  flex: none;
+}
+
+.sidebar-resizer:hover,
+.sidebar-resizer.dragging {
+  background: var(--accent);
+  opacity: 0.5;
+}

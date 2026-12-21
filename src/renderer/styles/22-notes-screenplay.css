@@ -1,0 +1,403 @@
+/* ----------------------------------------------------------------------- notes */
+
+/* The app turns selection off everywhere, so a drag across a tab strip or a
+   pane header does not smear highlight over the chrome. The rendered note is
+   the exception: it is prose, and prose you cannot copy out of is prose you end
+   up retyping. Links keep their pointer; everything else reads as text. */
+.notes-pane .reader-body {
+  user-select: text;
+  cursor: text;
+}
+
+.notes-pane .reader-body a[data-href],
+.notes-pane .reader-body button {
+  cursor: pointer;
+}
+
+.notes-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--text-faint);
+  font-size: calc(13px * var(--ui-text, 1));
+}
+
+/* The formatting-as-you-type view: one editable surface where the markup stays
+   visible but stands back, and what it marks up is drawn as it will read.
+   Sizes and weights vary per line, which a textarea cannot do — hence a
+   contenteditable, and hence the hand-rolled undo behind it. */
+.md-editor {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 20px;
+  outline: none;
+  color: var(--text);
+  font-size: calc(13.5px * var(--ui-text, 1));
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  cursor: text;
+  caret-color: var(--accent);
+}
+
+/* Syntax that is present, editable, and out of the way. */
+.md-mark {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+.md-line {
+  min-height: 1.65em;
+}
+
+.md-h1,
+.md-h2,
+.md-h3,
+.md-h4,
+.md-h5,
+.md-h6 {
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 0.6em;
+}
+
+.md-h1 {
+  font-size: 1.7em;
+}
+.md-h2 {
+  font-size: 1.35em;
+}
+.md-h3 {
+  font-size: 1.15em;
+}
+
+.md-quote {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.md-rule {
+  color: var(--text-faint);
+}
+
+/* A fenced block *inside a markdown document*, tinted to say it is a block
+   inside something. A file that is entirely code is not — `.md-src` is the
+   same monospace with no band behind it, which is why the two are separate
+   classes rather than one. */
+.md-code-line,
+.md-src,
+.md-code {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.md-code-line {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.md-code {
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: var(--radius-sm);
+}
+
+.md-strong {
+  font-weight: 700;
+}
+
+.md-em {
+  font-style: italic;
+}
+
+.md-del {
+  text-decoration: line-through;
+  color: var(--text-dim);
+}
+
+.md-link {
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ------------------------------------------------------------- screenplay
+
+   Fountain, in the live editor. Colour and weight only — no indents and no
+   centring, because this is the view you *type* in and a caret that lands
+   somewhere other than where it looks belongs to a formatter, not an editor.
+   The margins a screenplay is read with are a page's business.
+
+   The one exception is dialogue, which is indented because that indent is how
+   you find the speech in a wall of text at a glance, and it is small enough
+   that the caret still lands where the eye says. */
+.fx-scene {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.fx-character {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.fx-dialogue {
+  padding-left: 2.5em;
+}
+
+.fx-paren {
+  padding-left: 2em;
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.fx-transition {
+  color: var(--text-dim);
+  font-weight: 600;
+  text-transform: none;
+}
+
+.fx-section {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.fx-section1 {
+  font-size: 1.35em;
+}
+
+.fx-section2 {
+  font-size: 1.15em;
+}
+
+/* A synopsis is the writer talking to themselves about the scene, not the
+   film — same treatment as a note, which is the same thing at a smaller
+   scale. */
+.fx-synopsis,
+.fx-boneyard {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+.fx-title {
+  color: var(--text-dim);
+}
+
+/* Centred text is left where it is rather than centred, which is the rule the
+   rest of this view follows: a caret has to land where it looks like it will,
+   and the page's own layout is the reader's business. Marked like a transition,
+   because that is what it usually is — a title card, or the last two words. */
+.fx-centred {
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.fx-lyric {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.fx-pagebreak {
+  color: var(--text-faint);
+}
+
+.fx-note {
+  color: var(--text-faint);
+}
+
+.fx-mark {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+/* The marks stay on screen and go dim; only what they wrap changes. Watching
+   the emphasis take effect as you type it is half of learning the syntax. */
+.fx-em {
+  font-style: italic;
+}
+
+.fx-strong {
+  font-weight: 700;
+}
+
+.fx-underline {
+  text-decoration: underline;
+}
+
+.md-checked .md-done {
+  color: var(--ok, var(--accent));
+}
+
+.md-checked {
+  color: var(--text-dim);
+}
+
+/* Code, JSON and anything else with a grammar: monospace, and the four things
+   worth colouring. Deliberately not a theme-per-language — a file you are
+   changing three characters in does not need one. */
+[data-mode='code'] .md-editor,
+[data-mode='json'] .md-editor,
+[data-mode='text'] .md-editor {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(12.5px * var(--ui-text, 1));
+  line-height: 1.55;
+}
+
+.tok-comment {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+.tok-string {
+  color: var(--ok, #9ece6a);
+}
+
+.tok-number {
+  color: var(--warn, #e0af68);
+}
+
+.tok-keyword {
+  color: var(--accent);
+}
+
+.tok-key {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Rail's extra colours. Its card lines — `returns:`, `access:` … under a
+   function's name — sit on a faint band, so the card reads as a label on the
+   code rather than as more of it, which is the language's own first rule for
+   highlighting. No italics: a slanted face can shift the caret in some fonts. */
+.rail-card {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.tok-type {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tok-fn {
+  color: color-mix(in srgb, var(--accent) 55%, var(--text));
+}
+
+.tok-builtin {
+  color: var(--accent);
+}
+
+.tok-field {
+  color: var(--text-dim);
+}
+
+.tok-setting,
+.tok-escape {
+  color: var(--warn, #e0af68);
+}
+
+.tok-punct {
+  color: var(--text-dim);
+}
+
+.tok-invalid {
+  color: var(--danger);
+  text-decoration: underline wavy var(--danger);
+}
+
+/* The file's own name, and the button that changes it. */
+.editor-path {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--text-dim);
+  cursor: pointer;
+  text-align: left;
+}
+
+.editor-path:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* Word wrap off means a horizontal scrollbar, which is the honest way to show
+   a line that is genuinely too long — wrapping code lies about its indent. */
+.md-editor.no-wrap {
+  white-space: pre;
+  overflow-x: auto;
+}
+
+/* The character-limit rule.
+
+   A background rather than an element, for the same reason the line numbers are
+   a counter: nothing here is part of the text, so it cannot be selected, copied
+   or land in the file.
+
+   `local` is what makes it scroll with the content instead of hanging in front
+   of it — with wrap off and a long line, the rule has to travel with column 80,
+   not sit over the viewport. `content-box` starts the measurement at the first
+   character rather than at the padding edge.
+
+   `ch` — the width of a `0` — is the cell width in the monospace modes, and in
+   markdown's proportional font it is close enough for what this is: a mark for
+   where a line is getting long, not a measurement. It is a font-relative unit
+   either way, so the rule moves with the text when the pane is zoomed. */
+.md-editor.ruled {
+  --column-guide: 80;
+  /* The same weight as the divider between two panes: present when you look for
+     it, not a line down the middle of the page competing with the text. */
+  background-image: linear-gradient(to right, var(--border), var(--border));
+  background-size: 1px 100%;
+  /* `repeat-y`, not `no-repeat`. With `local` the background scrolls with the
+     content and `100%` resolves to one viewport height — so a single tile drew
+     the rule down the first screenful and then stopped, and scrolling left it
+     behind entirely. Tiling it downwards is what makes it a rule rather than a
+     dash near the top. */
+  background-repeat: repeat-y;
+  background-origin: content-box;
+  background-attachment: local;
+  background-position: calc(var(--column-guide) * 1ch) 0;
+}
+
+/* The gutter shifts the first character right by exactly its own width, so the
+   rule shifts with it — otherwise turning line numbers on moves column 80. */
+.md-editor.ruled.numbered {
+  background-position: calc(3.5em + var(--column-guide) * 1ch) 0;
+}
+
+/* Line numbers as a CSS counter, so they are drawn but not *there*: nothing in
+   the gutter is part of the text, and selecting a paragraph cannot pick one up. */
+.md-editor.numbered {
+  counter-reset: line;
+  padding-left: 0;
+}
+
+.md-editor.numbered > .md-line {
+  counter-increment: line;
+  padding-left: 3.5em;
+  position: relative;
+}
+
+.md-editor.numbered > .md-line::before {
+  content: counter(line);
+  position: absolute;
+  left: 0;
+  width: 2.6em;
+  text-align: right;
+  color: var(--text-faint);
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(11px * var(--ui-text, 1));
+  user-select: none;
+  pointer-events: none;
+}
+
+/* A file from the tree, hovering over somewhere it can be dropped. */
+.editor-drop {
+  outline: 2px dashed var(--accent);
+  outline-offset: -3px;
+}
+
+.tab.drop-into {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}

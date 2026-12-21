@@ -1,0 +1,282 @@
+/* ------------------------------------------------------------- the glossary */
+
+.glossary-panel {
+  width: min(760px, calc(100vw - 48px));
+  max-height: calc(100vh - 96px);
+}
+
+.glossary-body {
+  overflow-y: auto;
+}
+
+.glossary-rule {
+  margin: 0 0 16px;
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.5;
+  color: var(--text-faint);
+}
+
+.glossary-group {
+  margin-bottom: 18px;
+}
+
+.glossary-group h3 {
+  margin: 0;
+  font-size: calc(12px * var(--ui-text, 1));
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.glossary-note {
+  margin: 3px 0 8px;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+}
+
+.glossary-row {
+  display: flex;
+  gap: 14px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.glossary-row.destroys .glossary-term code {
+  color: var(--danger);
+}
+
+.glossary-term {
+  flex: none;
+  width: 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.glossary-term code {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--text);
+}
+
+.glossary-plain {
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--accent);
+}
+
+.glossary-meaning {
+  flex: 1;
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.55;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+}
+
+/* --------------------------------------------------------------- compare pane
+
+   Shares the diff pane's head, buttons and colours; what is its own is the pair
+   of drop slots and the two-column body. */
+
+.compare-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.compare-pickers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px 10px;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.compare-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  /* Dashed until it holds something: an empty slot is an invitation, and the
+     border is what says "put a file here" without a sentence saying so. */
+  border: 1px dashed var(--border-strong);
+  min-width: 0;
+}
+
+.compare-slot.filled {
+  border-style: solid;
+  border-color: var(--border);
+  background: var(--bg-raised);
+}
+
+.compare-slot.over {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+}
+
+.compare-slot__label {
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--text);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-slot__hint {
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+  direction: rtl; /* a path that does not fit should lose its start, not its name */
+  text-align: left;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Two columns, each its own scroller: the body must not scroll as well, or the
+   inner bars end up out of reach below the fold. */
+.compare-body.columns {
+  overflow: hidden;
+}
+
+.compare-columns {
+  display: grid;
+  /* The same dead-centre split as a wrapped row, and for the same reason: the
+     floor of 0 stops a long line on one side widening its own column. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.compare-col {
+  overflow: auto;
+  min-width: 0;
+}
+
+.compare-col:first-child {
+  border-right: 1px solid var(--border);
+}
+
+/* Opened to the widest line in the column, so a changed line's background runs
+   the whole scrollable width rather than stopping where the view happens to. */
+.compare-col__inner {
+  min-width: max-content;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.45;
+  padding: 4px 0;
+}
+
+/* The divider is the column's edge here, not each cell's. Left on, it would
+   also draw a line down the far right of the pane and one that scrolls away
+   with the text it belongs to. */
+.compare-col .compare-cell {
+  border-right: none;
+}
+
+.compare-split {
+  min-width: max-content;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: calc(12px * var(--ui-text, 1));
+  line-height: 1.45;
+  padding: 4px 0;
+}
+
+.compare-row {
+  display: grid;
+  /* Dead centre, and the same centre on every row.
+
+     `1fr` is `minmax(auto, 1fr)`, and that automatic minimum is the width of
+     the cell's own content — which, with `white-space: pre`, is its longest
+     line entire. Each row is its own grid, so a row with a long line on the
+     left held its left column wider than a row without one, and the divider
+     wandered down the page instead of running straight. Flooring both tracks
+     at 0 takes the content out of the decision: two equal halves, always.
+
+     The pane still scrolls sideways. `min-width: max-content` on the parent is
+     what does that, and under a max-content constraint two equal `fr` tracks
+     size to twice the widest line — so nothing is clipped, it is reached by
+     scrolling, exactly as before. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.compare-cell {
+  display: flex;
+  gap: 8px;
+  padding: 0 10px;
+  /* Lines are meaningful as lines; the pane scrolls sideways instead of
+     wrapping, exactly as the unified view does. */
+  white-space: pre;
+  border-right: 1px solid var(--border);
+}
+
+.compare-num {
+  flex: none;
+  width: 4ch;
+  text-align: right;
+  color: var(--text-faint);
+  user-select: none;
+}
+
+/* ---- Wrap toggle.
+
+   Dropping `min-width: max-content` is the half that matters: while the body
+   is allowed to be as wide as its widest line there is no overflow to wrap,
+   and `pre-wrap` alone would do nothing at all.
+
+   Alignment survives because each row is its own grid — a left line that wraps
+   to three lines makes the whole row three lines tall, so its right-hand
+   counterpart still sits opposite it. That is the property the per-row grid was
+   already buying, now doing work it was not asked for before. */
+.compare-pane.wrap .compare-split,
+.compare-pane.wrap .diff-text {
+  min-width: 0;
+}
+
+.compare-pane.wrap .compare-cell,
+.compare-pane.wrap .diff-text {
+  white-space: pre-wrap;
+  /* A long path or a minified line has no spaces to break at, and without this
+     it would push the column wide again and defeat the whole toggle. */
+  overflow-wrap: anywhere;
+}
+
+/* The gutter must not wrap with the text, or the number tears off its line. */
+.compare-pane.wrap .compare-cell {
+  align-items: flex-start;
+}
+
+.compare-cell--ctx {
+  color: var(--text-dim);
+}
+.compare-cell--add {
+  background: rgba(63, 185, 80, 0.13);
+  color: #9fd6a5;
+}
+.compare-cell--del {
+  background: rgba(248, 81, 73, 0.13);
+  color: #f0a49f;
+}
+/* Padding opposite a change on the other side — deliberately inert. */
+.compare-cell--blank {
+  background: color-mix(in srgb, var(--text-faint) 7%, transparent);
+}
+
+.compare-row--hunk .compare-cell--hunk {
+  grid-column: 1 / -1;
+  color: var(--accent);
+  background: rgba(88, 166, 255, 0.08);
+  border-right: none;
+}

@@ -1,0 +1,503 @@
+/* ---------------------------------------------------------------- file tree */
+
+/* Square, not rounded: a radius here left a visible corner gap against the
+   chrome, which is the same gutter problem in a different shape. */
+.files-pane {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: var(--bg-raised);
+  overflow: hidden;
+  user-select: none;
+}
+
+.files-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 2px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.files-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  color: var(--text-faint);
+  font-size: calc(12px * var(--ui-text, 1));
+  flex: none;
+}
+
+.files-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.files-path-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  font-size: calc(11px * var(--ui-text, 1));
+  font-family: 'Cascadia Mono', Consolas, monospace;
+}
+
+.files-filter {
+  position: relative;
+  padding: 0 4px 4px;
+  flex: none;
+}
+
+.files-filter input {
+  width: 100%;
+  height: 22px;
+  /* Room on the right for the clear button to sit inside the field. */
+  padding: 0 22px 0 6px;
+  font-size: calc(11px * var(--ui-text, 1));
+}
+
+.files-filter-clear {
+  position: absolute;
+  right: 8px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-faint);
+  font-size: calc(9px * var(--ui-text, 1));
+  line-height: 1;
+  cursor: pointer;
+}
+
+.files-filter-clear:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.files-crumbs {
+  flex: 1;
+  cursor: text;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.files-crumbs::-webkit-scrollbar {
+  height: 0;
+}
+
+.files-crumb {
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-dim);
+  flex: none;
+}
+
+.files-crumb:last-child {
+  color: var(--text);
+}
+
+.files-crumb:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.files-crumb-sep {
+  color: var(--text-faint);
+  font-size: calc(10px * var(--ui-text, 1));
+  flex: none;
+}
+
+.files-list {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 0 6px;
+}
+
+.files-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding-right: 6px;
+  padding-left: 4px;
+  color: var(--text-dim);
+  font-size: calc(12px * var(--ui-text, 1));
+  cursor: default;
+  white-space: nowrap;
+}
+
+.files-row:hover {
+  background-color: var(--bg-hover);
+  color: var(--text);
+}
+
+.files-row.selected {
+  background-color: var(--bg-active);
+  color: var(--text);
+}
+
+/* Tree guides.
+   Real 1px rules spanning the full row height, so verticals meet across row
+   boundaries instead of breaking at every line the way box glyphs do. */
+.files-guides {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  user-select: none;
+}
+
+.files-guide {
+  position: relative;
+  width: 20px;
+  flex: none;
+}
+
+/* An ancestor branch that continues past this row. */
+.files-guide.through::before,
+.files-guide.elbow::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--guide-line);
+}
+
+/* The last child stops its vertical at the elbow. */
+.files-guide.elbow.last::before {
+  bottom: auto;
+  height: 11px;
+}
+
+/* The connector reaching the row's own content — long enough to read as a
+   branch rather than a tick. */
+.files-guide.elbow::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 11px;
+  right: 1px;
+  height: 1px;
+  background: var(--guide-line);
+}
+
+/* The current folder, sitting above everything as the tree's trunk. */
+.files-root {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.files-root .files-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.files-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 18px;
+  padding: 0 4px;
+  font-size: calc(12px * var(--ui-text, 1));
+}
+
+.files-row.dir .files-name {
+  color: var(--text);
+}
+
+.files-twisty {
+  width: 10px;
+  flex: none;
+  font-size: calc(9px * var(--ui-text, 1));
+  color: var(--text-faint);
+  text-align: center;
+}
+
+/* On a folder the arrow is the only thing that opens it, so it gets a target
+   bigger than the glyph: the full row height and a few pixels either side,
+   taken back by the margins so nothing in the row moves. */
+.files-row.dir .files-twisty {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  margin: 0 -4px;
+  cursor: pointer;
+}
+
+.files-row.dir .files-twisty:hover {
+  color: var(--text);
+}
+
+.files-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Optional columns. Fixed widths and a monospace face so the numbers form a
+   column you can run your eye down, rather than a ragged edge that moves with
+   every name beside it. Right-aligned, because that is where a number ends. */
+.files-size,
+.files-date {
+  flex: none;
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  text-align: right;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.files-size {
+  width: 54px;
+}
+
+.files-date {
+  width: 58px;
+}
+
+.files-status {
+  flex: none;
+  width: 13px;
+  text-align: center;
+  font-size: calc(10px * var(--ui-text, 1));
+  font-weight: 700;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+}
+
+.files-status.s-mod {
+  color: var(--warn);
+}
+
+.files-status.s-new {
+  color: #7fb069;
+}
+
+.files-status.s-inner {
+  color: var(--text-faint);
+}
+
+.files-empty {
+  margin: 0;
+  padding: 16px 10px;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--text-faint);
+  text-align: center;
+}
+
+/* ------------------------------------------------------- window translucency
+
+   With a translucent theme the page must stop painting so the terminal's own
+   alpha reveals what is behind the window.
+
+   How far that reaches is the theme's `transparency` scope, and it is settled
+   before any of this: at `terminal` scope the chrome variables below are solid
+   colours and only the terminal is see-through, at `app` scope they already
+   carry the theme's alpha and every rule painting from them follows. Which is
+   why there is no second class here — see `applyChrome` in themes.ts.
+*/
+html.translucent,
+html.translucent body,
+html.translucent .terminal-area {
+  background: transparent;
+}
+
+/*
+   xterm.css paints `.xterm-viewport` solid black — a workaround for macOS
+   scrollbars that has been in the stylesheet for years. xterm used to override
+   it from JS when `allowTransparency` was set, but as of xterm 6 that option is
+   dead: it survives in the defaults object and is never read again. The theme's
+   alpha is still applied, to `.xterm-scrollable-element` — which sits *above*
+   the black viewport, so a translucent background composited against black and
+   the grid came out looking solid while the gutter around it went see-through.
+
+   Clearing the viewport is what lets the alpha reach the desktop. Left alone
+   for opaque themes, where the rule costs nothing and the scrollbar reason for
+   it still stands.
+*/
+html.translucent .xterm .xterm-viewport {
+  background-color: transparent;
+}
+
+/* The title bar sits above the terminal and stays readable. */
+html.translucent .titlebar {
+  background: var(--bg);
+}
+
+/* Guides follow the theme rather than staying a fixed grey. */
+.files-pane {
+  --guide-line: color-mix(in srgb, var(--text-faint) 70%, transparent);
+}
+
+/* ---------------------------------------------------------- split pane chrome
+
+   A header only appears once a tab holds more than one pane; a lone pane would
+   just lose a row of height to it.
+*/
+.pane-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/*
+ * Whatever the shell is wrapping — a terminal, a file tree, a browser — fills
+ * it. Written as "everything except the header" rather than by listing the pane
+ * kinds, because a shell now wraps a lone pane too and a new kind must not have
+ * to remember to add itself here to be visible. The drop hint is positioned
+ * absolutely, so flex does not apply to it either way.
+ */
+.pane-shell > :not(.pane-header) {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.pane-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  flex: none;
+  padding: 0 4px 0 6px;
+  background: var(--bg-raised);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-text, 1));
+  cursor: grab;
+  user-select: none;
+}
+
+.pane-header:active {
+  cursor: grabbing;
+}
+
+.pane-header.active {
+  color: var(--text);
+  background: var(--bg-active);
+}
+
+.pane-grip {
+  flex: none;
+  font-size: calc(10px * var(--ui-text, 1));
+  letter-spacing: -1px;
+  opacity: 0.6;
+}
+
+.pane-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pane-title-input {
+  flex: 1;
+  min-width: 0;
+  height: 17px;
+  padding: 0 4px;
+  font-size: calc(11px * var(--ui-text, 1));
+}
+
+.pane-close {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  font-size: calc(10px * var(--ui-text, 1));
+  color: var(--text-faint);
+  opacity: 0;
+}
+
+.pane-header:hover .pane-close,
+.pane-header.active .pane-close {
+  opacity: 1;
+}
+
+.pane-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--danger);
+}
+
+/* Drop zone preview: the half of the pane the dragged one would take. */
+.pane-drop-hint {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.pane-drop-hint.left {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+}
+
+.pane-drop-hint.right {
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+}
+
+.pane-drop-hint.top {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 50%;
+}
+
+.pane-drop-hint.bottom {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 50%;
+}
+
+/* ------------------------------------------------------------- docked tree
+
+   The tree pinned beside every tab in a workspace, as opposed to a tree pane
+   living inside one tab.
+*/
+.tree-panel {
+  width: 260px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bg-raised);
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+}
+
+/* Inside the dock the tree fills the panel and drops its pane styling. */
+.tree-panel .files-pane {
+  flex: 1;
+  min-height: 0;
+  border-radius: 0;
+  background: transparent;
+}

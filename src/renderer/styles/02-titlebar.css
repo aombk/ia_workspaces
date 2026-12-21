@@ -1,0 +1,105 @@
+/* ------------------------------------------------------------------ titlebar */
+
+.titlebar {
+  height: var(--titlebar-h);
+  min-height: var(--titlebar-h);
+  display: flex;
+  align-items: stretch;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+/*
+ * Where Windows draws the caption buttons itself, they are composited over the
+ * page instead of taking part in its layout, so the bar has to leave a hole for
+ * them. Chromium publishes the strip's geometry through these env vars and
+ * keeps them current as the window is resized, maximised or moved between
+ * monitors — which a hard-coded width could not do, since the buttons scale
+ * with the display's DPI. Runtimes with no overlay never set the class.
+ */
+html.native-caption .titlebar {
+  padding-right: calc(100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px));
+}
+
+/*
+ * The same hole, at the other end, for macOS.
+ *
+ * Its close/minimise/zoom buttons sit at the *left* and are composited over the
+ * page exactly as Windows' are over on the right — so without this the app mark,
+ * the name and the workspace context are all drawn underneath them. There is no
+ * `env()` to ask, because the buttons are a fixed size at a position the app
+ * itself sets: `MAC_TRAFFIC_LIGHTS` in `shared/platform.ts` places them and
+ * supplies this inset, so the two cannot disagree.
+ *
+ * On the drag region rather than on `.titlebar`, so the space the buttons sit
+ * in still drags the window — which is what it does in every Mac app, and what
+ * padding the bar itself would have taken away.
+ */
+html.mac-caption .titlebar-drag {
+  padding-left: var(--mac-titlebar-inset, 76px);
+}
+
+.titlebar-drag {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 12px;
+  -webkit-app-region: drag;
+  min-width: 0;
+}
+
+.app-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--workspace-color, var(--accent));
+  flex: none;
+}
+
+.app-name {
+  font-weight: 600;
+  font-size: calc(12px * var(--ui-text, 1));
+  letter-spacing: 0.02em;
+  color: var(--text-dim);
+  flex: none;
+}
+
+.titlebar-context {
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Only shown on runtimes without native caption buttons (Tauri). */
+.window-controls {
+  display: flex;
+  -webkit-app-region: no-drag;
+}
+
+.window-controls button {
+  width: 46px;
+  display: grid;
+  place-items: center;
+  font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
+  font-size: calc(10px * var(--ui-text, 1));
+  color: var(--text-dim);
+}
+
+.window-controls button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.window-controls button.close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
