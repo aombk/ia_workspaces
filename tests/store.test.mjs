@@ -228,4 +228,24 @@ check('patching does not resurrect what a pending change removed', () => {
   console.log('  ok', 'an external write does not swallow a local edit still waiting to be saved')
 }
 
+// The timed write goes to the disk off the thread. One still on its way when a
+// synchronous flush (quitting) lands must not then put its older text back.
+{
+  const { store, dir, file } = fresh()
+  store.save(doc(2))
+  await new Promise((r) => setTimeout(r, 450)) // the timed write has started
+  store.save(doc(5))
+  store.flush() // quitting, before the timed one is done
+  await new Promise((r) => setTimeout(r, 400))
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).workspaces.length, 5, 'the newer document stayed')
+  assert.equal(new Store(dir).state.workspaces.length, 5)
+  // And a timed write on its own does reach the disk.
+  store.save(doc(9))
+  await new Promise((r) => setTimeout(r, 900))
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).workspaces.length, 9)
+  store.dispose()
+  passed++
+  console.log('  ok', 'a slow timed write never lands over a newer one')
+}
+
 console.log(`\n${passed} checks passed`)

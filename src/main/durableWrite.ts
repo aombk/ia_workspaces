@@ -33,6 +33,7 @@ import {
   renameSync,
   writeFileSync,
 } from 'node:fs'
+import { copyFile, open } from 'node:fs/promises'
 
 export interface DurableOptions {
   /**
@@ -74,6 +75,43 @@ export function writeDurable(file: string, text: string, options: DurableOptions
   }
 
   renameWithRetry(tmp, file)
+}
+
+/**
+ * `writeDurable` without holding up the thread while the disk catches up.
+ *
+ * The flush to disk is what makes the write safe and also what takes the time,
+ * and on the main process that time is time terminal output waits. Here it is
+ * done off the thread. `stillWanted` is asked just before the rename: a newer
+ * write that has landed meanwhile (a synchronous one on quit, say) must not be
+ * replaced by this older one. Resolves false when it was not wanted.
+ */
+export async function writeDurableAsync(
+  file: string,
+  text: string,
+  options: DurableOptions & { stillWanted?: () => boolean } = {}
+): Promise<boolean> {
+  // Its own temporary name, so a synchronous write starting meanwhile cannot
+  // write into the same file.
+  const tmp = `${file}.async.tmp`
+  const handle = await open(tmp, 'w')
+  try {
+    await handle.writeFile(text, 'utf8')
+    await handle.sync()
+  } finally {
+    await handle.close()
+  }
+  if (options.backup) {
+    try {
+      if (existsSync(file)) await copyFile(file, `${file}.bak`)
+    } catch {
+      /* the save itself still matters more */
+    }
+  }
+  if (options.stillWanted && !options.stillWanted()) return false
+  // Synchronous, and straight after the check: nothing can come between them.
+  renameWithRetry(tmp, file)
+  return true
 }
 
 /**

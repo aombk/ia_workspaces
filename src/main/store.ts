@@ -6,7 +6,7 @@ import {
   watch,
   type FSWatcher,
 } from 'node:fs'
-import { readDurable, writeDurable } from './durableWrite'
+import { readDurable, writeDurable, writeDurableAsync } from './durableWrite'
 import path from 'node:path'
 import { DEFAULT_NOTIFICATIONS, DEFAULT_SETTINGS, type Settings } from '../shared/types'
 
@@ -56,6 +56,12 @@ export class Store {
   private lastSelfWrite = 0
   /** The exact text last written, so an unchanged document costs nothing. */
   private lastWritten: string | null = null
+  /** Counts writes, so a slow one finishing late knows a newer one has landed. */
+  private writes = 0
+  /** A timed write still on its way to the disk. */
+  private writing: Promise<void> | null = null
+  /** Asked for while one was on its way, to be written after it. */
+  private again = false
 
   constructor(userDataPath: string) {
     this.dir = userDataPath
@@ -73,7 +79,7 @@ export class Store {
     // window resize before it landed called this getter, adopted the older
     // document from the disk, and saved that instead. The workspace came back
     // on the next launch, having been deleted and then un-deleted by a resize.
-    if (this.writeTimer) return this.cache
+    if (this.writeTimer || this.writing) return this.cache
 
     const fresh = this.read()
     if (fresh !== null) this.cache = fresh
@@ -147,9 +153,48 @@ export class Store {
   save(next: unknown): void {
     this.cache = next
     if (this.writeTimer) clearTimeout(this.writeTimer)
-    this.writeTimer = setTimeout(() => this.flush(), 400)
+    this.writeTimer = setTimeout(() => this.flushInBackground(), 400)
   }
 
+  /**
+   * The timed write. The same as `flush`, but the wait for the disk is not
+   * spent on the main thread, which is the one routing every pane's output.
+   * One at a time: asked again meanwhile, it writes once more after.
+   */
+  private flushInBackground(): void {
+    this.writeTimer = null
+    if (this.writing) {
+      this.again = true
+      return
+    }
+    let text: string
+    try {
+      if (!existsSync(this.dir)) mkdirSync(this.dir, { recursive: true })
+      text = JSON.stringify(this.cache, null, 2)
+    } catch (err) {
+      console.error('[store] failed to persist workspace', err)
+      return
+    }
+    if (text === this.lastWritten) return
+    const mine = ++this.writes
+    this.lastSelfWrite = Date.now()
+    this.writing = writeDurableAsync(this.file, text, { backup: true, stillWanted: () => this.writes === mine })
+      .then((done) => {
+        if (!done) return
+        this.lastSelfWrite = Date.now()
+        this.lastWritten = text
+      })
+      .catch((err) => console.error('[store] failed to persist workspace', err))
+      .finally(() => {
+        this.writing = null
+        if (this.again) {
+          this.again = false
+          this.flushInBackground()
+        }
+      })
+  }
+
+  /** Written now, before returning: for quitting and closing a window. */
   flush(): void {
     if (this.writeTimer) {
       clearTimeout(this.writeTimer)
@@ -170,6 +215,7 @@ export class Store {
       // `durableWrite.ts` for why write-then-rename alone was not enough, and
       // for the incident that proved it.
       this.lastSelfWrite = Date.now()
+      this.writes++
       writeDurable(this.file, text, { backup: true })
       this.lastWritten = text
     } catch (err) {
@@ -200,7 +246,7 @@ export class Store {
           // follows: while a write is pending, this process's view is the newer
           // one. Its flush lands on top, and the other instance hears about it
           // through its own watcher, which is how the two converge.
-          if (this.writeTimer) return
+          if (this.writeTimer || this.writing) return
           const fresh = this.read()
           if (fresh === null) return
           this.cache = fresh
