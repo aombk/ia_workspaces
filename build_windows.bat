@@ -28,11 +28,8 @@ rem  which is a runnable app at out\electron-pack\win-unpacked\ia_workspaces.exe
 rem  It still typechecks and still runs the tests. See tools\packWindows.mjs for
 rem  the measurements.
 rem
-rem  Electron only, unless --hosts is passed. The Tauri and Wails hosts are kept
-rem  in the tree and not developed — see src-tauri\README.md — so a release build
-rem  should not spend minutes on them by default. With --hosts it asks about each
-rem  in turn, Enter for yes. Nothing signs anything here; see build_macos.sh,
-rem  where Gatekeeper leaves no such choice.
+rem  Nothing signs anything here; see build_macos.sh, where Gatekeeper leaves no
+rem  such choice.
 rem ============================================================================
 
 cd /d "%~dp0"
@@ -49,12 +46,10 @@ where npm >nul 2>&1 || (
 set "FASTFLAG="
 set "PACKFLAGS="
 set "ASSUMEYES="
-set "WANTHOSTS="
 for %%a in (%*) do (
   if /i "%%~a"=="--fast" set "FASTFLAG=--fast"
   if /i "%%~a"=="--yes" set "ASSUMEYES=1"
   if /i "%%~a"=="-y" set "ASSUMEYES=1"
-  if /i "%%~a"=="--hosts" set "WANTHOSTS=1"
   rem Opt-in: the portable exe is eighty-five of the hundred seconds.
   if /i "%%~a"=="--portable" set "PACKFLAGS=--portable"
   if /i "%%~a"=="--clean" (
@@ -63,28 +58,6 @@ for %%a in (%*) do (
   )
 )
 
-rem Which hosts. Electron alone unless --hosts asks about the parked ones.
-set "DO_ELECTRON=y"
-set "DO_TAURI="
-set "DO_WAILS="
-if defined WANTHOSTS if not defined ASSUMEYES (
-  set "DO_TAURI=y"
-  set "DO_WAILS=y"
-  set /p "DO_ELECTRON=Build the Electron host? [Y/n] "
-  set /p "DO_TAURI=Build the Tauri host ^(Rust, parked^)? [Y/n] "
-  set /p "DO_WAILS=Build the Wails host ^(Go, parked^)? [Y/n] "
-)
-if defined WANTHOSTS if defined ASSUMEYES (
-  set "DO_TAURI=y"
-  set "DO_WAILS=y"
-)
-if /i "%DO_ELECTRON%"=="n" set "DO_ELECTRON="
-if /i "%DO_TAURI%"=="n" set "DO_TAURI="
-if /i "%DO_WAILS%"=="n" set "DO_WAILS="
-if not defined DO_ELECTRON if not defined DO_TAURI if not defined DO_WAILS (
-  echo [x] nothing selected — nothing to build
-  exit /b 1
-)
 
 if not exist "node_modules\" (
   echo [*] installing dependencies
@@ -108,27 +81,9 @@ rem Inno Setup rather than electron-builder's NSIS for the installer: it is what
 rem the rest of the range ships with, so one wizard, one publisher folder, one
 rem uninstall entry style across ia glitch, ia pixelCam and this. A machine without
 rem ISCC is told what it did not produce, rather than failing the run.
-if defined DO_ELECTRON (
-  echo [*] packaging Electron  ^(%TIME%^)
-  call node tools\packWindows.mjs %FASTFLAG% %PACKFLAGS% || goto :fail_build
-)
+echo [*] packaging  (%TIME%)
+call node tools\packWindows.mjs %FASTFLAG% %PACKFLAGS% || goto :fail_build
 
-rem The Rust host. cargo builds the renderer through beforeBuildCommand, so
-rem there is nothing to bundle here first. Absent toolchain is a skip and not a
-rem failure: the Electron artifacts above are the ones people download.
-if defined DO_TAURI (
-  where cargo >nul 2>&1 && (
-    echo [*] packaging Tauri  ^(%TIME%^)
-    call node build.mjs --hosts && call npx --yes @tauri-apps/cli@2 build || goto :fail_build
-  ) || echo [!] cargo not found — skipping the Tauri host
-)
-
-if defined DO_WAILS (
-  where wails3 >nul 2>&1 && (
-    echo [*] packaging Wails  ^(%TIME%^)
-    call wails3 build || goto :fail_build
-  ) || echo [!] wails3 not found — go install github.com/wailsapp/wails/v3/cmd/wails3@latest
-)
 
 rem `^(` and `^)`, not `(` and `)`. Everything in a parenthesised block is
 rem expanded when the block is *parsed*, so an unescaped `(%TIME%)` becomes

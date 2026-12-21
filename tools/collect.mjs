@@ -10,10 +10,6 @@
  * there is cleared: an installer from back when those were built, a binary
  * under an older name, or a `.dmg` left over from a run on another platform.
  * What remains is what this run produced.
- *
- * This used to collect two of everything, one per runtime. Tauri is gone; the
- * shape stayed, because the platform differences below are real and did not
- * come from having had two hosts.
  */
 import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { existsSync, readFileSync } from 'node:fs'

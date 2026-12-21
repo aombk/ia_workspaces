@@ -201,7 +201,7 @@ export interface BreaksBackend {
 
 export interface Backend {
   /** Which runtime answered. One per entry point — see `src/renderer/entry.*`. */
-  readonly name: 'electron' | 'tauri' | 'wails'
+  readonly name: 'electron'
   readonly capabilities: Capabilities
   /** See `WindowsBackend`. Absent on a host with one window. */
   readonly windows?: WindowsBackend

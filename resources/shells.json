@@ -2,10 +2,7 @@
   "$comment": [
     "Every shell the app knows how to launch, on every platform, in one place.",
     "",
-    "Read by src/main/shells.ts and src-tauri/src/shells.rs. It exists because",
-    "those two files previously held the same table twice, in two languages, and",
-    "adding macOS and Linux would have made that six copies. A new shell is an",
-    "entry here and nothing else.",
+    "Read by src/main/shells.ts. A new shell is an entry here and nothing else.",
     "",
     "`candidates` are tried in order and the first that exists on disk wins, so a",
     "shell installed by Homebrew on Apple silicon, Homebrew on Intel, and the",

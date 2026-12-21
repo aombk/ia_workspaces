@@ -17,11 +17,7 @@ import type { ShellKind, ShellProfile, Settings } from '../shared/types'
  * Which shells exist, where they live, and how to launch one.
  *
  * The table and the integration scripts both live in `resources/` rather than
- * in this file. They used to be string literals here *and* in
- * the Tauri host's `shells.rs` — 72 lines of delicate PowerShell, kept in sync by
- * hand — and adding macOS and Linux would have turned two copies into six. Both
- * hosts now read the same files, so a fix to the prompt hook is a fix
- * everywhere and a new shell is a JSON entry.
+ * in this file, so a new shell is a JSON entry.
  *
  * What stays in code is the part that genuinely is code: the three ways a shell
  * can be told to load a script. See `applyIntegration`.
