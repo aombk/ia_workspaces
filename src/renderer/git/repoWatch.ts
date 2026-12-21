@@ -22,8 +22,15 @@ import { backend } from '../../backend'
 import type { RepoStatus } from '../../shared/types'
 import { readRemote, type RemoteInfo } from '../../shared/gitHosts'
 
-/** How often the status is re-read while something visible is watching. */
+/** How often the folder is checked while something visible is watching. */
 const POLL_MS = 2500
+
+/**
+ * Git is asked at most this long after it was last asked, even with no change
+ * seen. Covers what the folder watch cannot: a worktree whose `.git` lives
+ * elsewhere, a network drive that reports nothing.
+ */
+const QUIET_MS = 30_000
 
 /** What a watcher hands out: git's answer, plus the one thing derived from it. */
 export interface RepoSnapshot {
@@ -53,6 +60,9 @@ interface Watch {
   last: RepoSnapshot | null
   /** Everything that can change what is drawn, as one string. */
   signature: string
+  /** The folder's change count when git was last asked, and when that was. */
+  touched: number
+  askedAt: number
 }
 
 const watches = new Map<string, Watch>()
@@ -67,7 +77,7 @@ const watches = new Map<string, Watch>()
 export function watchRepo(root: string, subscriber: RepoSubscriber): () => void {
   let watch = watches.get(root)
   if (!watch) {
-    watch = { root, subscribers: new Set(), timer: null, busy: false, last: null, signature: '' }
+    watch = { root, subscribers: new Set(), timer: null, busy: false, last: null, signature: '', touched: -1, askedAt: 0 }
     watches.set(root, watch)
   }
   watch.subscribers.add(subscriber)
@@ -126,6 +136,12 @@ async function tick(root: string, force: boolean): Promise<void> {
   watch.busy = true
   let status: RepoStatus
   try {
+    // Nothing changed in the folder since git was last asked: nothing to ask.
+    // Read before the status, so a change made while it runs is seen next time.
+    const touched = await backend().git.touched(root).catch(() => -1)
+    if (!force && touched !== -1 && touched === watch.touched && Date.now() - watch.askedAt < QUIET_MS) return
+    watch.touched = touched
+    watch.askedAt = Date.now()
     status = await backend().git.repoStatus(root)
   } catch {
     // A failed round trip is not news: the folder may have gone, or the main

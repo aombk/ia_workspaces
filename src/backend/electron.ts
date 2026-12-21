@@ -123,6 +123,7 @@ export function createElectronBackend(): Backend {
     },
     git: {
       repoStatus: (cwd) => api.git.repoStatus(cwd),
+      touched: (root) => api.git.touched(root),
       history: (cwd, limit, filter) => api.git.history(cwd, limit, filter),
       branches: (cwd) => api.git.branches(cwd),
       fileDiff: (cwd, repoPath, opts) => api.git.fileDiff(cwd, repoPath, opts),

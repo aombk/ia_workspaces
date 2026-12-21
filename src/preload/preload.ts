@@ -211,6 +211,7 @@ const api = {
    */
   git: {
     repoStatus: (cwd: string): Promise<RepoStatus> => ipcRenderer.invoke(IPC.gitRepoStatus, cwd),
+    touched: (root: string): Promise<number> => ipcRenderer.invoke(IPC.gitTouched, root),
     history: (cwd: string, limit?: number, filter?: HistoryFilter): Promise<Commit[]> =>
       ipcRenderer.invoke(IPC.gitHistory, cwd, limit, filter),
     branches: (cwd: string): Promise<Branch[]> => ipcRenderer.invoke(IPC.gitBranches, cwd),

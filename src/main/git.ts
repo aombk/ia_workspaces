@@ -816,7 +816,11 @@ export async function repoStatus(cwd: string): Promise<RepoStatus> {
 async function statusOf(root: string): Promise<RepoStatus> {
 
   const [status, remoteUrl, stopped] = await Promise.all([
-    run(root, ['status', '--porcelain=v2', '--branch', '--untracked-files=normal', '-z']),
+    // Without optional locks: a status the app asks for by itself must not take
+    // the index lock, or an agent's own `git add` meanwhile fails on
+    // index.lock — and the index it would rewrite is a change in the folder
+    // that the watch in `gitTouch.ts` would then report back.
+    run(root, ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '--untracked-files=normal', '-z']),
     originUrl(root),
     inProgress(root),
   ])

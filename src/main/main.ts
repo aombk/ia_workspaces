@@ -64,6 +64,7 @@ import { BrowserDriver } from './browserDriver'
 import { ScreenControl } from './screenControl'
 import { ScreenPanel } from './screenPanel'
 import * as git from './git'
+import { touchCount } from './gitTouch'
 import { registerImageScheme, serveImages } from './imageProtocol'
 import { registerDocumentScheme, serveDocuments } from './docProtocol'
 import { registerMediaScheme, serveMedia } from './mediaProtocol'
@@ -1584,6 +1585,7 @@ function bootApp(): void {
     // The git panes. Every one of these is a thin forward: the module owns the
     // decisions, including which of them are allowed to exist at all.
     handle(IPC.gitRepoStatus, (_e, cwd: string) => git.repoStatus(cwd))
+    handle(IPC.gitTouched, (_e, root: unknown) => (typeof root === 'string' ? touchCount(root) : -1))
     handle(IPC.gitHistory, (_e, cwd: string, limit?: number, filter?: HistoryFilter) =>
       git.history(cwd, limit, filter)
     )

@@ -515,6 +515,11 @@ export interface Backend {
   git: {
     /** Branch, ahead/behind, and every changed file, from one call. */
     repoStatus(cwd: string): Promise<RepoStatus>
+    /**
+     * How many changes the folder has seen, counted by a watch rather than by
+     * git; -1 when this platform or folder cannot be watched. Asking is cheap.
+     */
+    touched(root: string): Promise<number>
     /** Saves across every branch, newest first, for the picture. */
     history(cwd: string, limit?: number, filter?: HistoryFilter): Promise<Commit[]>
     branches(cwd: string): Promise<Branch[]>
