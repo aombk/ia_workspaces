@@ -277,7 +277,7 @@ const api = {
   codexUsage: (): Promise<UsageReport | null> => ipcRenderer.invoke(IPC.codexUsage),
   claudeUsage: (retry?: boolean): Promise<UsageReport> => ipcRenderer.invoke(IPC.claudeUsage, retry),
   claudeTokens: (): Promise<TokenReport> => ipcRenderer.invoke(IPC.claudeTokens),
-  claudeTurns: (): Promise<TurnIndex> => ipcRenderer.invoke(IPC.claudeTurns),
+  claudeTurns: (since?: number): Promise<TurnIndex> => ipcRenderer.invoke(IPC.claudeTurns, since),
   findInConversation: (transcript: string, query: string): Promise<ConversationFind | null> =>
     ipcRenderer.invoke(IPC.findInConversation, transcript, query),
   saveNotedImage: (from: string, bytes: Uint8Array): Promise<string> =>

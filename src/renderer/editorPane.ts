@@ -1128,13 +1128,6 @@ export class EditorPane implements AuxPane {
   }
 
   /**
-   * Reads the file in.
-   *
-   * Unsaved text always wins over a background re-read: the write for it is
-   * already scheduled, so the newer version is the one in front of you. Only
-   * **Reload** overrules that, which is the whole reason the button exists.
-   */
-  /**
    * Bumped by every load, so only the latest one lands. Two can overlap — a
    * file opened while the last one was still being read, or the background
    * check reloading meanwhile — and the one finishing last is not always the
@@ -1143,6 +1136,13 @@ export class EditorPane implements AuxPane {
    */
   private loadToken = 0
 
+  /**
+   * Reads the file in.
+   *
+   * Unsaved text always wins over a background re-read: the write for it is
+   * already scheduled, so the newer version is the one in front of you. Only
+   * **Reload** overrules that, which is the whole reason the button exists.
+   */
   private async load(force = false): Promise<void> {
     if (this.disposed) return
     if (this.dirty && !force) return

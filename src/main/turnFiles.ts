@@ -239,6 +239,40 @@ export class TurnFiles {
     })
   }
 
+  /**
+   * Before a project's git history is cleaned out, or removed.
+   *
+   * The store does not hold what the project's own git already has; it borrows
+   * it. Cleaning drops whatever no commit refers to any more — a file added and
+   * then changed again, a commit since amended — and a copy that needed it
+   * could never be put back. So those are copied over first. What is in the
+   * newest commit stays in the project and need not be, unless `all`: its git
+   * is about to go entirely.
+   */
+  async keepOwn(dir: string, all: boolean): Promise<void> {
+    const objects = path.join(path.resolve(dir), '.git', 'objects')
+    const same = (a: string, b: string): boolean =>
+      process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
+    for (const root of new Set(this.turns.map((t) => t.root))) {
+      await this.lane(root, async () => {
+        const store = this.store(root)
+        // By what it borrows from, not by folder: a worktree borrows from the
+        // project it was made from.
+        const from = readFileSync(path.join(store, 'objects', 'info', 'alternates'), 'utf8').trim()
+        if (!same(path.resolve(from), objects)) return
+        const trees = [...new Set(this.turns.filter((t) => t.root === root).flatMap((t) => [t.before.tree, t.after?.tree]))].filter((t): t is string => !!t)
+        const head = all ? '' : (await run(dir, ['rev-parse', '--verify', '--quiet', 'HEAD^{tree}'])).out.trim()
+        const pack = (wanted: string[]): Promise<Run> =>
+          this.git(root, ['pack-objects', '--quiet', '--revs', path.join(store, 'objects', 'pack', 'pack').replace(/\\/g, '/')], {
+            input: [...wanted, ...(head ? [`^${head}`] : [])].join('\n') + '\n',
+            timeout: 300_000,
+          })
+        // One that is already broken stops them all; then each on its own.
+        if (trees.length && !(await pack(trees)).ok) for (const tree of trees) await pack([tree])
+      }).catch(() => undefined)
+    }
+  }
+
   /** Throws away copies over a week old, and the space they took. */
   async tidy(now = Date.now()): Promise<void> {
     const keep = this.turns.filter((t) => now - t.at < KEEP_MS).slice(-KEEP_MAX)
@@ -317,7 +351,8 @@ export class TurnFiles {
   private async prepare(root: string): Promise<string | null> {
     const store = this.store(root)
     const common = await run(root, ['rev-parse', '--git-common-dir'])
-    if (!common.ok) return null
+    // Its git was removed since. The copies made before that can still be used.
+    if (!common.ok) return existsSync(path.join(store, 'ready')) && !existsSync(path.join(root, '.git')) ? store : null
     const gitDir = path.resolve(root, common.out.trim())
     if (!existsSync(path.join(store, 'ready'))) {
       mkdirSync(store, { recursive: true })
@@ -414,6 +449,8 @@ export class TurnFiles {
       this.git(root, [...args, '--name-status', from.tree, to.tree]),
       this.git(root, [...args, '--numstat', from.tree, to.tree]),
     ])
+    // Not "nothing changed": a copy that git can no longer read.
+    if (!names.ok) throw new Error('the copy could not be read')
     const status = zero(names.out)
     for (let i = 0; i + 1 < status.length; i += 2) {
       const change = status[i] === 'A' ? 'added' : status[i] === 'D' ? 'deleted' : 'changed'
@@ -437,11 +474,14 @@ export class TurnFiles {
     const [did, since] = await Promise.all([this.compare(turn.root, turn.before, after), this.compare(turn.root, after, now)])
     const noCopy = 'too big, or could not be read, so there is no copy of it'
     const rulesChanged = [...did.keys()].some((p) => path.posix.basename(p) === '.gitignore')
+    const lost = await this.lost(turn, [...did.values()].filter((f) => f.change !== 'added').map((f) => f.path))
     const files: TurnFile[] = []
     for (const file of did.values()) {
       if (since.has(file.path)) file.since = true
       if (turn.before.skipped[file.path] || after.skipped[file.path] || now.skipped[file.path]) {
         file.kept = noCopy
+      } else if (lost.has(file.path)) {
+        file.kept = 'the project’s git history was cleaned since, and the earlier version went with it'
       } else if (file.change === 'added' && rulesChanged) {
         // What git ignores changed too, so "new" may only mean "no longer
         // ignored", and deleting it would lose a file of yours.
@@ -463,6 +503,23 @@ export class TurnFiles {
       notes.push('A save (commit), a switch of branch or a pull happened during it. Only the files are put back; the saves stay.')
     }
     return { detail: { files, notes }, now }
+  }
+
+  /** Which of `paths` can no longer be read from the copy made before the prompt. */
+  private async lost(turn: Turn, paths: string[]): Promise<Set<string>> {
+    if (!paths.length) return new Set()
+    // Names first, then whether each one's contents are there.
+    const { out } = await this.git(turn.root, ['--literal-pathspecs', 'ls-tree', '-r', '-z', turn.before.tree])
+    const wanted = new Set(paths)
+    const ids = new Map<string, string>()
+    for (const row of zero(out)) {
+      const m = /^\d+ \w+ ([0-9a-f]+)\t([\s\S]+)$/.exec(row)
+      if (m && wanted.has(m[2])) ids.set(m[2], m[1])
+    }
+    const known = paths.filter((p) => ids.has(p))
+    const asked = await this.git(turn.root, ['cat-file', '--batch-check'], { input: known.map((p) => ids.get(p)).join('\n') + '\n' })
+    const answers = asked.out.split('\n')
+    return new Set(paths.filter((p) => !ids.has(p) || !asked.ok || / missing$/.test(answers[known.indexOf(p)] ?? ' missing')))
   }
 
   /** Removes the folders a deleted file leaves empty, as git does. */

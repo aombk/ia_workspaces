@@ -373,6 +373,13 @@ export interface TurnIndex {
   turns: AgentTurn[]
   conversations: ConversationRecord[]
   scannedAt: number
+  /** Which revision this is. Given back when asking again, to be sent only what changed. */
+  rev: number
+  /**
+   * The transcripts this answer is about, when it is not about all of them.
+   * One named here with no turns has been deleted. See `mergeTurnIndex`.
+   */
+  only?: string[]
 }
 
 /**

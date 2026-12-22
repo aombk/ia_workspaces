@@ -61,6 +61,9 @@ export function startRenameTab(tabId: string): void {
   renderTabstrip()
 }
 
+/** The tab the strip was last scrolled to, and where it was. */
+let scrolledTo = ''
+
 export function renderTabstrip(): void {
   const strip = document.getElementById('tabstrip')!
   const workspace = store.activeWorkspace
@@ -237,7 +240,14 @@ export function renderTabstrip(): void {
   replaceChildrenKeeping(strip, rows, editing)
   restoreFocus(strip, 'data-tab-id', focus)
 
-  strip.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  // Only when the tab on show is another one, or has moved. On every redraw,
+  // which is several a second while an agent works, it pulled the strip back
+  // from wherever you had scrolled it, and measured the whole page to do so.
+  const at = `${workspace.id}|${workspace.activeTabId}|${workspace.tabs.findIndex((t) => t.id === workspace.activeTabId)}|${workspace.tabs.length}`
+  if (at !== scrolledTo) {
+    scrolledTo = at
+    strip.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
 }
 
 /**

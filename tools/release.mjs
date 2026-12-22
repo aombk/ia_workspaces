@@ -103,7 +103,8 @@ if (publish) {
     process.exit(0)
   }
   run('gh', ['release', 'edit', tag, '--draft=false', '--latest'])
-  console.log(`\n  published ${tag}\n  ${release.url.replace('/untagged-', '/tag/')}\n`)
+  // Read again: a draft's address is a made-up name, and it has just changed.
+  console.log(`\n  published ${tag}\n  ${view().url}\n`)
   process.exit(0)
 }
 

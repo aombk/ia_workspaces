@@ -177,7 +177,7 @@ export function createElectronBackend(): Backend {
     claudeUsage: (retry) => api.claudeUsage(retry),
     codexUsage: () => api.codexUsage(),
     claudeTokens: () => api.claudeTokens(),
-    claudeTurns: () => api.claudeTurns(),
+    claudeTurns: (since) => api.claudeTurns(since),
     findInConversation: (transcript, query) => api.findInConversation(transcript, query),
     saveNotedImage: (from, bytes) => api.saveNotedImage(from, bytes),
     readImageBytes: (path) => api.readImageBytes(path),

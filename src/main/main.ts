@@ -1646,12 +1646,21 @@ function bootApp(): void {
     handle(IPC.spaceClean, (_e, dir: string, paths: string[]) => space.clean(dir, Array.isArray(paths) ? paths : []))
     handle(IPC.spacePark, (_e, dir: string, paths: string[]) => space.park(dir, Array.isArray(paths) ? paths : []))
     handle(IPC.spaceGitInfo, (_e, dir: string) => space.gitInfo(dir))
-    handle(IPC.spaceGitCompact, (_e, dir: string) => space.gitCompact(dir))
-    handle(IPC.spaceGitTrim, (_e, dir: string, keep: number, backupFile: string) =>
-      space.gitTrim(dir, Number(keep), String(backupFile ?? ''))
-    )
+    // Undo's copies borrow from the project's own git, so what they need is
+    // copied out before any of these three clears it away.
+    handle(IPC.spaceGitCompact, async (_e, dir: string) => {
+      await turnFiles.keepOwn(dir, false)
+      return space.gitCompact(dir)
+    })
+    handle(IPC.spaceGitTrim, async (_e, dir: string, keep: number, backupFile: string) => {
+      await turnFiles.keepOwn(dir, false)
+      return space.gitTrim(dir, Number(keep), String(backupFile ?? ''))
+    })
     handle(IPC.spaceDirSize, (_e, dir: string) => space.dirSize(dir))
-    handle(IPC.spaceGitRemove, (_e, dir: string, backupFile: string) => space.gitRemove(dir, String(backupFile ?? '')))
+    handle(IPC.spaceGitRemove, async (_e, dir: string, backupFile: string) => {
+      await turnFiles.keepOwn(dir, true)
+      return space.gitRemove(dir, String(backupFile ?? ''))
+    })
     handle(IPC.setAgentHooks, (_e, id: string, enabled: boolean) => {
       const spec = agentById(id)
       if (!spec) return { ok: false, error: `unknown agent: ${id}`, path: '' }
@@ -1673,7 +1682,7 @@ function bootApp(): void {
     handle(IPC.claudeTokens, () => readTokenUsage(SHARED_DATA_DIR))
     // The same transcripts, read for what was said. Its own offsets, beside the
     // token counter's, so neither can hold the other's scan up.
-    handle(IPC.claudeTurns, () => readTurnIndex(SHARED_DATA_DIR))
+    handle(IPC.claudeTurns, (_e, since: unknown) => readTurnIndex(SHARED_DATA_DIR, typeof since === 'number' ? since : undefined))
     // One pane's conversation, for its find bar.
     handle(IPC.findInConversation, (_e, transcript: string, query: string) => searchConversation(transcript, query))
     // Publishes this machine's per-project totals into the user's shared folder

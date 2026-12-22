@@ -239,6 +239,15 @@ check('patching does not resurrect what a pending change removed', () => {
   await new Promise((r) => setTimeout(r, 400))
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).workspaces.length, 5, 'the newer document stayed')
   assert.equal(new Store(dir).state.workspaces.length, 5)
+  // The same when the change was taken back: the text is the one last written,
+  // but the write on its way holds something else.
+  store.save(doc(6))
+  clearTimeout(store.writeTimer)
+  store.flushInBackground()
+  store.save(doc(5))
+  store.flush()
+  await new Promise((r) => setTimeout(r, 300))
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).workspaces.length, 5, 'taking a change back stayed taken back')
   // And a timed write on its own does reach the disk.
   store.save(doc(9))
   await new Promise((r) => setTimeout(r, 900))

@@ -660,7 +660,7 @@ export interface Backend {
    * finished turn, because those are three readings of one record and three
    * scans of the same 66 MB could disagree with each other.
    */
-  claudeTurns(): Promise<TurnIndex>
+  claudeTurns(since?: number): Promise<TurnIndex>
   /**
    * Searches one Claude conversation's own transcript for what was said in it
    * — the find bar's answer for a pane whose terminal no longer holds it.

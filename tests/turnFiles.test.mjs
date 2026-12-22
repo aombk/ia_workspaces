@@ -195,6 +195,44 @@ await check('taking too long gives the prompt no copy rather than a wrong one', 
   assert.deepEqual(hasty.list('p1'), [])
 })
 
+await check('cleaning the project’s history leaves the copies whole; one cleaned behind our back says so', async () => {
+  // Contents only the project's git has, that no commit holds afterwards.
+  const staged = (name, text) => {
+    put(name, text)
+    git('add', name)
+  }
+  staged('kept.txt', 'the version to come back to\n')
+  const t = await turn('gc', 'cleaned', () => staged('kept.txt', 'after\n'))
+  git('commit', '-qm', 'later')
+  await copies.keepOwn(repo, false)
+  git('gc', '-q', '--prune=now')
+  let d = await copies.detail(t.id)
+  assert.equal(d.files.find((f) => f.path === 'kept.txt').kept, undefined)
+  assert.ok((await copies.undo(t.id, ['kept.txt'])).ok)
+  assert.equal(read('kept.txt').trim(), 'the version to come back to')
+
+  staged('lost.txt', 'gone for good\n')
+  const u = await turn('gc', 'not kept', () => staged('lost.txt', 'after\n'))
+  git('commit', '-qam', 'later still')
+  git('gc', '-q', '--prune=now')
+  d = await copies.detail(u.id)
+  assert.match(d.files.find((f) => f.path === 'lost.txt').kept, /history was cleaned/)
+  assert.equal((await copies.undo(u.id, ['lost.txt'])).ok, false)
+  assert.equal(read('lost.txt').trim(), 'after', 'and the file is left alone')
+})
+
+await check('they outlive the project’s own git', async () => {
+  put('a.txt', 'before it went\n')
+  git('add', '-A')
+  git('commit', '-qm', 'saved')
+  const t = await turn('rm', 'then its git is removed', () => put('a.txt', 'after\n'))
+  await copies.keepOwn(repo, true)
+  fs.renameSync(path.join(repo, '.git'), path.join(out, 'git-away'))
+  assert.ok((await copies.undo(t.id, ['a.txt'])).ok)
+  assert.equal(read('a.txt').trim(), 'before it went')
+  fs.renameSync(path.join(out, 'git-away'), path.join(repo, '.git'))
+})
+
 await check('they survive a restart, and go after a week', async () => {
   const again = new TurnFiles(path.join(out, 'store'))
   const kept = again.list('p1')

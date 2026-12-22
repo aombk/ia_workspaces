@@ -39,6 +39,7 @@ import type { RolloutState } from './codexRollout'
 import { allTranscripts, readAppended, rowsOf, sessionOf } from './transcripts'
 import { priceOf, usageTotals } from './tokenUsage'
 import type { ConversationRecord, AgentTurn, TokenTotals, TurnIndex } from '../shared/types'
+import { byNewestConversation, byNewestTurn } from '../shared/turnMerge'
 
 /** Our own record of what has already been read, beside the app's other state. */
 const CACHE_NAME = 'agent-turns.json'
@@ -93,7 +94,7 @@ type Cache = Record<string, FileCache>
 let cache: Cache | null = null
 let cachePath: string | null = null
 /** One scan at a time; a second caller waits for the first rather than racing it. */
-let inFlight: Promise<TurnIndex> | null = null
+let inFlight: Promise<string[] | null> | null = null
 
 /**
  * The index, scanning only what has changed since the last one.
@@ -101,15 +102,34 @@ let inFlight: Promise<TurnIndex> | null = null
  * `dataDir` is the app's own state folder, where the offsets and the records
  * are remembered so a restart does not re-read every transcript on the disk.
  */
-export function readTurnIndex(dataDir: string): Promise<TurnIndex> {
-  if (inFlight) return inFlight
-  inFlight = scan(dataDir).finally(() => {
+export async function readTurnIndex(dataDir: string, since?: number): Promise<TurnIndex> {
+  inFlight ??= scan(dataDir).finally(() => {
     inFlight = null
   })
-  return inFlight
+  const files = await inFlight
+  // No conversations folder at all: neither agent has ever run here. That is an
+  // answer, not a failure — and a different one from "we could not look".
+  if (!files) return { status: 'none', turns: [], conversations: [], scannedAt: Date.now(), rev }
+
+  // A window that has an earlier answer is sent what changed since, which is
+  // nearly always one conversation or none. See `shared/turnMerge.ts`.
+  if (typeof since === 'number' && since > 0 && since <= rev) {
+    const only = [...changedAt].filter(([, at]) => at > since).map(([file]) => file)
+    return { ...build(only), only }
+  }
+  // Nothing changed since it was last built whole: the same one again. The
+  // build copies and sorts every turn of every conversation.
+  if (lastBuilt?.rev !== rev) lastBuilt = build(files)
+  return { ...lastBuilt, scannedAt: Date.now() }
 }
 
-async function scan(dataDir: string): Promise<TurnIndex> {
+/** Goes up each time a scan finds something. Zero is "never scanned". */
+let rev = 0
+/** The revision each transcript last changed in, deleted ones included. */
+const changedAt = new Map<string, number>()
+
+/** Reads what is new, and answers which transcripts there are. Null when no agent has run here. */
+async function scan(dataDir: string): Promise<string[] | null> {
   cachePath = path.join(dataDir, CACHE_NAME)
   if (!cache) cache = await loadCache(cachePath)
 
@@ -117,17 +137,19 @@ async function scan(dataDir: string): Promise<TurnIndex> {
   try {
     files = await allTranscripts()
   } catch {
-    // No conversations folder at all: neither agent has ever run here. That is an
-    // answer, not a failure — and a different one from "we could not look".
-    return { status: 'none', turns: [], conversations: [], scannedAt: Date.now() }
+    return null
   }
 
   const live = new Set(files)
-  let touched = false
+  const next = rev + 1
+  let touched = rev === 0
 
   for (const file of files) {
     try {
-      if (await readFileInto(file)) touched = true
+      if (await readFileInto(file)) {
+        touched = true
+        changedAt.set(file, next)
+      }
     } catch {
       // One unreadable transcript contributes what it contributed last time.
     }
@@ -140,17 +162,15 @@ async function scan(dataDir: string): Promise<TurnIndex> {
     if (!live.has(known)) {
       delete cache[known]
       touched = true
+      changedAt.set(known, next)
     }
   }
 
-  if (touched) void saveCache()
-
-  // Nothing read and nothing gone: the index is the one already built. Asked
-  // for every minute and after every turn in every window, and the build
-  // copies and sorts every turn of every conversation each time.
-  if (!touched && lastBuilt) return { ...lastBuilt, scannedAt: Date.now() }
-  lastBuilt = build(files)
-  return lastBuilt
+  if (touched) {
+    rev = next
+    saveSoon()
+  }
+  return files
 }
 
 /** The index the last scan built, handed out again while nothing changes. Only ever crosses IPC, which copies it. */
@@ -488,20 +508,15 @@ function build(files: string[]): TurnIndex {
   // Newest first, which is the order every consumer wants: the prompt explorer
   // opens on what you were just doing, and a pane's own turns are read from the
   // end.
-  //
-  // The tie-break is not decoration. Two prompts sent inside the same
-  // millisecond — a queued one released the instant the previous turn ends, and
-  // every fixture a test writes in a loop — would otherwise come back in
-  // whichever order the sort happened to leave them, so a list that is correct
-  // would still be a list that reorders itself between two identical scans.
-  turns.sort((a, b) => b.at - a.at || a.session.localeCompare(b.session) || b.n - a.n)
-  conversations.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
+  turns.sort(byNewestTurn)
+  conversations.sort(byNewestConversation)
 
   return {
     status: turns.length ? 'ok' : 'none',
     turns,
     conversations,
     scannedAt: Date.now(),
+    rev,
   }
 }
 
@@ -529,6 +544,30 @@ async function loadCache(file: string): Promise<Cache> {
     // of truth here.
     return {}
   }
+}
+
+/**
+ * Saved at once, then at most every few minutes.
+ *
+ * It is the whole index each time, and turning it into text holds up the
+ * thread for longer the more you have ever typed. What a crash or a quit loses
+ * is only how far each transcript was read, and those lines are read again.
+ */
+const SAVE_EVERY_MS = 5 * 60_000
+let savedAt = 0
+let saveTimer: NodeJS.Timeout | null = null
+
+function saveSoon(): void {
+  if (saveTimer) return
+  const wait = savedAt + SAVE_EVERY_MS - Date.now()
+  const save = (): void => {
+    saveTimer = null
+    savedAt = Date.now()
+    void saveCache()
+  }
+  if (wait <= 0) return save()
+  saveTimer = setTimeout(save, wait)
+  saveTimer.unref?.()
 }
 
 async function saveCache(): Promise<void> {

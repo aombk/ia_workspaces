@@ -4,8 +4,16 @@ All notable changes to this project.
 
 ## [Unreleased]
 
+### Security
+
+- **Electron 43.10.1** (from 43.2.0), with twelve published security fixes, one
+  of them about what a page in a browser pane could reach.
+
 ### Changed
 
+- **The list of your prompts costs less as it grows.** A window is sent only the
+  conversations that changed, not every prompt ever typed, and the list is
+  saved at most every five minutes.
 - **Less work while agents run.** An agent's animated title used to redraw the
   sidebar and tab strip and save every workspace to disk several times a
   second. Titles now reach the window at most a few times a second and are
@@ -22,6 +30,12 @@ All notable changes to this project.
 
 ### Fixed
 
+- **Undo keeps working after a project's git history is cleaned.** Its copies
+  lean on what the project's own git holds; compacting, shrinking or removing
+  the history from the Space pane now copies out what they need first. If
+  something else cleaned it, Undo says which files it can no longer put back.
+- **The tab strip stays where you scrolled it.** With more tabs than fit, it
+  jumped back to the current one several times a second while an agent worked.
 - **The editor could put one file's text under another file's name**, and save
   it there, when a file was opened while the last one was still loading.
 - **A pane could speak for another**: record a conversation, a blocked state, a

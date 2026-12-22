@@ -27,7 +27,7 @@ if (process.platform === 'linux') {
 } else {
   await check('a quiet folder keeps its count', async () => {
     const first = touchCount(root)
-    assert.equal(first, 0)
+    assert.notEqual(first, -1)
     await sleep(300)
     assert.equal(touchCount(root), first)
   })
@@ -40,6 +40,30 @@ if (process.platform === 'linux') {
       after = touchCount(root)
     }
     assert.ok(after > before, 'the write was seen')
+  })
+  await check('after one change it stops listening until asked again, and misses nothing', async () => {
+    const before = touchCount(root)
+    for (let i = 0; i < 300; i++) fs.writeFileSync(path.join(root, `f${i}`), 'x')
+    await sleep(500)
+    const after = touchCount(root)
+    assert.notEqual(after, before)
+    await sleep(300)
+    const quiet = touchCount(root)
+    fs.writeFileSync(path.join(root, 'deep', 'late.txt'), 'x')
+    let now = quiet
+    for (let i = 0; i < 40 && now === quiet; i++) {
+      await sleep(50)
+      now = touchCount(root)
+    }
+    assert.notEqual(now, quiet, 'a change after it opened again is seen')
+  })
+  await check('a watch begun afresh is never mistaken for no change', () => {
+    const before = touchCount(root)
+    closeAllTouches()
+    assert.notEqual(touchCount(root), before)
+  })
+  await check('a network folder keeps the timer', () => {
+    assert.equal(touchCount('\\\\server\\share'), -1)
   })
   await check('a folder that does not exist cannot be told about', () => {
     assert.equal(touchCount(path.join(out, 'nowhere')), -1)

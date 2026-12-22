@@ -1091,15 +1091,6 @@ export class PtyManager {
   }
 
   /**
-   * Stops everything a session still has scheduled, for a session being ended
-   * on purpose.
-   *
-   * Marked exited as well, because timers are not the only late arrivals: a pid
-   * retry or a prompt marker already in the pipe would otherwise act on a
-   * session that is gone — re-registering a dead shell in the pid map, or
-   * typing a resume line into whatever holds the pane's id next.
-   */
-  /**
    * At most a few titles a second reach the window, the newest always last.
    *
    * An agent animates its title while it works, and each frame used to redraw
@@ -1119,6 +1110,15 @@ export class PtyManager {
 
   private static readonly TITLE_EVERY_MS = 400
 
+  /**
+   * Stops everything a session still has scheduled, for a session being ended
+   * on purpose.
+   *
+   * Marked exited as well, because timers are not the only late arrivals: a pid
+   * retry or a prompt marker already in the pipe would otherwise act on a
+   * session that is gone — re-registering a dead shell in the pid map, or
+   * typing a resume line into whatever holds the pane's id next.
+   */
   private retire(s: Session): void {
     s.exited = true
     if (s.flushTimer) clearTimeout(s.flushTimer)

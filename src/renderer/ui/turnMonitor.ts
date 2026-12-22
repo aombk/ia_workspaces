@@ -21,6 +21,7 @@
 import { backend } from '../../backend'
 import { store } from '../state'
 import type { AgentTurn, TurnIndex } from '../../shared/types'
+import { mergeTurnIndex } from '../../shared/turnMerge'
 
 /**
  * The unattended cadence.
@@ -88,7 +89,11 @@ async function refresh(): Promise<void> {
   if (timer) clearTimeout(timer)
   timer = null
   try {
-    latest = await backend().claudeTurns()
+    // Only what changed since the one in hand. Laid over whatever is in hand
+    // when it arrives: two of these can overlap, and an answer names every
+    // conversation it is about.
+    const next = await backend().claudeTurns(latest?.rev)
+    if (!latest || next.rev >= latest.rev) latest = mergeTurnIndex(latest, next)
   } catch {
     // A host that has not ported the call, or a read that failed. The last good
     // index stays on screen rather than blanking — nothing here is live enough
@@ -96,6 +101,8 @@ async function refresh(): Promise<void> {
   }
   byFile = null
   for (const fn of listeners) fn()
+  // Another of these may have finished, and set its own, while this one ran.
+  if (timer) clearTimeout(timer)
   timer = setTimeout(() => void refresh(), POLL_MS)
 }
 

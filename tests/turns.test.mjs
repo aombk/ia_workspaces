@@ -21,14 +21,14 @@ process.env.HOME = sandbox
 
 const outfile = path.join(sandbox, 'turns.mjs')
 await build({
-  entryPoints: ['src/main/turns.ts'],
+  stdin: { contents: "export * from './src/main/turns'; export * from './src/shared/turnMerge'", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true,
   platform: 'node',
   format: 'esm',
   outfile,
 })
 
-const { readTurnIndex, turnCost } = await import(`file://${outfile}`)
+const { readTurnIndex, turnCost, mergeTurnIndex } = await import(`file://${outfile}`)
 
 /** Where the app remembers its offsets — the app's own data folder, not HOME. */
 const stateDir = path.join(sandbox, 'appdata')
@@ -305,6 +305,29 @@ await check('a deleted transcript stops being listed', async () => {
   fs.unlinkSync(doomed)
   const after = await readTurnIndex(stateDir)
   assert.equal(after.turns.filter((t) => t.session.startsWith('eeee')).length, 0)
+})
+
+console.log('Only what changed')
+
+await check('a window that says what it has is sent the rest, and ends up with the same', async () => {
+  const doomed = transcript('ffffffff-1111-2222-3333-444444444444')
+  fs.writeFileSync(doomed, prompt('soon gone', { sessionId: 'ffffffff-1111-2222-3333-444444444444' }))
+  let held = await readTurnIndex(stateDir)
+  const same = (a, b) => assert.deepEqual({ ...a, scannedAt: 0 }, { ...b, scannedAt: 0 })
+
+  const quiet = await readTurnIndex(stateDir, held.rev)
+  assert.deepEqual([quiet.only, quiet.turns], [[], []], 'nothing new, nothing sent')
+
+  fs.appendFileSync(file, prompt('one more') + reply({ output: 3 }))
+  const part = await readTurnIndex(stateDir, held.rev)
+  assert.deepEqual(part.only, [file], 'one conversation grew, one is sent')
+  held = mergeTurnIndex(held, part)
+  same(held, await readTurnIndex(stateDir))
+
+  fs.unlinkSync(doomed)
+  held = mergeTurnIndex(held, await readTurnIndex(stateDir, held.rev))
+  assert.ok(!held.turns.some((t) => t.file === doomed), 'a deleted one goes')
+  same(held, await readTurnIndex(stateDir))
 })
 
 console.log('What the conversation says about itself')

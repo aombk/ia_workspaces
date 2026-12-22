@@ -209,7 +209,9 @@ export class Store {
       // — a redraw, a status, a pane that reported the same folder again. Every
       // write skipped here is a write that cannot be interrupted by a crash,
       // which is the cheapest durability there is.
-      if (text === this.lastWritten) return
+      // Unless one is on its way: what it carries is not in `lastWritten` yet,
+      // and left alone it would land after this and be the last word.
+      if (text === this.lastWritten && !this.writing) return
 
       // Durable, with the version it replaces kept beside it. See
       // `durableWrite.ts` for why write-then-rename alone was not enough, and
