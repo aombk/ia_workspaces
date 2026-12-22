@@ -15,4 +15,10 @@ updates:
       day: monday
     allow:
       - dependency-name: electron
+    # Without this there is one pull request, for the newest of all, and the fixes
+    # for the major version in use are never offered.
+    groups:
+      electron-same-major:
+        patterns: [electron]
+        update-types: [minor, patch]
     open-pull-requests-limit: 2
