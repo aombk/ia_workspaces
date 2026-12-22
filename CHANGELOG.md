@@ -6,8 +6,9 @@ All notable changes to this project.
 
 ### Security
 
-- **Electron 43.10.1** (from 43.2.0), with twelve published security fixes, one
-  of them about what a page in a browser pane could reach.
+- **Electron 45** (from 43.2), with twelve published security fixes, one of them
+  about what a page in a browser pane could reach. Electron 43 gets no more
+  fixes from January 2027. **On a Mac this needs macOS 13 or newer.**
 
 ### Changed
 
