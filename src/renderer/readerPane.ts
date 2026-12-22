@@ -30,6 +30,7 @@ import { encodeMediaPath, isMediaPath, mediaKind } from '../shared/media'
 import { joinPath } from '../shared/platform'
 import { isFontPath } from '../shared/fonts'
 import { isImagePath } from '../shared/images'
+import { isPagePath } from '../shared/pages'
 import { FontView } from './fontView'
 import { showToast } from './ui/toast'
 import type { AuxPane } from './auxPane'
@@ -45,6 +46,8 @@ export interface ReaderPaneHooks {
    * a tab per hop turns a train of thought into twelve tabs.
    */
   openDocument?(path: string): void
+  /** Show an HTML file as the page it is; this pane shows its source. */
+  openPage?(path: string): void
 }
 
 const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
@@ -91,6 +94,15 @@ export class ReaderPane implements AuxPane {
     this.pathLabel.textContent = path
     this.pathLabel.title = path
     head.appendChild(this.pathLabel)
+
+    if (isPagePath(path) && this.hooks.openPage && backend().capabilities.browser) {
+      const page = document.createElement('button')
+      page.className = 'reader-btn'
+      page.textContent = 'Show page'
+      page.title = 'Show it as a web page, in a browser pane'
+      page.addEventListener('click', () => this.hooks.openPage?.(this.path))
+      head.appendChild(page)
+    }
 
     const reload = document.createElement('button')
     reload.className = 'reader-btn'

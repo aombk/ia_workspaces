@@ -64,6 +64,8 @@ import {
   samePath,
 } from '../shared/platform'
 import { isImagePath } from '../shared/images'
+import { isPagePath, samePage } from '../shared/pages'
+import { reloadBrowserPane } from './browserPane'
 import { isWslPath, wslDistroOf } from '../shared/wsl'
 import { DomZoom } from './auxPane'
 import { initUsageMonitor, renderUsage } from './ui/usageMonitor'
@@ -166,6 +168,7 @@ export async function start(): Promise<void> {
     // thing a search hit does. Following a link between notes is reading, and
     // a tab per hop turns a train of thought into twelve tabs.
     openDocument: (target) => actions.openReader(target),
+    openPage: (target) => actions.openReader(target),
   })
 
   terminals.setEditorHooks({
@@ -208,6 +211,7 @@ export async function start(): Promise<void> {
       if (workspace) store.setTreeSelection(workspace.id, path, isDir)
     },
     openReader: (path) => actions.openReader(path),
+    openSource: (path) => actions.openSource(path),
     openEditorTab: (path) => {
       const workspace = store.activeWorkspace
       if (workspace) actions.openEditor(workspace.id, path)
@@ -1567,6 +1571,15 @@ const actions: UiActions = {
 
   openReader(path, workspaceId = store.activeWorkspace?.id) {
     if (!workspaceId) return
+    if (isPagePath(path) && backend().capabilities.browser) {
+      void openPage(path, workspaceId, agentAsked)
+      return
+    }
+    actions.openSource(path, workspaceId)
+  },
+
+  openSource(path, workspaceId = store.activeWorkspace?.id) {
+    if (!workspaceId) return
     // A tab of its own, like the canvas and the editor, and never a split of
     // whatever you happened to be in. A document is read whole — pages, a
     // viewer's own toolbar, a video's picture — and half a pane is the wrong
@@ -1878,6 +1891,7 @@ function syncDockedTree(): void {
       },
       workspaceRoot: () => store.workspaces.find((w) => w.id === workspaceId)?.cwd ?? '',
       openReader: (path) => openForWorkspace(workspaceId, () => actions.openReader(path, workspaceId)),
+      openSource: (path) => openForWorkspace(workspaceId, () => actions.openSource(path, workspaceId)),
       openEditorTab: (path) => openForWorkspace(workspaceId, () => actions.openEditor(workspaceId, path)),
       openCanvasTab: (path) => openForWorkspace(workspaceId, () => actions.openCanvas(workspaceId, path)),
       openInEditor: (path) => openInEditor(path),
@@ -2078,6 +2092,27 @@ function openView(req: OpenViewRequest): void {
   } finally {
     agentAsked = false
   }
+}
+
+/**
+ * An HTML file, as a page in a browser pane. One already open there is shown
+ * and loaded again, since an agent opens the same page each time it changes it.
+ */
+async function openPage(path: string, workspaceId: string, byAgent: boolean): Promise<void> {
+  const url = await backend().pageAddress(path).catch(() => null)
+  // Not a file on this computer: the reader says what is wrong with it.
+  if (!url) return actions.openSource(path, workspaceId)
+  const open = findPane((p) => p.kind === 'browser' && samePage(p.url, url) && store.ownsTab(store.tabOfPane(p.id)!), workspaceId)
+  if (!open) return actions.openBrowser(workspaceId, url)
+  // The answer to the agent's request is long over by now; the jump still has
+  // to know it was one.
+  agentAsked = byAgent
+  try {
+    actions.jumpToPane(open.workspaceId, open.paneId)
+  } finally {
+    agentAsked = false
+  }
+  reloadBrowserPane(open.paneId)
 }
 
 /** While `iaw open` is being answered: a jump must not change the workspace on screen. */

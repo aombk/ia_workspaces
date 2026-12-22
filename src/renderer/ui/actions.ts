@@ -134,6 +134,8 @@ export interface UiActions {
   openBrowser(workspaceId: string, url?: string): void
   /** Show a file read-only, in a tab of that workspace, or of the one on screen. */
   openReader(path: string, workspaceId?: string): void
+  /** An HTML file as text. `openReader` shows it as a page. */
+  openSource(path: string, workspaceId?: string): void
   /**
    * Open a file in a new editor tab.
    *

@@ -132,6 +132,7 @@ looking around
 
 showing something
   iaw open <path>                       show a file in a pane beside this one
+                                        (an .html file as a working page)
   iaw open --edit <path>                open it in the editor instead
   iaw open --url <address>              a browser pane on that page
   iaw open --pane KIND                  one of the app's own panes — git,
@@ -275,7 +276,7 @@ For anything that takes more than about 30 seconds (renders, encodes, downloads,
   iaw job done   --id ID --quiet      (or: iaw job fail --id ID --reason "why" --quiet)
 Use a unique id per job, pass --total when the count is known, and always end with done or fail (a silent job goes stale after 30 s). Background shells inherit the pane. For a command that prints its own progress, parse it in a loop and call iaw job update. Programs that emit OSC 9;4 progress are drawn automatically. Show progress in the bars, not as chat messages.
 Other panes: iaw list-panes shows them; iaw message --pane ID --text "..." leaves a note for the agent in another pane; iaw read-screen --pane ID [--lines N] reads what one has printed; iaw send --pane ID --text "npm test" --enter types into one (a shell; for an agent use message). The user approves each. iaw events --follow 60 waits for something to happen in any pane (a notification, an agent stopping, a pane going quiet or closing) and prints it as JSON; pass --cursor-file F to carry on from there next time.
-Made something worth looking at (an image, chart, page, document)? Show it beside the chat instead of only naming the file: iaw open PATH, or iaw open --url ADDRESS for a web page. iaw open --pane git|search|images|running|tokens|prompts opens one of the app's own panes.
+Made something worth looking at (an image, chart, page, document)? Show it beside the chat instead of only naming the file: iaw open PATH (an .html file shows as a working page, no server needed), or iaw open --url ADDRESS for a web page. iaw open --pane git|search|images|running|tokens|prompts opens one of the app's own panes.
 Need a decision before you can go on, and have no question tool of your own: iaw ask --question "..." --choices '[{"id":"a","label":"First"},{"id":"b","label":"Second"}]' [--timeout SECONDS] shows buttons and prints the id picked (exit 2: nobody answered). In PowerShell put the JSON in a file and pass --choices @FILE.
 A short standing fact the user should see at a glance (tests failing, server on :3000): iaw status set --name N --text T [--tone ok|warn|error|info] puts it on the workspace's row; iaw status clear --name N when it is no longer true.
 Work you notice that is worth doing but is not what you were asked: neither do it nor only mention it; suggest it. iaw suggest --title "Fix the flaky login test" --task "everything a new session needs: what is wrong, where (file paths), what done looks like". The user gets a card and can start it in a session of its own. At most a few, only real ones, and say in your answer that you suggested them.

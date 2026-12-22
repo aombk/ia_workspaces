@@ -354,6 +354,15 @@ release. It turned out to solve problems other people have too, so here it is.
   image an agent shows you with `iaw open` lands. Opening the same one again
   goes to the tab it has and reads the file again.
 
+- **HTML files, as the page they are.** Double-click one, or have an agent
+  `iaw open` it, and it shows in a browser pane with its scripts, styles and
+  pictures working; opening it again goes to the tab it has and loads it again.
+  *View source* on the right-click menu shows the text, *Edit* edits it. The
+  page is served from an address on this computer that nothing else can use, and
+  reaches only its own folder and what is below: not folders above it, nothing
+  starting with a dot, and for a page lying in your home folder only the files
+  right beside it.
+
 - **PDFs, read where the notes are read.** Right-click one in the file tree —
   *Open PDF* — and it opens in the reader beside what you were looking at: a
   datasheet, a spec, a drawing set, the things you read next to the code rather
@@ -1317,6 +1326,7 @@ just took, the page it just built — could only print you the path to it.
 
 ```bash
 iaw open ./out/chart.png              # a read-only pane, beside the work
+iaw open ./out/report.html            # the page itself, in a browser pane
 iaw open --edit src/app.ts            # the editor instead
 iaw open --url http://localhost:5173  # a browser pane on that page
 iaw open --pane git                   # or one of the app's own panes: git,

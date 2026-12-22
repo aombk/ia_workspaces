@@ -700,6 +700,11 @@ export interface Backend {
    */
   readFontBytes(path: string): Promise<Uint8Array | null>
   /**
+   * An address the browser pane can show an HTML file at (see
+   * `main/pageServer.ts`). Null when it is not an HTML file on this computer.
+   */
+  pageAddress(path: string): Promise<string | null>
+  /**
    * Publishes this machine's per-project totals to a folder shared between your
    * machines, and returns every machine's.
    *

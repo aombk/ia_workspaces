@@ -60,6 +60,7 @@ import {
 } from '../shared/workspaceFile'
 import type { ExternalApp } from '../shared/types'
 import type { PaneJob } from '../shared/jobs'
+import { pageFileName } from '../shared/pages'
 import type { InterfaceTheme, TerminalTheme } from '../shared/themes'
 
 /**
@@ -3592,6 +3593,8 @@ export function paneLabel(pane: PaneState): string {
  */
 function browserLabel(url: string | undefined): string {
   if (!url) return 'Browser'
+  const file = pageFileName(url)
+  if (file) return file
   try {
     const { hostname, port } = new URL(url)
     if (!hostname) return 'Browser'

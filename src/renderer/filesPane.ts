@@ -24,6 +24,7 @@ import { formatSize } from '../shared/gitSize'
 import { dirSize, knownDirSize } from './spaceSizes'
 import { isMediaPath, mediaKind } from '../shared/media'
 import { isFontPath } from '../shared/fonts'
+import { isPagePath } from '../shared/pages'
 import type { FileEntry, GitStatusMap, Settings } from '../shared/types'
 
 /**
@@ -67,6 +68,8 @@ export interface FilesPaneHooks {
   workspaceRoot?(): string
   /** Show a file read-only in a pane beside the tree. */
   openReader(path: string): void
+  /** An HTML file as text; `openReader` shows it as a page. */
+  openSource(path: string): void
   /** Open a file in an editor tab, to change it. */
   openEditorTab(path: string): void
   /** Open a `.canvas` file as a canvas, rather than as its JSON. */
@@ -995,11 +998,7 @@ export class FilesPane {
         return
       }
       if (e.detail >= 2) {
-        if (entry.isDir) this.navigate(entry.path)
-        // A font opens here, drawn from the file itself. The system's viewer
-        // shows an installed font of the same name instead of the file.
-        else if (isFontPath(entry.path) && !remoteHostOfPane(this.paneId)) this.hooks.openReader(entry.path)
-        else void backend().openInExplorer(entry.path)
+        this.openEntry(entry)
         return
       }
       // Selecting only. A folder used to fold open as well, so picking one to
@@ -1502,11 +1501,25 @@ export class FilesPane {
         break
       case 'Enter':
         if (!current) break
-        if (current.entry.isDir) this.navigate(current.entry.path)
-        else void backend().openInExplorer(current.entry.path)
+        this.openEntry(current.entry)
         break
     }
     return true
+  }
+
+  /** A double click on a row, or Enter. */
+  private openEntry(entry: FileEntry): void {
+    if (entry.isDir) this.navigate(entry.path)
+    // A font opens here, drawn from the file itself. The system's viewer
+    // shows an installed font of the same name instead of the file.
+    // An HTML file opens here too, as the page it is.
+    else if ((isFontPath(entry.path) && !remoteHostOfPane(this.paneId)) || this.showsPage(entry.path)) this.hooks.openReader(entry.path)
+    else void backend().openInExplorer(entry.path)
+  }
+
+  /** An HTML file this build can show as a page: on this computer, and with a browser pane to show it in. */
+  private showsPage(path: string): boolean {
+    return isPagePath(path) && !!backend().capabilities.browser && !remoteHostOfPane(this.paneId)
   }
 
   /** The lead row's entry, if it is still in the listing. */
@@ -1883,6 +1896,9 @@ export class FilesPane {
             ...(isFontPath(entry.path)
               ? [{ label: 'View font', onClick: () => this.hooks.openReader(entry.path) }]
               : []),
+            ...(this.showsPage(entry.path)
+              ? [{ label: 'Open page', onClick: () => this.hooks.openReader(entry.path) }]
+              : []),
             // `Edit` survives the binary, unlike the reader entry below it:
             // `modeForFile` already sends a `.pdf` to the hex view, which never
             // autosaves, so `Edit` on a PDF is the one way in the app to look
@@ -1896,7 +1912,9 @@ export class FilesPane {
             // for by the one at the top.
             ...(isDocumentPath(entry.path) || isMediaPath(entry.path) || isFontPath(entry.path)
               ? []
-              : [{ label: 'Open in reader', onClick: () => this.hooks.openReader(entry.path) }]),
+              : this.showsPage(entry.path)
+                ? [{ label: 'View source', onClick: () => this.hooks.openSource(entry.path) }]
+                : [{ label: 'Open in reader', onClick: () => this.hooks.openReader(entry.path) }]),
             { label: 'Open in external editor', onClick: () => this.hooks.openInEditor(entry.path) },
             { label: openWithSystemLabel(backend().capabilities.platform), onClick: () => void backend().openInExplorer(entry.path) },
             // Not on a remote tree: the path is on another machine, and these

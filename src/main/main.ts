@@ -7,6 +7,7 @@ import {
   Notification,
   powerMonitor,
   screen,
+  session,
   shell,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
@@ -130,7 +131,8 @@ import { EventLog, parseCategories } from './events'
 import { CommandHistory } from './history'
 import { primeToolPath } from './toolPath'
 import { refreshPanePath } from './windowsPath'
-import { copyGuestImage, guestPicture, guardBrowserPane } from './browserGuard'
+import { BROWSER_PARTITION, copyGuestImage, guestPicture, guardBrowserPane } from './browserGuard'
+import { PageServer } from './pageServer'
 import { downloadAction } from './browserDownloads'
 import { emulateFromPane } from './browserEmulation'
 import { MAIN_OWNED_FIELDS } from './rendererState'
@@ -369,6 +371,7 @@ function bootApp(): void {
   /** Set while a quit waits for the renderer's last save. See `before-quit`. */
   let quitWhenFlushed: (() => void) | null = null
   let store: Store
+  let pages: PageServer
   let ptys: PtyManager
   let powerLock: PowerLock | undefined
   let moveBreaks: MoveBreaks | undefined
@@ -1983,6 +1986,8 @@ function bootApp(): void {
       }
     })
 
+    handle(IPC.pageAddress, (_e, target: unknown) => (typeof target === 'string' ? pages.address(target) : null))
+
     // A copy of a picture with numbered markers drawn into it, from the
     // image-notes editor. The renderer hands over bytes and the name of the file
     // they came from; where it lands is decided here, so the call cannot be
@@ -2122,6 +2127,8 @@ function bootApp(): void {
     serveMedia()
     ensureStartMenuShortcut()
     const userData = SHARED_DATA_DIR
+    pages = new PageServer(path.join(userData, 'pages.json'), [app.getPath('home'), userData])
+    pages.redirectOldPorts(session.fromPartition(BROWSER_PARTITION))
     store = new Store(userData)
     hub = new StateHub(store.state, MAIN_OWNED_FIELDS)
     // Another copy of the app rewrote the file. Its document is a revision

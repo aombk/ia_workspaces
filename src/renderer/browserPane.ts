@@ -29,8 +29,14 @@ import { formatPicked, type PickedElement } from '../shared/pickedElement'
 import { typeToAgent } from './ui/agentPanes'
 import { iconSvg } from './ui/workspaceIcon'
 import { forgetVisit, loadHistory, recordTitle, recordVisit, suggest, type HistoryEntry } from './browserHistory'
+import { pageFileName } from '../shared/pages'
 import { stepZoom, ZOOM_DEFAULT, type AuxPane, type PaneZoom } from './auxPane'
 import { isRunnable, type BrowserDownloadInfo, type BrowserTabInfo, type BrowserTabsReply, type BrowserTabsRequest } from '../shared/browserTabs'
+
+/** Loads the page on show again, in a pane that is there; one not built yet loads it anyway. */
+export function reloadBrowserPane(paneId: string): void {
+  panes.get(paneId)?.reloadPage()
+}
 
 /** The panes an agent's `iaw browser tabs` can reach, by pane id. */
 const panes = new Map<string, BrowserPane>()
@@ -450,6 +456,10 @@ export class BrowserPane implements AuxPane {
     if (!url) return
     this.current.view.navigate(url)
     this.address.value = url
+  }
+
+  reloadPage(): void {
+    this.current.view.reload()
   }
 
   /** Whether that page is one of this pane's tabs. */
@@ -1168,8 +1178,10 @@ function shortcutFor(e: KeyboardEvent): BrowserShortcut | null {
   return null
 }
 
-/** A tab's name until its page has a title: the site. */
+/** A tab's name until its page has a title: the site, or the file for a page off this disk. */
 function hostOf(url: string): string {
+  const file = pageFileName(url)
+  if (file) return file
   try {
     return new URL(url).host || url
   } catch {
@@ -1250,7 +1262,8 @@ export function addressOrSearch(raw: string): string {
  *
  * `file:` and `data:` are refused. A pane that can be pointed at the local disk
  * or at arbitrary inline markup is a different security proposition from one
- * that shows web pages, and nothing here needs it.
+ * that shows web pages. An HTML file of yours is shown through an address of
+ * its own instead: see `main/pageServer.ts`.
  */
 export function normalise(raw: string): string {
   const text = raw.trim()

@@ -155,6 +155,7 @@ export const IPC = {
   saveNotedImage: 'clipboard:saveNotedImage',
   readImageBytes: 'clipboard:readImageBytes',
   readFontBytes: 'files:readFontBytes',
+  pageAddress: 'files:pageAddress',
   getContextMenu: 'shell:getContextMenu',
   setContextMenu: 'shell:setContextMenu',
   notify: 'notify:show',

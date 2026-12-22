@@ -32,7 +32,7 @@ import { watchPaneDownloads } from './browserDownloads'
 export const newTabRequests = new EventEmitter()
 
 /** The partition `browserView.ts` gives every browser pane. */
-const BROWSER_PARTITION = 'persist:browser'
+export const BROWSER_PARTITION = 'persist:browser'
 
 /** The only permissions a page in the pane is granted. */
 const ALLOWED = new Set(['fullscreen', 'clipboard-sanitized-write'])

@@ -10,6 +10,14 @@ All notable changes to this project.
   about what a page in a browser pane could reach. Electron 43 gets no more
   fixes from January 2027. **On a Mac this needs macOS 13 or newer.**
 
+### Added
+
+- **HTML files open as pages.** An `.html` file used to show as its code. From
+  the file tree, search, the palette or an agent's `iaw open`, it now opens in
+  a browser pane with its scripts, styles and pictures working. The page can
+  reach its own folder and what is below it, nothing else on the disk. *View
+  source* and *Edit* still show the code.
+
 ### Changed
 
 - **The list of your prompts costs less as it grows.** A window is sent only the
