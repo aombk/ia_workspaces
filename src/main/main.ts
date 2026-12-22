@@ -14,7 +14,6 @@ import {
 import { appendFileSync, mkdirSync, readdirSync, rmSync, statSync, readFileSync as readBytesSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import { execFile } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 
 import path from 'node:path'
 import { listProcesses } from './processes'
@@ -65,6 +64,7 @@ import { ScreenControl } from './screenControl'
 import { ScreenPanel } from './screenPanel'
 import * as git from './git'
 import { touchCount } from './gitTouch'
+import { clipboardPicture, PICTURE_FILE } from './clipboardPicture'
 import { registerImageScheme, serveImages } from './imageProtocol'
 import { registerDocumentScheme, serveDocuments } from './docProtocol'
 import { registerMediaScheme, serveMedia } from './mediaProtocol'
@@ -274,88 +274,9 @@ if (isCliVerb(cliArgs[0])) {
   bootApp()
 }
 
-/** Files a clipboard file-URL is worth treating as a picture. */
-const CLIPBOARD_IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|avif)$/i
-
 /** The largest picture the image-notes editor will open. See `readImageBytes`. */
 const MAX_MARKUP_BYTES = 64 * 1024 * 1024
 
-/**
- * An image the clipboard *points at*, as opposed to pixels it carries.
- *
- * Copying a file in Finder puts a file URL on the pasteboard and the file's
- * display name beside it as plain text. That name is why pasting a screenshot
- * used to type `Screenshot 2026-08-25 at 9.20.21 PM` into a pane: whoever asked
- * the clipboard for text got an answer, and stopped looking.
- */
-function clipboardImageFile(): string | null {
-  for (const file of clipboardFiles()) {
-    if (CLIPBOARD_IMAGE_EXT.test(file)) return file
-  }
-  return null
-}
-
-/**
- * Paths the clipboard is carrying, in whichever flavour this copy used.
- *
- * Two, because Finder does not consistently offer one: `public.file-url` is the
- * modern single-file flavour, and `NSFilenamesPboardType` is the older list one
- * that a multiple selection — and, depending on the macOS version, a single one
- * — arrives as instead. Reading only the first is why a copied screenshot fell
- * through to the bitmap branch and pasted the file's *icon*.
- */
-function clipboardFiles(): string[] {
-  const out: string[] = []
-
-  try {
-    const url = clipboard.read('public.file-url').trim()
-    if (url) out.push(fileURLToPath(url))
-  } catch {
-    // Not a URL, or a flavour this platform does not have.
-  }
-
-  try {
-    // A property list, whose paths are the only part worth having. Read as text
-    // rather than parsed: an XML plist yields its strings to a match, and a
-    // binary one yields nothing, which is the same answer as "no such flavour"
-    // and is handled the same way.
-    const plist = clipboard.read('NSFilenamesPboardType')
-    for (const m of plist.matchAll(/<string>([^<]+)<\/string>/g)) {
-      const file = m[1].trim()
-      if (file && !out.includes(file)) out.push(file)
-    }
-  } catch {
-    // Not present. The file-url above may still have answered.
-  }
-
-  try {
-    // Windows. `FileNameW` is a single path in UTF-16, which is what Explorer
-    // puts up for a copied file — the two flavours above are macOS UTIs and are
-    // simply absent here, so without this a screenshot copied in Explorer was
-    // not seen as an image at all.
-    const wide = clipboard.readBuffer('FileNameW').toString('ucs2').replace(/\0+$/, '').trim()
-    if (wide && !out.includes(wide)) out.push(wide)
-  } catch {
-    // Not Windows, or nothing on that flavour.
-  }
-
-  return out
-}
-
-/**
- * What the clipboard is offering as a picture, and by which of the two routes.
- *
- * A copied *file* is judged by its name and answered with its path, never with
- * `readImage()`. Both macOS and Windows put the file's *icon* up as the picture
- * for a file copy, so reading the bitmap gets a grey PNG document however good
- * the screenshot was — which is the whole bug this exists to avoid, and it bit
- * twice: once here, and once in the agent that was handed the keystroke and
- * read the same icon for itself.
- *
- * `readImage()` is believed only when there is no file at all. That is the
- * screen-capture case, where the pixels are the only copy of the thing and
- * there is no path anybody could paste instead.
- */
 /**
  * The time, as the part of a filename somebody has to recognise.
  *
@@ -377,10 +298,9 @@ function stamp(): string {
   )
 }
 
-function clipboardImage(): ClipboardImage {
-  const file = clipboardImageFile()
-  if (file) return { file, pixels: false }
-  return { file: null, pixels: !clipboard.readImage().isEmpty() }
+async function clipboardImage(): Promise<ClipboardImage> {
+  const { file, image } = await clipboardPicture()
+  return { file, pixels: !!image }
 }
 
 function bootApp(): void {
@@ -2039,7 +1959,7 @@ function bootApp(): void {
       // this is not what makes it safe — the renderer is ours — but a bug on
       // our side should surface as a picture that will not open rather than as
       // a handler that reads whatever it is pointed at.
-      if (!CLIPBOARD_IMAGE_EXT.test(target)) return null
+      if (!PICTURE_FILE.test(target)) return null
       try {
         // A cap, because this one *does* land in the renderer's heap — well
         // above any screenshot, and well below the size at which a mistake
@@ -2080,15 +2000,13 @@ function bootApp(): void {
       return file
     })
 
-    handle(IPC.pasteImage, () => {
+    handle(IPC.pasteImage, async () => {
       // A file the clipboard points at is used where it lies. Copying it into
       // temp would hand the pane a second name for a picture that already has
       // one the user recognises, and leave a duplicate behind.
-      const existing = clipboardImageFile()
+      const { file: existing, image } = await clipboardPicture()
       if (existing) return existing
-
-      const image = clipboard.readImage()
-      if (image.isEmpty()) return null
+      if (!image) return null
       try {
         const dir = path.join(os.tmpdir(), 'ia_workspaces')
         mkdirSync(dir, { recursive: true })
@@ -2507,7 +2425,7 @@ function bootApp(): void {
         // This is the whole of what makes a command's past knowable: without it
         // the history is a list of things you typed, with no idea which worked.
         onOutcome: ({ paneId, exitCode, ms }) => history.finish(paneId, exitCode, ms),
-        onClipboard: (_paneId, text) => clipboard.writeText(text),
+        onClipboard: (_paneId, text) => void clipboard.writeText(text).catch(() => undefined),
         onAlert: (a) => {
           windows.broadcast(IPC.onAlert, a)
           events.emit('alert', a.trigger, {
