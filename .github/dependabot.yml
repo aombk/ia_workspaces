@@ -1,0 +1,18 @@
+# Opens a pull request when there is a newer Electron.
+#
+# Electron carries the browser engine that web pages run in, so falling behind
+# on it is falling behind on security fixes. Nothing else is listed: the other
+# packages are build tools, updated when there is a reason to.
+#
+# Updates within the major version in use come in one pull request, and a new
+# major version, which can need changes here, in another.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    allow:
+      - dependency-name: electron
+    open-pull-requests-limit: 2
